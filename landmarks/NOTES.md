@@ -36,3 +36,11 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - The ground rises to the south and east in life; the terrace walls go down to -2 m, the terrain may cover them.
 - Night: `trim`, `wall2`, `gold` and `soffit` = the floodlit visor, `wall` = floodlit piers, `window_lit` is cool white here (the hall inside), not amber.
 - `_hi` has relief on the underside, real recess of the glass, 17 steps and stone courses.
+
+## esentai_tower
+- Front (-Y) = north-east, the city side with the glass lobby; +Y = Al-Farabi avenue. The lobby, the driveway canopy and the canopy round the south corner belong to the model.
+- The ground falls to the north in life, so the lobby may need the terrain flattened under it; the walls go down to -2 m.
+- The sign "The Ritz-Carlton" under the roof edge is left out on purpose (a trade mark); there is a blank strip of glass for a sign of your own.
+- `trim` = fins between the glass panes: from far away they only make the facade paler, so they can be dropped in a low-detail version. `base` and `metal2` = louvres of the service floors (brown on the city side, silver on the avenue side).
+- Night: `led` = the white line along the leaning seam, `window_lit` = rooms, `green` = the lobby wall lit from inside.
+- Sharp edges matter here (creases of 10 to 18 degrees): do not recompute normals with a wide smoothing angle.

@@ -67,3 +67,20 @@ State after the reconstruction of 2010 and 2011 (before it the whole roof was go
 | Side walls behind the pier, side entrance, whole rear side | not found, estimated: the visor at the rear is seen on one photo, its golden mat is not, so it has plain slats | |
 | Night light: visor, underside and piers in warm floodlight, cool white light inside | photo of the current lighting | https://almatycity.kz/republic-palace-almaty/ |
 | Colours | estimated from the photos | |
+
+## esentai_tower: Esentai Tower (The Ritz-Carlton)
+
+| What | Value | Source |
+|---|---|---|
+| Height | 162 m, 36 floors | https://en.wikipedia.org/wiki/Esentai_Tower |
+| Height, second source | 168 m "architectural" and "to tip", 36 floors, 2008 | https://www.skyscrapercenter.com/building/esentai-tower/3224 |
+| Height used | highest corner at 162.8 ± 2.8 m, measured on five photos solved together with the OSM plan (103 measurements, residual 1 to 3 px) | photos: https://www.ritzcarlton.com/zh-cn/hotels/alarz-the-ritz-carlton-almaty/experiences/, https://fr.dreamstime.com/almaty-ritz-carlton-tower-esentai-mall-image104079922, https://depositphotos.com/editorial/almaty-the-ritz-carlton-tower-153013932.html, https://www.cathaypacific.com/cx/en_TH/inspiration/travel/almaty-kazakhstan-travel-guide.html, http://capitalpartners.pro/en/projects/ |
+| Plan, position, rotation (front to the north-east, 132.7°), canopies | OSM way 1458250144 and its parts 1458250132 to 1458250140, 1458250142 | OpenStreetMap |
+| Offices on the first fourteen floors, hotel above | as printed | https://en.wikipedia.org/wiki/Esentai_Tower |
+| Floor heights 4.18 m (14 office floors) and 3.5 m (20 upper floors) | not found, fitted: the rows of windows laid over two of the photos match over the whole height | same photos |
+| Service floors 65.4 to 73.2 m, glass from 6.9 m, roof of the lower slab 117 to 123 m, leaning creases and seam, slant of both roofs | measured on the same photos | same |
+| Balconies next to the north-east corner (7 floors), loggias on the avenue side (6 floors) | counted on the same photos | same |
+| Lobby: outline from OSM, leaning patterned wall, roof from about 9.4 m to 14 m | heights estimated from the photo, about ±1 m | https://metalkoza.com/projects/esentai-tower-renovation/ |
+| Light line along the seam at night | seen on one photo | https://www.facebook.com/ritzcarltonalmaty/posts/the-esentai-tower-reflecting-all-the-beauty-of-never-sleeping-city-hosting-the-b/1229207030584067/ |
+| North-west end, foot of the white blade, outline of the south canopy, plant on the roof, masts | not found, estimated | |
+| Colours | estimated: the glass mirrors the sky, so every photo shows another blue | |

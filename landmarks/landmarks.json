@@ -238,5 +238,48 @@
    "frame",
    "soffit"
   ]
+ },
+ {
+  "id": "esentai_tower",
+  "name_kk": "Есентай мұнарасы",
+  "name_ru": "Есентай Тауэр (The Ritz-Carlton)",
+  "name_en": "Esentai Tower (The Ritz-Carlton)",
+  "lon": 76.9292255,
+  "lat": 43.2190672,
+  "rotation_deg": 132.7,
+  "height_m": 162.0,
+  "osm_ids": [
+   "way/1458250144",
+   "way/1458250132",
+   "way/1458250133",
+   "way/1458250134",
+   "way/1458250135",
+   "way/1458250136",
+   "way/1458250137",
+   "way/1458250138",
+   "way/1458250139",
+   "way/1458250140",
+   "way/1458250142"
+  ],
+  "glb": "landmarks/out/esentai_tower.glb",
+  "triangles": 17699,
+  "slots": [
+   "wall",
+   "wall2",
+   "trim",
+   "base",
+   "stone",
+   "glass",
+   "window_lit",
+   "roof",
+   "metal",
+   "white",
+   "green",
+   "frame",
+   "led",
+   "metal2"
+  ],
+  "glb_hi": "landmarks/out/esentai_tower_hi.glb",
+  "triangles_hi": 18551
  }
 ]
