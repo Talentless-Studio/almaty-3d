@@ -133,6 +133,20 @@ button {
   max-width: 410px;
 }
 
+/* a veil of air behind the notes under the plate */
+.top::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-12px - env(safe-area-inset-top)) calc(-1 * var(--edge)) -56px;
+  background: linear-gradient(rgb(var(--shade) / 0.85) 25%, rgb(var(--shade) / 0.62) 62%, rgb(var(--shade) / 0));
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+[data-state='found'] .top::before {
+  opacity: 1;
+}
+
 /* ---------------------------------------------------------------- search */
 
 #search label {
@@ -376,6 +390,9 @@ h1 small {
   line-height: 1;
   font-weight: 700;
 }
+.disc:lang(kk) {
+  font-size: 12px;
+}
 .disc b {
   position: absolute;
   left: 50%;
@@ -439,6 +456,10 @@ dialog p {
   }
   .top {
     top: 24px;
+  }
+  .top::before {
+    inset: -24px -190px -110px -26px;
+    background: radial-gradient(ellipse 100% 100% at 0 0, rgb(var(--shade) / 0.85) 30%, rgb(var(--shade) / 0.5) 65%, rgb(var(--shade) / 0));
   }
   .bottom {
     padding-bottom: 14px;

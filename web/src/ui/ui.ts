@@ -106,9 +106,10 @@ export class Ui {
     if (a === this.turned) return;
     this.turned = a;
     this.disc.style.transform = `rotate(${a}deg)`;
-    // the words stay level
-    this.words[0].style.transform = `translate(-50%, -50%) translateY(-27px) rotate(${-a}deg)`;
-    this.words[1].style.transform = `translate(-50%, -50%) translateY(27px) rotate(${-a}deg)`;
+    // the words turn with it, but never upside down
+    const over = Math.cos((a * Math.PI) / 180) < -0.01 ? 180 : 0;
+    this.words[0].style.transform = `translate(-50%, -50%) translateY(-27px) rotate(${over}deg)`;
+    this.words[1].style.transform = `translate(-50%, -50%) translateY(27px) rotate(${over}deg)`;
   }
 
   message(text: string): void {

@@ -24,7 +24,7 @@ const remembered = (() => {
   }
 })();
 const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : browserTongue(navigator.languages), {
-  find: (text) => search?.find(text) ?? [],
+  find,
   choose,
   again: release,
   smog: () => setSmog(!smogOn),
@@ -106,11 +106,24 @@ let indexing: Promise<Search> | null = null;
 function index(): Promise<Search> {
   indexing ??= load(`${data}addresses.bin`).then((bytes) => {
     search = new Search(bytes);
-    const yurt = city.marks.at(-1)!;
-    search.add(yurt.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], yurt.x, yurt.y);
+    for (const m of city.marks) {
+      if (m.id === 'yurt') search.add(m.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], m.x, m.y);
+      else search.add(m.id, m.names, [], m.x, m.y);
+    }
     return search;
   });
   return indexing;
+}
+
+function find(text: string): Hit[] {
+  // a landmark may come twice: under our name and under the one on the map
+  const marks = new Set<string>();
+  return (search?.find(text, 9) ?? [])
+    .filter((h) => {
+      const mark = h.mark ?? (h.spot ? city.house(h.spot.tile, h.spot.slot)?.mark?.id : undefined);
+      return !mark || (!marks.has(mark) && marks.add(mark));
+    })
+    .slice(0, 6);
 }
 
 function choose(hit: Hit): void {
@@ -200,7 +213,8 @@ function remember(): void {
   wake();
   clearTimeout(writing);
   writing = window.setTimeout(() => {
-    if (!drifting) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn }));
+    // a page that nobody has touched keeps its clean address
+    if (!drifting || day || smogOn) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn }));
   }, 350);
 }
 
@@ -328,7 +342,7 @@ ui.about((t, tongue) => {
   const { city: inside, map, timestamp } = city.index;
   const links = document.createElement('span');
   const a = (text: string, href: string) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
-  links.append(a(t.code, REPO), '. ', a('© OpenStreetMap contributors, ODbL', 'https://www.openstreetmap.org/copyright'), '. ', a(`${t.sources}: Mapzen Terrain Tiles`, TERRAIN), '. Talentless Studio.');
+  links.append(a(t.code, REPO), '. ', a('©\u00a0OpenStreetMap contributors, ODbL', 'https://www.openstreetmap.org/copyright'), '. ', a(`${t.sources}: Mapzen Terrain Tiles`, TERRAIN), '. Talentless Studio.');
   return [
     ...t.aboutText({ city: `${number(inside.buildings)} ${t.buildings(inside.buildings)}`, around: number(map.buildings - inside.buildings), known: number(inside.buildings - inside.guessed), date: date(timestamp, tongue) }),
     t.controls,

@@ -82,10 +82,10 @@ export class Search {
     });
   }
 
-  /** Something of ours that OpenStreetMap does not know, under all the names people may try. */
+  /** A landmark or something else of ours, under all the names people may try. */
   add(mark: string, names: Names, aliases: string[], x: number, y: number): void {
     const keys = [names.ru, names.kk, names.en, ...aliases].map((n) => ({ name: { type: null, words: fold(n).split(' ') }, former: null }));
-    this.entries.push({ names, former: [], x, y, keys, first: 0, count: 0, spot: null, bonus: 0.6, mark });
+    this.entries.push({ names, former: [], x, y, keys, first: 0, count: 0, spot: null, bonus: 0.9, mark });
   }
 
   /** The best houses, streets and named buildings for what was typed. */

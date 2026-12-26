@@ -170,12 +170,11 @@ void main() {
     colour = mix(colour, skyColour(up) * mix(1.0, 1.5, uNight), land.b * f * 0.8);
   }
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
-  colour = air(colour, vPos);
   // the model ends somewhere; before that it turns into sky
   vec2 e = abs(uv - 0.5);
   float edge = smoothstep(0.435, 0.495, max(e.x, e.y));
   colour = mix(colour, skyColour(vec3(normalize(vPos.xy - uEye.xy), 0.0)), edge);
-  fragColour = vec4(colour, 1.0);
+  fragColour = vec4(air(colour, vPos), 1.0);
 }
 `;
 
@@ -789,7 +788,8 @@ void main() {
     colour += (vec3(1.0, 0.95, 0.86) * disc * (0.75 + 0.5 * seas.z) * 1.6 + vec3(0.10, 0.13, 0.20) * pow(max(c, 0.0), 900.0) + vec3(0.020, 0.028, 0.045) * pow(max(c, 0.0), 40.0)) * uNight;
   }
   if (uNight < 1.0) colour += vec3(1.0, 0.86, 0.66) * smoothstep(0.99982, 0.99990, dot(d, uSun)) * 9.0 * (1.0 - uNight);
-  // smog hides the lower sky from someone standing in it
-  fragColour = vec4(uSmog.x > 0.001 ? air(colour, uEye + d * 60000.0) : colour, 1.0);
+  // smog hides the lower sky from someone standing in it and goes on where the model ends
+  float reach = d.z < 0.0 ? min((uEye.z - 600.0) / -d.z, 60000.0) : 60000.0;
+  fragColour = vec4(uSmog.x > 0.001 ? air(colour, uEye + d * max(reach, 1.0)) : colour, 1.0);
 }
 `;

@@ -44,15 +44,14 @@ export interface Text {
   offline: string;
 }
 
-const LOCALE: Record<Tongue, string> = { kk: 'kk-KZ', ru: 'ru-RU', en: 'en-GB' };
+const KAZAKH_MONTHS = 'қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан'.split(' ');
 /** 183 814 with thin spaces in every language: the Kazakh locale is missing in some browsers. */
 export const number = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u202f');
+/** Chrome has no Kazakh dates and would write "2026 M12 25". */
 export const date = (iso: string, tongue: Tongue) => {
-  try {
-    return new Date(iso).toLocaleDateString(LOCALE[tongue], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  } catch {
-    return iso.slice(0, 10);
-  }
+  const d = new Date(iso);
+  if (tongue === 'kk') return `${d.getUTCFullYear()} жылғы ${d.getUTCDate()} ${KAZAKH_MONTHS[d.getUTCMonth()]}`;
+  return d.toLocaleDateString(tongue === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
 
 /** 1 здание, 2 здания, 5 зданий */

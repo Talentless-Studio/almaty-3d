@@ -348,8 +348,9 @@ export class Rig {
       },
       { passive: false },
     );
-    canvas.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.altKey || e.ctrlKey) return;
+    // the keys work whenever nothing else on the page has the focus
+    window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.altKey || e.ctrlKey || (e.target !== canvas && e.target !== document.body)) return;
       if (/^(Arrow(Up|Down|Left|Right)|Key[QERF]|Equal|Minus|NumpadAdd|NumpadSubtract)$/.test(e.code)) {
         e.preventDefault();
         this.flight?.done();
@@ -358,8 +359,8 @@ export class Rig {
         this.onInput();
       }
     });
-    canvas.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    canvas.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
   }
 }
 
