@@ -55,13 +55,15 @@ export interface Mark {
   y: number;
   height: number;
   radius: number;
+  /** where to look to see its front */
+  heading: number;
   /** what it replaces in OpenStreetMap, relations negative */
   ids: number[];
   mesh?: Mesh;
 }
 
 /** On the ridge of Kok-Tobe, off the paths, with the whole city in front of the door. */
-const YURT: Mark = { id: 'yurt', names: { kk: '', ru: '', en: '' }, x: 2468, y: -742, height: 7.2, radius: 5, ids: [] };
+const YURT: Mark = { id: 'yurt', names: { kk: '', ru: '', en: '' }, x: 2468, y: -742, height: 7.2, radius: 5, heading: 184, ids: [] };
 
 interface Tile {
   info: TileInfo;
@@ -122,6 +124,7 @@ export class City {
   index!: Index;
   readonly tiles: (Tile | undefined)[] = [];
   marks: Mark[] = [YURT];
+  private chosen?: Mark;
   private name!: () => void;
   /** the landmarks are known by name, their models may still be on the way */
   readonly named = new Promise<void>((done) => (this.name = done));
@@ -195,6 +198,7 @@ export class City {
   focus(h: House | null): void {
     if (h) {
       this.uniforms.uPick.value.set(h.mark ? -1 : h.tile, h.slot);
+      this.chosen = h.mark;
       for (const m of this.marks) if (m.mesh) (m.mesh.material as RawShaderMaterial).uniforms.uPlace.value.w = m === h.mark ? 1 : 0;
       this.uniforms.uFocus.value.set(h.x, h.y, h.z, Math.max(h.radius, 6));
     }
@@ -256,7 +260,8 @@ export class City {
     g.boundingSphere = new Sphere(new Vector3(m.x, m.y, z + m.height / 2), Math.hypot(m.radius, m.height / 2) + 10);
     const list = <T>(make: (s: MarkMesh['slots'][number]) => T, empty: T) => Array.from({ length: 24 }, (_, i) => (data.slots[i] ? make(data.slots[i]) : empty));
     const own = {
-      uPlace: { value: new Vector4(m.x, m.y, z, 0) },
+      // somebody who opened a link has chosen it before its model arrived
+      uPlace: { value: new Vector4(m.x, m.y, z, m === this.chosen ? 1 : 0) },
       uColour: { value: list((s) => new Vector4(...(s.colour as Vec3), s.rough), new Vector4()) },
       uGlow: { value: list((s) => new Vector4(...(s.glow as Vec3), lightKind(m.id, s.name)), new Vector4()) },
     };

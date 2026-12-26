@@ -121,6 +121,20 @@ function pack(l: Source): { bytes: Uint8Array; triangles: number; radius: number
   return { bytes, triangles: columns.index.length / 3, radius };
 }
 
+/** Chosen by eye: Hotel Kazakhstan stands in front of the palace, and Medeu is an oval only from the corner. */
+const HEADINGS: Record<string, number> = { palace_republic: 100, medeu: 160 };
+
+/**
+ * Where the page looks when it shows the landmark, degrees from north. All models have their front at -y, and the front
+ * is what the photos show; the back is often a guess (landmarks/NOTES.md). So the camera turns towards the front, but
+ * not further than 45 degrees from south, where the mountains are.
+ */
+function heading(id: string, turn: number): number {
+  if (HEADINGS[id]) return HEADINGS[id];
+  const off = ((((-turn - 180) % 360) + 540) % 360) - 180;
+  return Math.abs(off) > 135 ? 180 : Math.round(180 + Math.min(Math.max(off, -45), 45));
+}
+
 const sources = existsSync(list) ? (JSON.parse(readFileSync(list, 'utf8')) as Source[]) : [];
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -138,6 +152,7 @@ for (const l of sources) {
       y: +y.toFixed(2),
       height: l.height_m,
       radius: +radius.toFixed(1),
+      heading: heading(l.id, l.rotation_deg),
       // relations are negative, as everywhere in the data
       ids: l.osm_ids.map((i) => (i.startsWith('relation') ? -1 : 1) * Number(i.split('/')[1])),
       bytes: file.length,

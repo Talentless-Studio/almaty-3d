@@ -198,7 +198,7 @@ function select(h: House, address: Address | null, fly = true): void {
     const t = ui.text;
     const metres = String(Math.round(h.height));
     const exact = decimal(h.height, ui.tongue);
-    const height = h.mark ? (h.mark.id === 'medeu' ? t.medeu : t.heightModel(exact)) : h.source === 0 ? t.heightTag(exact) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
+    const height = h.mark ? (t.marks[h.mark.id]?.(exact) ?? t.heightModel(exact)) : h.source === 0 ? t.heightTag(exact) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
     return {
       names: h.mark?.names ?? address?.names ?? null,
       number: h.mark ? null : (address?.number ?? null),
@@ -215,11 +215,12 @@ function select(h: House, address: Address | null, fly = true): void {
 
 /** Close enough to see the windows, low enough to have the mountains behind. */
 function frameFor(h: House): Pose {
-  if (h.height < 8 && h.mark) return { x: h.x, y: h.y, distance: 105, heading: 184, tilt: 19 };
+  const heading = h.mark?.heading ?? 180;
+  if (h.height < 8 && h.mark) return { x: h.x, y: h.y, distance: 105, heading, tilt: 19 };
   // a landmark that lies more than it stands, Medeu, would be a small plate far away
   const wide = Math.min(h.radius * 7, h.mark ? 720 : 1400);
   const distance = Math.min(Math.max(wide, h.height * 7, h.mark ? 200 : 330), 1400);
-  return { x: h.x, y: h.y, distance, heading: 180, tilt: innerWidth < innerHeight ? 15 : 13 };
+  return { x: h.x, y: h.y, distance, heading, tilt: innerWidth < innerHeight ? 15 : 13 };
 }
 
 function release(): void {
