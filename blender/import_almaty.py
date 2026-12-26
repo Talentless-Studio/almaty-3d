@@ -37,7 +37,9 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-DATA = Path(__file__).resolve().parent.parent / "public" / "data"
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"  # terrain, lines and areas
+TILES = ROOT / "public" / "data"  # buildings, shared with the browser
 KINDS = ("house", "flats", "shop", "office", "industry", "school", "health", "faith", "garage", "shed", "canopy", "other")
 SKIRT = 3.0  # walls go this far below the lowest corner, so that no house hangs over a slope
 
@@ -106,7 +108,7 @@ class File:
 class Ground:
     """The elevation grid; `at` gives the height of the drawn triangles, not a smoother surface."""
 
-    def __init__(self, data):
+    def __init__(self, data=DATA):
         f = File(data / "terrain.bin")
         h = f.header
         self.west, self.south = h["origin"]
@@ -165,9 +167,17 @@ def _keyhole(xy, rings):
     return tris
 
 
-def read_buildings(data=DATA, center=(0.0, 0.0), radius=None, skip=()):
+def osm_id(ref):
+    """123 or "way/123" → 123, "relation/45" → -45, the way building_id stores them."""
+    if isinstance(ref, str):
+        kind, number = ref.split("/")
+        return -int(number) if kind == "relation" else int(number)
+    return int(ref)
+
+
+def read_buildings(tiles=TILES, center=(0.0, 0.0), radius=None, skip=()):
     """All buildings (or those within `radius` of `center`) as flat arrays."""
-    index = json.loads((data / "index.json").read_text())
+    index = json.loads((tiles / "index.json").read_text())
     size = index["tile"]
     parts = {k: [] for k in ("id", "info", "rings", "corners", "x", "y", "base", "height")}
     for t in index["tiles"]:
@@ -176,7 +186,7 @@ def read_buildings(data=DATA, center=(0.0, 0.0), radius=None, skip=()):
             dy = max(t["y"] - center[1], 0, center[1] - t["y"] - size)
             if math.hypot(dx, dy) > radius + 200:
                 continue
-        f = File(data / "buildings" / f"{t['key']}.bin")
+        f = File(tiles / "buildings" / f"{t['key']}.bin")
         ox, oy = f.header["origin"]
         for k in parts:
             v = f.column(k)
@@ -192,7 +202,7 @@ def read_buildings(data=DATA, center=(0.0, 0.0), radius=None, skip=()):
     if radius is not None:
         keep &= b["distance"] <= radius
     if len(skip):
-        keep &= ~np.isin(b["id"], np.fromiter(skip, np.int64))
+        keep &= ~np.isin(b["id"], np.array([osm_id(s) for s in skip], np.int64))
     if not keep.all():
         ring_keep, corner_keep = keep[ring_owner], keep[corner_owner]
         b["x"], b["y"], b["corners"] = b["x"][corner_keep], b["y"][corner_keep], b["corners"][ring_keep]
@@ -361,7 +371,6 @@ def import_city(
     center=None,
     radius=None,
     *,
-    data=None,
     buildings=True,
     terrain=True,
     roads=True,
@@ -379,31 +388,30 @@ def import_city(
     radius          metres; None is the whole map. The terrain is not cut unless terrain_radius is given,
                     because the mountains are 15 km away from the centre
     terrain_step    30 is the full grid (4 million quads), 60 or 90 are lighter
-    skip            OSM ids of buildings to leave out (negative for relations)
+    skip            OSM ids of buildings to leave out: 123, "way/123", "relation/45" (or -45)
     materials       dict with any of the keys terrain, buildings, roads, water, parks
     collection      name of the collection to fill
     """
-    data = Path(data) if data else DATA
     center = tuple(center) if center else (0.0, 0.0)
     mat = materials or {}
     target = bpy.data.collections.get(collection) or bpy.data.collections.new(collection)
     if target.name not in bpy.context.scene.collection.children:
         bpy.context.scene.collection.children.link(target)
-    ground = Ground(data)
+    ground = Ground()
     out = {}
     if terrain:
         out["terrain"] = _terrain(ground, terrain_step, center, terrain_radius, target, mat.get("terrain"))
     if buildings:
-        out["buildings"] = _buildings(read_buildings(data, center, radius, skip), target, mat.get("buildings"))
+        out["buildings"] = _buildings(read_buildings(TILES, center, radius, skip), target, mat.get("buildings"))
     if roads or water:
-        lines = File(data / "lines.bin")
+        lines = File(DATA / "lines.bin")
         if roads:
             out["roads"] = _ribbons("Roads", lines, ROADS, ground, center, radius, 0.3, target, mat.get("roads"))
             out["rails"] = _ribbons("Rails", lines, ("rail",), ground, center, radius, 0.3, target, mat.get("roads"))
         if water:
             out["rivers"] = _ribbons("Rivers", lines, ("river", "stream", "canal"), ground, center, radius, 0.2, target, mat.get("water"))
     if water or parks:
-        areas = File(data / "areas.bin")
+        areas = File(DATA / "areas.bin")
         if water:
             out["water"] = _areas("Water", areas, ("water",), ground, center, radius, 0.25, target, mat.get("water"))
         if parks:

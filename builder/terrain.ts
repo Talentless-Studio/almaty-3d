@@ -1,7 +1,7 @@
 /** Elevation grid in local metres, resampled from Terrain Tiles (Terrarium PNG). */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TERRAIN, TERRARIUM_URL, TERRARIUM_ZOOM } from './config.ts';
+import { TERRARIUM_URL, TERRARIUM_ZOOM } from './config.ts';
 import { cached, pool } from './download.ts';
 import { decodePng } from './png.ts';
 import { unproject } from '../shared/projection.ts';
@@ -48,8 +48,17 @@ function tileOf(lon: number, lat: number, zoom: number): [number, number] {
   return [((lon + 180) / 360) * n, ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n];
 }
 
-export async function loadTerrain(cache: string): Promise<Terrain> {
-  const { west, south, east, north, step } = TERRAIN;
+export interface Grid {
+  west: number;
+  south: number;
+  step: number;
+  cols: number;
+  rows: number;
+}
+
+export async function loadTerrain(cache: string, { west, south, step, cols, rows }: Grid): Promise<Terrain> {
+  const east = west + (cols - 1) * step;
+  const north = south + (rows - 1) * step;
   const corners = [unproject(west, south), unproject(east, south), unproject(west, north), unproject(east, north)].map(([lon, lat]) => tileOf(lon, lat, TERRARIUM_ZOOM));
   const x0 = Math.floor(Math.min(...corners.map((c) => c[0])) - 0.02);
   const x1 = Math.floor(Math.max(...corners.map((c) => c[0])) + 0.02);
@@ -77,8 +86,6 @@ export async function loadTerrain(cache: string): Promise<Terrain> {
   }
   await pool(jobs, 4);
 
-  const cols = Math.round((east - west) / step) + 1;
-  const rows = Math.round((north - south) / step) + 1;
   const z = new Float32Array(cols * rows);
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
@@ -104,8 +111,8 @@ export async function loadTerrain(cache: string): Promise<Terrain> {
  * 14 degrees it is left alone; in between the two are mixed.
  */
 function calm(z: Float32Array, cols: number, rows: number, step: number): Float32Array {
-  const smooth = blur(z, cols, rows, 3);
-  const wide = blur(z, cols, rows, 5);
+  const smooth = blur(z, cols, rows, 90 / step);
+  const wide = blur(z, cols, rows, 150 / step);
   const out = new Float32Array(z.length);
   const reach = Math.round(150 / step);
   for (let j = 0; j < rows; j++) {
@@ -126,8 +133,9 @@ function calm(z: Float32Array, cols: number, rows: number, step: number): Float3
   return out;
 }
 
-/** Three passes of a box filter, close to a Gaussian. `radius` in cells. */
-function blur(src: Float32Array, cols: number, rows: number, radius: number): Float32Array {
+/** Three passes of a box filter, close to a Gaussian. `radius` in cells, rounded up. */
+function blur(src: Float32Array, cols: number, rows: number, size: number): Float32Array {
+  const radius = Math.max(Math.round(size), 1);
   let a = Float32Array.from(src);
   let b = new Float32Array(src.length);
   const pass = (from: Float32Array, to: Float32Array, n: number, lines: number, stride: number, jump: number) => {

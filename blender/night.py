@@ -60,8 +60,8 @@ class Graph:
         return n.outputs
 
 
-HAZE = (0.030, 0.045, 0.095, 1)
-GLOW = (0.150, 0.075, 0.045, 1)
+HAZE = (0.020, 0.036, 0.085, 1)
+GLOW = (0.075, 0.050, 0.060, 1)
 
 
 def _haze(g, shader):
@@ -69,7 +69,7 @@ def _haze(g, shader):
     distance = g.node("ShaderNodeCameraData", out=2)
     z = g.xyz(g.node("ShaderNodeNewGeometry", out=0))[2]
     low = g.math("EXPONENT", g.math("DIVIDE", g.math("SUBTRACT", 750.0, z), 700.0))
-    thick = g.math("MULTIPLY", g.math("ADD", g.math("MULTIPLY", low, 0.00006), 0.000009), distance)
+    thick = g.math("MULTIPLY", g.math("ADD", g.math("MULTIPLY", low, 0.000042), 0.000007), distance)
     amount = g.math("SUBTRACT", 1.0, g.math("EXPONENT", g.math("MULTIPLY", thick, -1.0)))
     colour = g.mix(g.ramp(z, 700.0, 1700.0), GLOW, HAZE)
     emission = g.node("ShaderNodeEmission", colour, 1.0)
@@ -100,7 +100,16 @@ def _terrain(g):
     colour = g.mix(g.math("MULTIPLY", wood, 0.85), snow, (0.02, 0.035, 0.04, 1))
     town = g.ramp(z, 950.0, 1300.0)
     colour = g.mix(town, (0.10, 0.12, 0.17, 1), colour)
-    return g.node("ShaderNodeBsdfDiffuse", colour, 1.0)
+    # the grid is 30 m, so the small ribs of the rock are painted into the normal
+    ribs = g.node("ShaderNodeTexNoise", geometry.outputs[0], None, 0.009, 8.0, 0.62)
+    bump = g.tree.nodes.new("ShaderNodeBump")
+    g.put(bump.inputs["Height"], g.math("MULTIPLY", ribs, g.ramp(z, 1000.0, 1900.0)))
+    g.put(bump.inputs["Distance"], 130.0)
+    g.put(bump.inputs["Strength"], 0.75)
+    diffuse = g.tree.nodes.new("ShaderNodeBsdfDiffuse")
+    g.put(diffuse.inputs["Color"], colour)
+    g.put(diffuse.inputs["Normal"], bump.outputs[0])
+    return diffuse.outputs[0]
 
 
 def _windows(g):
@@ -112,7 +121,7 @@ def _windows(g):
     dice = g.tree.nodes.new("ShaderNodeTexWhiteNoise")
     dice.noise_dimensions = "3D"
     g.put(dice.inputs["Vector"], cell)
-    chance = g.math("ADD", 0.16, g.math("MULTIPLY", rand, 0.30))
+    chance = g.math("ADD", 0.10, g.math("MULTIPLY", g.math("POWER", rand, 1.6), 0.34))
     lit = g.math("LESS_THAN", dice.outputs[0], chance)
     fu, fv = g.math("FRACT", u), g.math("FRACT", v)
     pane = g.math("MULTIPLY", g.math("COMPARE", fu, 0.5, 0.27), g.math("COMPARE", fv, 0.55, 0.25))
@@ -120,7 +129,8 @@ def _windows(g):
     on = g.math("MULTIPLY", g.math("MULTIPLY", lit, pane), g.math("SUBTRACT", 1.0, roof))
     tint = g.xyz(dice.outputs[1])
     colour = g.mix(g.ramp(tint[0], 0.55, 0.95), (1.0, 0.50, 0.17, 1), (0.75, 0.85, 1.0, 1))
-    power = g.math("MULTIPLY", on, g.math("ADD", 2.0, g.math("MULTIPLY", tint[1], 5.0)))
+    # most windows are dim, a few are bright
+    power = g.math("MULTIPLY", on, g.math("ADD", 0.9, g.math("MULTIPLY", g.math("POWER", tint[1], 3.0), 9.0)))
     power = g.math("MULTIPLY", power, g.math("SUBTRACT", 1.0, g.math("MULTIPLY", house, 0.45)))
     wall = g.mix(rand, (0.09, 0.09, 0.11, 1), (0.22, 0.19, 0.18, 1))
     body = g.node("ShaderNodeBsdfDiffuse", g.mix(roof, wall, (0.42, 0.48, 0.60, 1)), 1.0)
@@ -133,7 +143,7 @@ def _road(g):
     lamp = g.math("ABSOLUTE", g.math("SUBTRACT", g.math("FRACT", g.math("DIVIDE", u, 34.0)), 0.5))
     pool = g.ramp(lamp, 0.0, 0.42, 1.0, 0.25)
     rank = g.ramp(kind, 1.5, 6.0, 1.0, 0.13)
-    power = g.math("MULTIPLY", g.math("MULTIPLY", pool, rank), 2.4)
+    power = g.math("MULTIPLY", g.math("MULTIPLY", pool, rank), 3.2)
     colour = g.mix(g.ramp(kind, 2.0, 5.0), (1.0, 0.56, 0.22, 1), (1.0, 0.44, 0.13, 1))
     body = g.node("ShaderNodeBsdfDiffuse", (0.05, 0.05, 0.06, 1), 1.0)
     return g.node("ShaderNodeAddShader", body, g.node("ShaderNodeEmission", colour, power))
@@ -159,8 +169,16 @@ def night_sky():
     world.node_tree.nodes.clear()
     g = Graph(world.node_tree)
     up = g.xyz(g.node("ShaderNodeTexCoord", out=0))[2]
-    low = g.mix(g.ramp(up, 0.0, 0.10), (0.085, 0.075, 0.105, 1), (0.030, 0.048, 0.105, 1))
-    colour = g.mix(g.ramp(up, 0.08, 0.55), low, (0.004, 0.007, 0.022, 1))
+    low = g.mix(g.ramp(up, 0.0, 0.10), (0.050, 0.058, 0.105, 1), (0.022, 0.040, 0.098, 1))
+    colour = g.mix(g.ramp(up, 0.05, 0.42), low, (0.003, 0.006, 0.020, 1))
+    # stars: small cells of a 3D Voronoi, brighter ones are rarer
+    cells = g.tree.nodes.new("ShaderNodeTexVoronoi")
+    cells.inputs["Scale"].default_value = 130.0
+    g.put(cells.inputs["Vector"], g.node("ShaderNodeTexCoord", out=0))
+    size = g.math("POWER", g.xyz(cells.outputs["Color"])[0], 9.0)
+    star = g.math("MULTIPLY", g.ramp(cells.outputs["Distance"], 0.03, 0.10, 1.0, 0.0), size)
+    star = g.math("MULTIPLY", star, g.ramp(up, 0.09, 0.30))
+    colour = g.mix(star, colour, (0.9, 0.95, 1.0, 1))
     g.node("ShaderNodeOutputWorld", g.node("ShaderNodeBackground", colour, 1.0))
 
     moon = bpy.data.objects.new("Moon", bpy.data.lights.new("Moon", "SUN"))
@@ -202,10 +220,10 @@ def main(argv):
     p.add_argument("output")
     p.add_argument("--size", nargs=2, type=int, default=(1080, 1920))
     p.add_argument("--samples", type=int, default=64)
-    p.add_argument("--eye", nargs=3, type=float, default=(-2600, 8200, 1750))
-    p.add_argument("--look", nargs=3, type=float, default=(900, -6000, 1230))
-    p.add_argument("--fov", type=float, default=24)
-    p.add_argument("--exposure", type=float, default=0.6)
+    p.add_argument("--eye", nargs=3, type=float, default=(-2500, 6600, 1530))
+    p.add_argument("--look", nargs=3, type=float, default=(900, -6000, 1330))
+    p.add_argument("--fov", type=float, default=26)
+    p.add_argument("--exposure", type=float, default=0.75)
     a = p.parse_args(argv)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -221,6 +239,7 @@ def main(argv):
     scene.render.resolution_x, scene.render.resolution_y = a.size
     scene.render.filepath = str(Path(a.output).resolve())
     scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
     scene.view_settings.exposure = a.exposure
     t = time.perf_counter()
     bpy.ops.render.render(write_still=True)

@@ -86,7 +86,7 @@ class Nodes {
 export function extract(path: string): Extract {
   // Everything the terrain covers is kept, the box and the city boundary are applied at the end.
   const [west, south] = unproject(TERRAIN.west, TERRAIN.south);
-  const [east, north] = unproject(TERRAIN.east, TERRAIN.north);
+  const [east, north] = unproject(TERRAIN.west + (TERRAIN.cols - 1) * TERRAIN.step, TERRAIN.south + (TERRAIN.rows - 1) * TERRAIN.step);
   const nodes = new Nodes();
   const ways = new Map<number, { refs: Float64Array; tags: Tags }>();
   const relations: { id: number; members: Member[]; tags: Tags }[] = [];

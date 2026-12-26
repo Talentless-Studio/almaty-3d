@@ -3,8 +3,13 @@
 /** Buildings, roads, water and parks: everything inside this box or inside the city boundary. */
 export const BBOX = { south: 43.12, west: 76.72, north: 43.42, east: 77.13 };
 
-/** Local metres, see shared/projection.ts. Reaches the main ridge in the south and Talgar peak in the east. */
-export const TERRAIN = { west: -27000, south: -29000, east: 40200, north: 25000, step: 30 };
+/**
+ * Elevation grids in local metres, see shared/projection.ts. They reach the main ridge in the
+ * south and Talgar peak in the east. The fine one is for Blender; the browser gets the coarse
+ * one, a square of 2^10 cells, because its mesh is a right-triangulated irregular network.
+ */
+export const TERRAIN = { west: -27000, south: -29000, step: 30, cols: 2241, rows: 1801 };
+export const GROUND = { west: -27000, south: -29000, step: 64, cols: 1025, rows: 1025 };
 
 /** OSM relation with the administrative boundary of Almaty (admin_level=4). */
 export const CITY = { name: 'Алматы', adminLevel: '4' };

@@ -31,8 +31,13 @@
     "serviceKm": 3310.3
   },
   "addresses": {
-    "buildingsWithHouseNumber": 138459,
-    "uniqueStreetAndNumber": 137477
+    "buildingsWithHouseNumber": {
+      "map": 138459,
+      "city": 128968
+    },
+    "searchable": 134674,
+    "streets": 4923,
+    "streetsWithFormerNames": 846
   },
   "guess": {
     "samples": 15290,
@@ -174,9 +179,19 @@
     "outlineOfRelation": 66
   },
   "bytes": {
-    "buildings": 4143822,
-    "lines": 1006466,
-    "areas": 3127206,
-    "terrain": 2251968
+    "browser": {
+      "buildings": 4143822,
+      "ground": 511773,
+      "land": 202568,
+      "roads-main": 117746,
+      "roads-street": 279764,
+      "roads-service": 338174,
+      "addresses": 418186
+    },
+    "blender": {
+      "terrain": 2251968,
+      "lines": 1006466,
+      "areas": 3127206
+    }
   }
 }

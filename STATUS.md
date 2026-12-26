@@ -10,7 +10,7 @@ blender --background --python blender/import_almaty.py -- --radius 3000 --save c
 blender --background --python blender/night.py -- docs/blender.png
 ```
 
-Built data is in `public/data` (committed), so Blender work needs no download and no Node.
+Built data is in `public/data` and `data` (committed), so Blender work needs no download and no Node.
 
 From another script (Blender 5.2, no extra packages):
 
@@ -20,7 +20,7 @@ from import_almaty import import_city, project
 
 city = import_city()                                            # the whole map, 3 s on an M5 Max
 city = import_city(center=project(76.9575, 43.2451), radius=1500)   # one district, metres
-city = import_city(skip=[123456789, -98765])                    # leave out OSM ids (negative = relation)
+city = import_city(skip=["way/123456789", "relation/98765"])    # leave out buildings, same ids as in landmarks.json
 city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"], city["water"], city["parks"]
 ```
 
@@ -29,7 +29,7 @@ city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"]
 - `Roads`: strips with face attributes `road_class` (0 motorway ... 7 pedestrian, order in `builder/classes.ts`) and `width`; UV is metres along, metres across.
 - `radius` cuts everything except the terrain; `terrain_radius` cuts the terrain; `terrain_step=60` makes it four times lighter.
 - `blender/night.py` has ready night materials (`night_materials()`), sky, moon, bloom and a camera helper. Import them or bring your own through `import_city(materials={...})`.
-- `Ground(DATA).at(x, y)` gives the height of the ground at any point, for placing things (arrays or scalars as numpy).
+- `Ground().at(x, y)` gives the height of the ground at any point, for placing things (arrays or scalars as numpy).
 
 ## Numbers (stats.json, OSM data of 2026-12-25 21:21 UTC)
 
