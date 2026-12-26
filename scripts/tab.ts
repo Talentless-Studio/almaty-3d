@@ -7,6 +7,8 @@ export interface Tab {
   go(url: string): Promise<void>;
   /** runs an expression in the page and waits for its promise */
   run<T>(expression: string): Promise<T>;
+  /** any other command of the Chrome DevTools protocol */
+  send<T = Record<string, unknown>>(method: string, params?: object): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -57,6 +59,9 @@ export async function openTab(port: number): Promise<Tab> {
       const bad = result?.exceptionDetails;
       if (bad) throw new Error(bad.exception?.description ?? bad.text);
       return result?.result?.value as T;
+    },
+    async send<T>(method: string, params = {}) {
+      return (await send(method, params)).result as T;
     },
     async close() {
       await fetch(`${base}/json/close/${id}`);

@@ -217,9 +217,15 @@ button {
   border-top: 1px solid rgb(255 255 255 / 0.34);
   cursor: pointer;
   line-height: 1.14;
+  -webkit-tap-highlight-color: transparent;
 }
 #hits li[aria-selected='true'] {
   background: #fff;
+  color: var(--enamel);
+  border-radius: 3px;
+}
+#hits li:active {
+  background: #c3d3ee;
   color: var(--enamel);
   border-radius: 3px;
 }

@@ -376,7 +376,7 @@ export class Rig {
 }
 
 /** The optimal zoom-and-pan path between two views `u` metres apart; w is the width of the view. */
-function zoomPath(w0: number, w1: number, u: number): { path: (t: number) => { s: number; w: number }; length: number } {
+export function zoomPath(w0: number, w1: number, u: number): { path: (t: number) => { s: number; w: number }; length: number } {
   const rho = 1.25;
   if (u < 1) {
     const length = Math.abs(Math.log(w1 / w0)) / rho;
