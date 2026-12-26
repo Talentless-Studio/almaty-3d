@@ -1,0 +1,23 @@
+{
+  "name": "almaty-3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A 3D map of Almaty that runs in a browser, built from OpenStreetMap",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "data": "node builder/build.ts",
+    "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "earcut": "^3.2.5"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
