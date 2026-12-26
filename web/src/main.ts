@@ -51,7 +51,7 @@ try {
   ui.message(ui.text.noWebgl);
   throw error;
 }
-const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 2, plan: 1024, trees: [820, 9] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 

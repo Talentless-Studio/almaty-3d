@@ -35,7 +35,7 @@ async function run(job: Job): Promise<[unknown, Transferable[]]> {
     case 'ground': {
       const g = readGround(await load(job.from));
       grounded(g);
-      // fine where people live, coarser towards the far ridges
+      // fine where people live, coarser towards the far ridges; the roads know the same factor (glsl.ts)
       const allowed = (x: number, y: number) => setup.detail * Math.min(1 + Math.hypot(Math.max(-17000 - x, x - 17000, 0), Math.max(-9000 - y, y - 19000, 0)) / 900, 14);
       const mesh = groundMesh(g, allowed);
       const light = groundLight(g, setup.moon, setup.sun);

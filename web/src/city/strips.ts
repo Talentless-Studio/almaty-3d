@@ -12,6 +12,8 @@ export interface StripBlock {
   side: Int8Array<ArrayBuffer>;
   index: Uint32Array<ArrayBuffer>;
   box: [number, number, number, number, number, number];
+  /** hangs in the air: cable cars */
+  air: boolean;
 }
 
 /** metres, by class name in lines.bin */
@@ -32,7 +34,7 @@ export function buildStrips(bytes: Uint8Array, ground: GroundData): StripBlock[]
   const xs = raw('x');
   const ys = raw('y');
 
-  const blocks = new Map<string, { data: number[]; index: number[] }>();
+  const blocks = new Map<string, { data: number[]; index: number[]; air: boolean }>();
   for (let l = 0, at = 0; l < kind.length; at += count[l], l++) {
     if (flags[l] & 2) continue; // tunnels
     const name = classes[kind[l]];
@@ -53,12 +55,13 @@ export function buildStrips(bytes: Uint8Array, ground: GroundData): StripBlock[]
     }
     const n = px.length;
     const mid = n >> 1;
-    const key = `${Math.floor(px[mid] / BLOCK)}:${Math.floor(py[mid] / BLOCK)}`;
+    const air = name === 'aerialway';
+    const key = `${air}:${Math.floor(px[mid] / BLOCK)}:${Math.floor(py[mid] / BLOCK)}`;
     let block = blocks.get(key);
-    if (!block) blocks.set(key, (block = { data: [], index: [] }));
+    if (!block) blocks.set(key, (block = { data: [], index: [], air }));
     const width = lanes[l] && kind[l] < 6 ? Math.min(Math.max(lanes[l] * 3.4 + 1, 5), 24) : WIDTH[name];
     const look = kind[l] | (flags[l] & 4 ? 16 : 0) | (flags[l] & 1 ? 32 : 0);
-    const lift = name === 'aerialway' ? 12 : 0;
+    const lift = air ? 12 : 0;
     let run = 0;
     for (let i = 0; i < n; i++) {
       let [tx, ty] = [0, 0];
@@ -83,7 +86,7 @@ export function buildStrips(bytes: Uint8Array, ground: GroundData): StripBlock[]
     }
   }
 
-  return [...blocks.values()].map(({ data, index }) => {
+  return [...blocks.values()].map(({ data, index, air }) => {
     const n = data.length / 8;
     const place = new Float32Array(n * 2);
     const run = new Uint16Array(n * 2);
@@ -101,7 +104,7 @@ export function buildStrips(bytes: Uint8Array, ground: GroundData): StripBlock[]
       box[4] = Math.max(box[4], y);
       box[5] = Math.max(box[5], z);
     }
-    return { place, run, side, index: Uint32Array.from(index), box };
+    return { place, run, side, index: Uint32Array.from(index), box, air };
   });
 }
 

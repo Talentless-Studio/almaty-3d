@@ -1,7 +1,7 @@
 /** The scene: ground, buildings, roads, sky. Knows nothing about buttons and search. */
 import {
-  AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, FrontSide, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
-  FloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RedFormat, RGBAFormat, Scene, Sphere, type Texture, Uint32BufferAttribute,
+  AddEquation, AlwaysStencilFunc, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, EqualStencilFunc, FrontSide, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
+  FloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RedFormat, ReplaceStencilOp, RGBAFormat, Scene, Sphere, type Texture, Uint32BufferAttribute,
   UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 import { Crew } from './crew.ts';
@@ -114,6 +114,8 @@ export class City {
     uDuck: { value: 0 },
     uReach: { value: 0 },
     uPixel: { value: 0.001 },
+    uAbove: { value: 1000 },
+    uRough: { value: 1 },
     uUnproject: { value: new Matrix4() },
   };
   ground!: GroundData;
@@ -136,6 +138,8 @@ export class City {
   private houseMaterials: [RawShaderMaterial, RawShaderMaterial];
   private pickMaterials: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
   private stripMaterial: RawShaderMaterial;
+  /** cable cars: the same, but not bound to the ground */
+  private wireMaterial: RawShaderMaterial;
   private boxIndex: BufferAttribute;
   private pickTarget = new WebGLRenderTarget(1, 1, { depthBuffer: true });
   private groundMeshes: Mesh[] = [];
@@ -162,8 +166,12 @@ export class City {
     const house = (vertex: string, fragment: string) => this.material(vertex, fragment, { uTile: { value: new Vector2() } });
     this.houseMaterials = [house(BOX_VERTEX, HOUSE_FRAGMENT), house(WALL_VERTEX, HOUSE_FRAGMENT)];
     this.pickMaterials = [house(BOX_VERTEX, PICK_FRAGMENT), house(WALL_VERTEX, PICK_FRAGMENT), this.material(GROUND_VERTEX, 'out vec4 fragColour; void main() { fragColour = vec4(0.0); }', { uGrid: { value: new Vector4() } })];
-    this.stripMaterial = this.material(STRIP_VERTEX, STRIP_FRAGMENT);
-    Object.assign(this.stripMaterial, { transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    // measured: the mesh stands up to 1.3 times its allowed error above the roads
+    this.uniforms.uRough.value = options.detail * 1.3 + 0.4;
+    const strips = () => Object.assign(this.material(STRIP_VERTEX, STRIP_FRAGMENT), { transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    // roads lie on the ground: only on pixels where the ground is what one sees
+    this.stripMaterial = Object.assign(strips(), { stencilWrite: true, stencilFunc: EqualStencilFunc, stencilRef: 1 });
+    this.wireMaterial = strips();
     this.painter = new Painter(renderer, this);
 
     const sky = new Mesh(new BufferGeometry(), this.material(SKY_VERTEX, SKY_FRAGMENT));
@@ -434,6 +442,8 @@ export class City {
     const grid = { value: new Vector4(west, south, step, size) };
     this.pickMaterials[2].uniforms.uGrid = grid;
     const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture } });
+    // houses and trees are drawn before; what the ground does not lose to them is marked for the roads
+    Object.assign(material, { stencilWrite: true, stencilFunc: AlwaysStencilFunc, stencilRef: 1, stencilZPass: ReplaceStencilOp });
     this.plant(ground, grid);
     const nodes = new BufferAttribute(mesh.vertices, 4);
 
@@ -517,7 +527,7 @@ export class City {
       g.setIndex(handOver(new BufferAttribute(b.index, 1)));
       const [x0, y0, z0, x1, y1, z1] = b.box;
       g.boundingSphere = new Sphere(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 30);
-      const m = new Mesh(g, this.stripMaterial);
+      const m = new Mesh(g, b.air ? this.wireMaterial : this.stripMaterial);
       m.renderOrder = SCREEN_ORDER.road;
       m.matrixAutoUpdate = false;
       this.scene.add(m);
@@ -542,11 +552,12 @@ export class City {
       e[4 * c + 1] -= p.y * e[4 * c + 3];
       e[4 * c + 2] -= p.z * e[4 * c + 3];
     }
+    const above = camera.position.z - this.height(camera.position.x, camera.position.y);
+    u.uAbove.value = Math.max(above, 5);
     this.beam.visible = u.uDuck.value > 0;
     this.painter.near(focus, reach);
     if (this.trees) {
       const [far] = this.options.trees;
-      const above = camera.position.z - this.height(camera.position.x, camera.position.y);
       // from high up they would be smaller than a pixel
       u.uReach.value = Math.sqrt(Math.max(far * far - above * above, 0));
       this.trees.visible = u.uReach.value > 60;

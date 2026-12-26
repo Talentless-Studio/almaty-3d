@@ -115,7 +115,8 @@ export class View {
     const gl = this.renderer.getContext();
     // light brighter than white needs these; without them the picture is plainer, but it is there
     const type = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? HalfFloatType : UnsignedByteType;
-    this.target = new WebGLRenderTarget(4, 4, { samples: 4, type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter });
+    // the stencil keeps the roads on the ground, see city.ts; nobody reads depth or stencil afterwards, so they are not copied out
+    this.target = new WebGLRenderTarget(4, 4, { samples: 4, type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false });
     for (let i = 0; i < LEVELS; i++) {
       const make = () => new WebGLRenderTarget(4, 4, { type, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
       this.down.push(make());
@@ -157,7 +158,7 @@ export class View {
     const { renderer, down, up, shaders } = this;
     renderer.info.reset();
     renderer.setRenderTarget(this.target);
-    renderer.clearDepth();
+    renderer.clear(false, true, true);
     renderer.render(scene, camera);
 
     let from: Texture = this.target.texture;

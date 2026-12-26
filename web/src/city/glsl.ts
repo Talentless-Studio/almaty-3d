@@ -448,6 +448,8 @@ in vec4 aSide;            // side x, side y (1/79), half width (dm), look
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
 uniform float uPixel;     // width of a pixel at one metre
+uniform float uAbove;     // the eye over the ground under it, metres
+uniform float uRough;     // how much higher than the real ground its mesh may be, metres
 out vec3 vPos;
 out vec3 vRoad;           // across -1..1, along (m), half width drawn (m)
 flat out vec4 vLook;      // class, one way, bridge, true half width
@@ -477,8 +479,12 @@ void main() {
   p.xy += side * wide;
   vRoad = vec3(left, aRun.y, wide);
   vec4 q = viewMatrix * vec4(p, 1.0);
-  // pulled towards the eye, so that the ground mesh, which is a little coarser, does not cut it
-  q.xyz *= 1.0 - min((1.6 + far * 0.0013) / far, 0.02);
+  // The mesh of the ground is coarser than the road and stands above it in places. Pulled towards the eye by this share
+  // of the way the road clears it, from any distance. Houses still hide it: a road is drawn only on pixels that show
+  // the ground, see the stencil in city.ts. The factor is the one of the mesh in worker.ts.
+  float ridges = min(1.0 + length(max(max(vec2(-17000.0, -9000.0) - p.xy, p.xy - vec2(17000.0, 19000.0)), 0.0)) / 900.0, 14.0);
+  float share = vLook.x > 8.5 && vLook.x < 9.5 ? 0.0 : min(uRough * ridges / uAbove, 0.08);
+  q.xyz *= 1.0 - max(share, min((1.6 + far * 0.0013) / far, 0.02));
   gl_Position = projectionMatrix * q;
 #endif
   vPos = p;
