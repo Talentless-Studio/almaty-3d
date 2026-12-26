@@ -103,3 +103,22 @@ State after the reconstruction of 2010 and 2011 (before it the whole roof was go
 | Scenes in the panels, ornament of the shaft, medallions | estimated: free silhouettes in the spirit of the real ones, not copies | |
 | Heights of the steps | not found, estimated from the photos, about ±0.1 m each | |
 | Colours | estimated from the photos | |
+
+## old_government_house: Old Government House, now the city akimat (Republic Square)
+
+State after the fire of January 2022 and the restoration of 2023.
+
+| What | Value | Source |
+|---|---|---|
+| Plan, position, rotation (front 5.5° off north) | OSM relations 3244397 and 1456890229, building parts 1456890232 to 1456890248, 1456968001, 1456968002 | OpenStreetMap |
+| Published height | not found. OSM tags say 24 to 29 m, which does not fit the photos | |
+| Heights used, above the granite plinth: parapet 29.15 m, attic 31.05 m, wings 27.85 m, tip of the flagpole about 44 m; storey 3.45 m; plinth 1.3 m | measured: five photos solved together with the OSM plan (121 measurements, parapet the same within 0.1 m in three of them; the scale comes from the 104.7 m front) | «Soviet scale (resting on the stairs) (9511696455).jpg», «Акимат Алматы на Площади Республики. Июль, 2015 года.JPG», «Almaty City Hall (18875295755).jpg», «Kazakhstan P9190563 214 (39226377095).jpg» (Wikimedia Commons), drone photo https://kz.kursiv.media/2023-10-03/zmzh-akimat/ |
+| Front: 9 fins on each side of the portal every 4.54 m, 9 double bays and a narrow one, portal with a 3 × 4 grid of windows | counted and measured on the same photos | same |
+| Fins, cornice, shanyrak plates, emblem | photo after the restoration | https://4traveler.me/travel/almaty/almaty-marshrut-po-arkhitekture-sovetskogo-modernizma |
+| Wings: 16 bays, six of them with deep piers and white plates, side entrance under a marble canopy, niche in the rear end | counted on photos of the restoration; bay 4.05 m fitted to the length in OSM (two photos gave 3.8 and 4.1 m) | https://eurohouse.kz/projects/akimat-goroda-almaty/, https://dknews.kz/ru/v-strane/315344-rekonstrukciya-zdaniya-akimata-almaty-novye |
+| Folded end of the wing with the slot of windows | photo | https://www.nur.kz/society/2039137-sgorel-vo-vremya-qantara-kak-vyglyadit-otremontirovannoe-zdanie-akimata-almaty-foto/ |
+| Main steps | measured on the drone photo; number of steps counted | https://ru.sputnik.kz/20231003/v-almaty-pokazali-vosstanovlennoe-posle-yanvarskikh-sobytiy-zdanie-akimata-38996961.html |
+| Night light: warm white floodlight on the fins, brighter under the cornice | photo of 2025 | https://kapital.kz/gosudarstvo/150229/kak-izmenilas-ploshad-respubliki-v-almaty.html |
+| Courtyard fronts, hall between the wings, stair towers | plan from OSM, heights as tagged there (16 and 21 m), windows not found, estimated | |
+| East side entrance | not found, taken as a mirror of the west one | |
+| Colours | estimated from the photos | |

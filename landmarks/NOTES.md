@@ -51,3 +51,11 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - `metal` = dark bronze, `brass` = pale feathers of the wings, `gold` = plates of the headdress and the belt, `door` = granite of the pillars, `base` = polished granite.
 - Night: `wall`, `wall2` and `trim` glow orange, as under the real floodlights; the bronze only a little.
 - `_hi` has rounder figures and rings.
+
+## old_government_house
+- Front (-Y) = north, Republic Square and the Independence Monument. The building stands on a granite plinth 1.3 m high; z = 0 is the asphalt before the main steps. The steps and the side porches belong to the model.
+- The ground rises to the south in life; walls go down to -2 m or more, the terrain may cover the foot of the wings.
+- `wall2` = marble, `wall` = limestone, `cornice` = weathered limestone of the front parapet, `soffit` = corrugated cornice, `trim` = white plates with golden shanyraks, `blue` = flag and centre of the emblem.
+- Night: `floodlit` = fins and piers of the front, UV v = height 0..1, so a shader can fade the light upwards; `soffit` and `trim` are lit from below.
+- The state emblem is simplified on purpose.
+- `_hi` has flutes and cornice ribs at the true spacing.
