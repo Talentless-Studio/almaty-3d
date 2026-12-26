@@ -15,7 +15,8 @@ export interface Found {
 }
 
 export interface Actions {
-  find: (text: string) => Hit[];
+  /** null while the addresses are still on their way */
+  find: (text: string) => Hit[] | null;
   choose: (hit: Hit) => void;
   again: () => void;
   smog: () => void;
@@ -36,6 +37,8 @@ export class Ui {
   private nothing = $('nothing');
   private hits: Hit[] = [];
   private active = 0;
+  /** Enter was pressed before the addresses had arrived */
+  private eager = false;
   private found: (() => Found) | null = null;
   private count = 0;
   private smogged = false;
@@ -175,6 +178,14 @@ export class Ui {
     this.input.focus();
   }
 
+  /** The addresses have arrived: answers what has been typed in the meantime. */
+  arrived(): void {
+    if (!this.input.value) return;
+    this.look();
+    if (this.eager) this.take(0);
+    this.eager = false;
+  }
+
   private state(s: 'idle' | 'typing' | 'found'): void {
     this.root.dataset.state = s;
   }
@@ -183,10 +194,12 @@ export class Ui {
 
   private look(): void {
     const text = this.input.value;
-    this.hits = text.trim() ? this.actions.find(text) : [];
+    const hits = text.trim() ? this.actions.find(text) : [];
+    this.hits = hits ?? [];
     this.active = 0;
-    this.nothing.hidden = !!this.hits.length || text.trim().length < 3;
-    this.nothing.textContent = this.text.nothing;
+    this.nothing.hidden = hits !== null && (!!hits.length || text.trim().length < 3);
+    this.nothing.textContent = hits ? this.text.nothing : this.text.waiting;
+    if (!hits) this.actions.warm();
     this.list.replaceChildren(
       ...this.hits.map((h, i) => {
         const li = Object.assign(document.createElement('li'), { id: `hit${i}` });
@@ -236,7 +249,10 @@ export class Ui {
     input.onblur = () => {
       if (!this.found && !input.value) this.state('idle');
     };
-    input.oninput = () => this.look();
+    input.oninput = () => {
+      this.eager = false;
+      this.look();
+    };
     input.onkeydown = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -249,7 +265,8 @@ export class Ui {
     };
     search.onsubmit = (e) => {
       e.preventDefault();
-      this.take(this.active);
+      if (this.hits.length) this.take(this.active);
+      else this.eager = true;
     };
     // a click on the plate next to the field is a click on the field; a click on a hit must not take the focus away
     search.onpointerdown = (e) => {

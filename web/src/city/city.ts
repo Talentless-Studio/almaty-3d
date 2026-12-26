@@ -90,6 +90,8 @@ declare global {
   }
 }
 
+/** Tiles on their way at one time: enough to fill a line with a delay of 100 ms, few enough to turn quickly to a house somebody has just asked for. */
+const AT_ONCE = 12;
 const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3, beam: 4 };
 
 export class City {
@@ -118,6 +120,9 @@ export class City {
   index!: Index;
   readonly tiles: (Tile | undefined)[] = [];
   marks: Mark[] = [YURT];
+  private name!: () => void;
+  /** the landmarks are known by name, their models may still be on the way */
+  readonly named = new Promise<void>((done) => (this.name = done));
   /** buildings inside the city limits that have been built so far */
   built = 0;
   /** seconds a tile takes to rise; 0 = at once */
@@ -211,6 +216,7 @@ export class City {
     const main = early('roads-main.bin').then((from) => this.crew.do<StripBlock[]>({ kind: 'strips', from }));
     const land = early('land.bin').then((from) => this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', from }));
     this.marks = [...(await marks), YURT];
+    this.name();
     void this.crew.do({ kind: 'hide', ids: this.marks.flatMap((m) => m.ids) });
     this.index = await index;
     this.addGround(await ground);
@@ -274,13 +280,24 @@ export class City {
 
   // ------------------------------------------------------------ buildings
 
-  /** Starts the downloads that matter most from here. `want` returns the priority, lower is sooner. */
-  pull(want: (t: TileInfo) => number, atOnce: number): void {
-    if (!this.index) return;
-    while (this.loading.size < atOnce) {
+  /** What to download next: returns the priority of a tile, lower is sooner. */
+  want: ((t: TileInfo) => number) | null = null;
+
+  private held = false;
+  /** Leaves the line to something more urgent. A house that somebody asks for comes all the same. */
+  hold(on: boolean): void {
+    this.held = on;
+    this.pull();
+  }
+
+  /** Keeps the downloads going, the ones that matter most first. Every tile that arrives calls it again, so a slow phone does not wait for its next picture. */
+  pull(): void {
+    const { want, index } = this;
+    if (!want || !index || this.held) return;
+    while (this.loading.size < AT_ONCE) {
       let best = -1;
       let least = Infinity;
-      this.index.tiles.forEach((t, i) => {
+      index.tiles.forEach((t, i) => {
         if (this.tiles[i] || this.loading.has(i)) return;
         const p = want(t);
         if (p < least) {
@@ -310,6 +327,7 @@ export class City {
         .finally(() => {
           this.loading.delete(i);
           this.coming.delete(i);
+          this.pull();
         });
       this.coming.set(i, job);
     }

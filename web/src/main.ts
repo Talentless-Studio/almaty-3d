@@ -40,7 +40,7 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
       localStorage.setItem('tongue', t);
     } catch {}
   },
-  warm: () => void index(),
+  warm: () => void index().catch(() => {}),
 });
 
 let view: View;
@@ -108,21 +108,33 @@ function go(to: Partial<Pose>, seconds?: number): Promise<void> {
 let search: Search | null = null;
 let indexing: Promise<Search> | null = null;
 function index(): Promise<Search> {
-  indexing ??= load(`${data}addresses.bin`).then((bytes) => {
-    search = new Search(bytes);
-    for (const m of city.marks) {
-      if (m.id === 'yurt') search.add(m.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], m.x, m.y);
-      else search.add(m.id, m.names, [], m.x, m.y);
-    }
-    return search;
-  });
+  if (indexing) return indexing;
+  // people come for their address: the houses that nobody has asked for wait until the list is here
+  city.hold(true);
+  indexing = Promise.all([load(`${data}addresses.bin`), city.named])
+    .then(([bytes]) => {
+      search = new Search(bytes);
+      for (const m of city.marks) {
+        if (m.id === 'yurt') search.add(m.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], m.x, m.y);
+        else search.add(m.id, m.names, [], m.x, m.y);
+      }
+      ui.arrived();
+      return search;
+    })
+    .catch((error) => {
+      indexing = null; // the next letter tries again
+      throw error;
+    })
+    .finally(() => city.hold(false));
   return indexing;
 }
 
-function find(text: string): Hit[] {
+function find(text: string): Hit[] | null {
+  if (!search) return null;
   // a landmark may come twice: under our name and under the one on the map
   const marks = new Set<string>();
-  return (search?.find(text, 9) ?? [])
+  return search
+    .find(text, 9)
     .filter((h) => {
       const mark = h.mark ?? (h.spot ? city.house(h.spot.tile, h.spot.slot)?.mark?.id : undefined);
       return !mark || (!marks.has(mark) && marks.add(mark));
@@ -334,7 +346,6 @@ function frame(now: number): void {
   if (drifting) rig.pose.heading += dt * 0.5;
   rig.step(seconds, dt);
   ui.heading(rig.pose.heading);
-  city.pull((t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y), 6);
   city.update(rig.camera, calm.matches ? 0 : seconds, canvas.height, rig.ground(0.5, 0.6), rig.pose.distance);
   view.render(city.scene, rig.camera);
 
@@ -374,6 +385,8 @@ else {
   rig.set({});
   requestAnimationFrame(frame);
   canvas.classList.add('ready');
+  city.want = (t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y);
+  city.pull();
   void open(link);
   void city.addMarks().then(() => city.addSmallRoads()).then(() => index());
 }

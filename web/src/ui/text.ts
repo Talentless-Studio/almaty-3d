@@ -13,6 +13,7 @@ export interface Text {
   city: string;
   buildings: (n: number) => string;
   nothing: string;
+  waiting: string;
   streetHouses: (n: number) => string;
   smogOn: string;
   smogOff: string;
@@ -67,6 +68,7 @@ export const TEXT: Record<Tongue, Text> = {
     city: 'Алматы',
     buildings: (n) => forms(n, 'здание', 'здания', 'зданий'),
     nothing: 'Такого адреса на карте нет. Проверь улицу или нажми на сам дом.',
+    waiting: 'Адреса ещё загружаются',
     streetHouses: (n) => `${number(n)} ${forms(n, 'дом', 'дома', 'домов')}, добавь номер`,
     smogOn: 'Напустить смог',
     smogOff: 'Убрать смог',
@@ -110,6 +112,7 @@ export const TEXT: Record<Tongue, Text> = {
     city: 'Алматы',
     buildings: () => 'ғимарат',
     nothing: 'Картада мұндай мекенжай жоқ. Көшені тексер немесе үйдің өзін бас.',
+    waiting: 'Мекенжайлар жүктеліп жатыр',
     streetHouses: (n) => `${number(n)} үй, нөмірін қос`,
     smogOn: 'Смог жіберу',
     smogOff: 'Смогты сейілту',
@@ -153,6 +156,7 @@ export const TEXT: Record<Tongue, Text> = {
     city: 'Almaty',
     buildings: (n) => (n === 1 ? 'building' : 'buildings'),
     nothing: 'No such address on the map. Check the street or tap the house itself.',
+    waiting: 'The addresses are still loading',
     streetHouses: (n) => `${number(n)} ${n === 1 ? 'house' : 'houses'}, add a number`,
     smogOn: 'Bring the smog',
     smogOff: 'Clear the smog',
