@@ -48,7 +48,7 @@ OpenStreetMap knows the height or the number of floors of 14,619 buildings in th
 
 To see how good the guess is, the rule was asked about 15,290 buildings whose floors are known. It was right for 9,418, within one floor for 12,783, and off by 0.87 floors on average.
 
-The page tells for every house which of the three it was. If yours is wrong, add `building:levels` in OpenStreetMap: the map will have it after the next rebuild.
+The page tells for every house which of the three it was. A few well-known buildings have models of their own, measured on photos: [landmarks/SOURCES.md](landmarks/SOURCES.md). If yours is wrong, add `building:levels` in OpenStreetMap: the map will have it after the next rebuild.
 
 ## What is made up
 

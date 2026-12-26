@@ -5,7 +5,7 @@ import { View } from './city/view.ts';
 import { readLink, writeLink } from './link.ts';
 import { type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
-import { browserTongue, date, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
+import { browserTongue, date, decimal, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
 import { type Found, Ui } from './ui/ui.ts';
 
 const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
@@ -175,12 +175,13 @@ function select(h: House, address: Address | null, fly = true): void {
   ui.show(() => {
     const t = ui.text;
     const metres = String(Math.round(h.height));
-    const height = h.source === 0 ? t.heightTag(String(Math.round(h.height * 10) / 10)) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
+    const exact = decimal(h.height, ui.tongue);
+    const height = h.mark ? t.heightModel(exact) : h.source === 0 ? t.heightTag(exact) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
     return {
       names: h.mark?.names ?? address?.names ?? null,
       number: h.mark ? null : (address?.number ?? null),
       notes: [...(h.mark && address?.number ? [`${address.names[ui.tongue]}, ${address.number}`] : []), ...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), height],
-      link: `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
+      link: h.mark ? null : `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
     };
   });
   if (h.mark?.id === 'yurt') {
@@ -193,7 +194,7 @@ function select(h: House, address: Address | null, fly = true): void {
 /** Close enough to see the windows, low enough to have the mountains behind. */
 function frameFor(h: House): Pose {
   if (h.height < 8 && h.mark) return { x: h.x, y: h.y, distance: 105, heading: 184, tilt: 19 };
-  const distance = Math.min(Math.max(h.radius * 7, h.height * 7, 330), 1400);
+  const distance = Math.min(Math.max(h.radius * 7, h.height * 7, h.mark ? 200 : 330), 1400);
   return { x: h.x, y: h.y, distance, heading: 180, tilt: innerWidth < innerHeight ? 15 : 13 };
 }
 

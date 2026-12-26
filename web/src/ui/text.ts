@@ -29,6 +29,8 @@ export interface Text {
   heightTag: (metres: string) => string;
   heightFloors: (floors: number, metres: string) => string;
   heightGuess: (metres: string) => string;
+  /** a landmark with a model of its own */
+  heightModel: (metres: string) => string;
   former: (name: string) => string;
   instead: (asked: string) => string;
   noNumber: string;
@@ -48,6 +50,8 @@ export interface Text {
 const KAZAKH_MONTHS = 'қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан'.split(' ');
 /** 183 814 with thin spaces in every language: the Kazakh locale is missing in some browsers. */
 export const number = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u202f');
+/** 33,5 in Russian and Kazakh, 33.5 in English. */
+export const decimal = (n: number, tongue: Tongue) => String(Math.round(n * 10) / 10).replace('.', tongue === 'en' ? '.' : ',');
 /** Chrome has no Kazakh dates and would write "2026 M12 25". */
 export const date = (iso: string, tongue: Tongue) => {
   const d = new Date(iso);
@@ -84,6 +88,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightTag: (m) => `Высота ${m} м, так записано в OpenStreetMap`,
     heightFloors: (f, m) => `${f} ${forms(f, 'этаж', 'этажа', 'этажей')} по OpenStreetMap, это около ${m} м`,
     heightGuess: (m) => `Около ${m} м. Высоты в OpenStreetMap нет, взята по похожим домам`,
+    heightModel: (m) => `Высота ${m} м. Это отдельная модель, сделана по фотографиям`,
     former: (n) => `Раньше ${n}`,
     instead: (n) => `Дома ${n} на карте нет, это ближайший`,
     noNumber: 'Дом без номера',
@@ -128,6 +133,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightTag: (m) => `Биіктігі ${m} м, OpenStreetMap дерегі`,
     heightFloors: (f, m) => `OpenStreetMap бойынша ${f} қабат, шамамен ${m} м`,
     heightGuess: (m) => `Шамамен ${m} м. OpenStreetMap-та биіктігі жоқ, ұқсас үйлер бойынша алынды`,
+    heightModel: (m) => `Биіктігі ${m} м. Бұл фотосуреттер бойынша жасалған бөлек модель`,
     former: (n) => `Бұрынғы атауы: ${n}`,
     instead: (n) => `Картада ${n} үй жоқ, бұл ең жақыны`,
     noNumber: 'Нөмірі жоқ үй',
@@ -172,6 +178,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightTag: (m) => `${m} m tall, as written in OpenStreetMap`,
     heightFloors: (f, m) => `${f} ${f === 1 ? 'floor' : 'floors'} in OpenStreetMap, about ${m} m`,
     heightGuess: (m) => `About ${m} m. OpenStreetMap has no height here, this one comes from similar houses`,
+    heightModel: (m) => `${m} m tall. This is a separate model, made from photos`,
     former: (n) => `Formerly ${n}`,
     instead: (n) => `There is no number ${n} on the map, this is the nearest`,
     noNumber: 'House without a number',
