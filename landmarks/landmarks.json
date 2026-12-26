@@ -161,5 +161,48 @@
   ],
   "glb_hi": "landmarks/out/hotel_kazakhstan_hi.glb",
   "triangles_hi": 29650
+ },
+ {
+  "id": "ascension_cathedral",
+  "name_kk": "Вознесенск кафедралды соборы",
+  "name_ru": "Вознесенский кафедральный собор",
+  "name_en": "Ascension Cathedral (Zenkov Cathedral)",
+  "lon": 76.9531114,
+  "lat": 43.2587774,
+  "rotation_deg": -85.2,
+  "height_m": 46.5,
+  "osm_ids": [
+   "way/50648292",
+   "way/1456470529",
+   "way/1456470530",
+   "way/1456470531",
+   "way/1456470532",
+   "way/1456470533",
+   "way/1456470534",
+   "way/1456470535",
+   "way/1456470536",
+   "way/1456470537"
+  ],
+  "glb": "landmarks/out/ascension_cathedral.glb",
+  "triangles": 26189,
+  "slots": [
+   "wall",
+   "wall2",
+   "trim",
+   "base",
+   "stone",
+   "glass",
+   "window_lit",
+   "gold",
+   "roof",
+   "dark",
+   "red",
+   "white",
+   "blue",
+   "green",
+   "door"
+  ],
+  "glb_hi": "landmarks/out/ascension_cathedral_hi.glb",
+  "triangles_hi": 43353
  }
 ]

@@ -3,7 +3,7 @@
     Blender -b --factory-startup -P landmarks/sheet.py -- <id>[_hi] <temp dir> [view ...]
     python3 landmarks/sheet.py <id> <temp dir>            # joins the views into sheets/<id>.jpg (needs Pillow)
 
-Views: front side quarter top night close, plus the ones a model lists in SHOTS = {name: dict(az, el, dist, lens, target, size)}.
+Views: front side quarter top night close, plus the ones a model lists in SHOTS = {name: dict(az, el, dist, lens, target, size, z, shift, zoom, night, sun)}.
 Angles are in degrees: az = where the camera stands, 0 = in front of the model (its -Y side), counter-clockwise from above.
 """
 import math, pathlib, sys
@@ -94,10 +94,12 @@ def render(mid, tmp, want):
             dist = s['dist']
         else:
             corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
-            dist = max(max(abs((c - tgt).dot(right)) / fx, abs((c - tgt).dot(up)) / fy) - (c - tgt).dot(fwd) for c in corners) * 1.05
+            dist = max(max(abs((c - tgt).dot(right)) / fx, abs((c - tgt).dot(up)) / fy) - (c - tgt).dot(fwd) for c in corners) * 1.05 * s.get('zoom', 1)
         co.location = tgt + d * dist
         if co.location.z < 1.6 and s['el'] < 20:
             co.location.z = 1.6
+        if 'z' in s:                                         # eye level of a photographer
+            co.location.z = s['z']
         dirv = tgt - co.location
         co.rotation_euler = dirv.to_track_quat('-Z', 'Y').to_euler() if s['el'] < 89 else (0, 0, math.radians(s['az']))
         if s.get('shift'):                                   # architectural lens: keep verticals vertical, look level

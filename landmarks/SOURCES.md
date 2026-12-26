@@ -34,3 +34,19 @@ Wikipedia gives "observation decks at 146 m and 252 m". The drawing has no level
 | Night light: white lines on the parapet, amber crown, pale floodlight on the loggias | from the photos of the current lighting | https://kazakhstanhotel.kz/obnovlenie-arkhitekturnoy-podsvetki/ |
 
 Not modelled: the low terraces and service blocks around the podium (OSM ways 1453073672, 1453073693, 1453073698 to 1453073703, 1453073749). They stay in the extruded city.
+
+## ascension_cathedral: Ascension (Zenkov) Cathedral
+
+| What | Value | Source |
+|---|---|---|
+| Plan, position, rotation (front 4.8° off west) | OSM way 50648292 and its parts 1456470529 to 1456470537; the outline is taken as the eaves, the walls stand 0.62 m inside | OpenStreetMap |
+| All levels | measured: four photos solved together with the plan as a prior, residual 2.4 px; each photo alone gives the same heights within 1 m | «Zenkov cathedral.jpg», «Ascension Cathedral, Almaty KZ.JPG», «Алматы, Вознесенский собор (1).jpg» and «(2).jpg», https://commons.wikimedia.org/wiki/Category:Ascension_Cathedral,_Almaty |
+| Main cornice 12.95 m, small domes to 26.5 m (cross 33.4 m), central dome 24.1 to 31.7 m (cross 40.9 m), ball under the tower cross 43.1 m, cross tip 46.5 m | measured on the same photos | same |
+| Published height | 41.4 m to the ball under the cross of the bell tower, "54 м в общем" | https://ru.wikipedia.org/wiki/Вознесенский_собор_(Алма-Ата) |
+| Published height, English page | 56 m | https://en.wikipedia.org/wiki/Ascension_Cathedral,_Almaty |
+| Tent, arches and dormers of the tower, order of the coloured rhombi | «Алматы, Вознесенский собор, сандрики колокольни.jpg», «…, слуховое окно колокольни.jpg» | Wikimedia Commons |
+| Pattern of the domes, petals, small onions | «Zenkov Cathedral, Almaty.jpg» | Wikimedia Commons |
+| Colours | estimated from the photos taken after the last repainting | same |
+| East side with the altar gallery | not found, estimated: the plan is from OSM, windows repeat those of the other sides | |
+
+The published 41.4 m fits the measured ball if it is counted from the floor. 54 and 56 m do not fit any photo: the building is 54 m long and about 46.5 m high.
