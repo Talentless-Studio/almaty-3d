@@ -5,7 +5,7 @@ import { View } from './city/view.ts';
 import { readLink, writeLink } from './link.ts';
 import { type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
-import { browserTongue, date, number, type Tongue, TONGUES } from './ui/text.ts';
+import { browserTongue, date, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
 import { type Found, Ui } from './ui/ui.ts';
 
 const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
@@ -104,12 +104,19 @@ function go(to: Partial<Pose>, seconds?: number): Promise<void> {
 let search: Search | null = null;
 let indexing: Promise<Search> | null = null;
 function index(): Promise<Search> {
-  indexing ??= load(`${data}addresses.bin`).then((bytes) => (search = new Search(bytes)));
+  indexing ??= load(`${data}addresses.bin`).then((bytes) => {
+    search = new Search(bytes);
+    const yurt = city.marks.at(-1)!;
+    search.add(yurt.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], yurt.x, yurt.y);
+    return search;
+  });
   return indexing;
 }
 
 function choose(hit: Hit): void {
   ui.seen();
+  const mark = city.marks.find((m) => m.id === hit.mark);
+  if (mark) return select(city.markHouse(mark), null);
   if (!hit.spot) {
     // only a street so far: go there and wait for the number
     ui.type(`${hit.names[ui.tongue] || hit.names.ru} `);
@@ -156,6 +163,7 @@ function select(h: House, address: Address | null, fly = true): void {
 
 /** Close enough to see the windows, low enough to have the mountains behind. */
 function frameFor(h: House): Pose {
+  if (h.height < 8 && h.mark) return { x: h.x, y: h.y, distance: 105, heading: 184, tilt: 19 };
   const distance = Math.min(Math.max(h.radius * 7, h.height * 7, 330), 1400);
   return { x: h.x, y: h.y, distance, heading: 180, tilt: innerWidth < innerHeight ? 15 : 13 };
 }
@@ -178,6 +186,10 @@ rig.onTap = async (x, y) => {
   const h = city.pick(rig.camera, x, y);
   if (!h) return release();
   if (house && h.tile === house.tile && h.slot === house.slot) return;
+  // a house smaller than a finger cannot be meant: come closer first
+  const far = Math.hypot(h.x - rig.camera.position.x, h.y - rig.camera.position.y);
+  const size = ((h.radius + h.height) / far / Math.tan((rig.camera.fov * Math.PI) / 360)) * innerHeight;
+  if (size < 26) return void go({ x: h.x, y: h.y, distance: Math.max(rig.pose.distance * 0.3, 700), tilt: Math.max(rig.pose.tilt, 24) }, 1.1);
   select(h, h.tile < 0 ? null : (await index()).at(h.tile, h.slot), false);
 };
 

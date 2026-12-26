@@ -290,7 +290,7 @@ say(`terrain ${(sizes.terrain / 1e6).toFixed(2)} MB, for the browser ${(sizes.gr
 
 // ---------------------------------------------------------------- search
 
-const streets = buildStreets(osm.lines, addressed, osm.places);
+const streets = buildStreets(osm.lines, addressed, osm.places, osm.districts, inCity);
 pois.sort((a, b) => b.volume - a.volume);
 {
   const c = { count: [] as number[], tile: [] as number[], slot: [] as number[] };
@@ -303,10 +303,11 @@ pois.sort((a, b) => b.volume - a.volume);
       c.slot.push(n.slot);
     }
   }
-  const table = streets.map((s) => [s.ru, s.kk === s.ru ? '' : s.kk, s.en, s.old.join(';'), Math.round(s.x), Math.round(s.y)]);
+  const places = [...new Set(streets.flatMap((s) => (s.place ? [s.place.join('|')] : [])))];
+  const table = streets.map((s) => [s.ru, s.kk === s.ru ? '' : s.kk, s.en, s.old.join(';'), Math.round(s.x), Math.round(s.y), s.place ? places.indexOf(s.place.join('|')) : -1, Number(s.outside)]);
   save(
     'addresses',
-    encode('addresses', { streets: table, numbers: numbers.join('|'), pois: pois.map((p) => [...p.names, p.tile, p.slot]) }, {
+    encode('addresses', { streets: table, places: places.map((p) => p.split('|')), numbers: numbers.join('|'), pois: pois.map((p) => [...p.names, p.tile, p.slot]) }, {
       count: { type: 'u16', values: c.count },
       tile: { type: 'i16', values: c.tile, delta: true },
       slot: { type: 'i16', values: c.slot, delta: true },

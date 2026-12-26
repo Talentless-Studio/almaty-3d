@@ -25,10 +25,11 @@ export class Rig {
   pose: Pose = { x: 0, y: 0, distance: 5000, heading: 180, tilt: 14 };
   /** set on every touch, click or key */
   onInput = () => {};
-  /** a short tap or click, in 0..1 of the canvas */
+  /** a short tap or click that is not the first half of a double one, in 0..1 of the canvas */
   onTap = (_x: number, _y: number) => {};
   private speed = { x: 0, y: 0, heading: 0, tilt: 0, zoom: 0 };
   private flight: { from: Pose; to: Pose; start: number; seconds: number; path: (t: number) => { s: number; w: number }; done: () => void } | null = null;
+  private tapping = 0;
   private pointers = new Map<number, { x: number; y: number }>();
   private keys = new Set<string>();
   private canvas: HTMLCanvasElement;
@@ -213,6 +214,7 @@ export class Rig {
       const p = at(e);
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
+      clearTimeout(this.tapping);
       this.flight?.done();
       this.flight = null;
       this.halt();
@@ -309,7 +311,7 @@ export class Rig {
           void this.fly({ ...this.pose, x: this.pose.x + (g.x - this.pose.x) * 0.55, y: this.pose.y + (g.y - this.pose.y) * 0.55, distance: Math.max(d * 0.45, 90) }, 0.55);
         } else {
           last = { ...p, time: e.timeStamp };
-          if (!orbit) this.onTap(p.x, p.y);
+          if (!orbit) this.tapping = window.setTimeout(() => this.onTap(p.x, p.y), 250);
         }
       } else if (slide.length > 2 && !orbit) {
         // let go in motion: the map glides on

@@ -7,7 +7,8 @@
  * street that carries its name in any language, today's or a former one.
  */
 import { houseNumber, streetName, type StreetType } from '../shared/address.ts';
-import type { Line, Place } from './osm.ts';
+import { inside } from './geometry.ts';
+import type { District, Line, Place } from './osm.ts';
 import type { Tags } from './pbf.ts';
 
 export interface Addressed {
@@ -27,8 +28,14 @@ export interface Street {
   old: string[];
   x: number;
   y: number;
+  /** the settlement or district it lies in, to tell apart the many streets called Abay: Russian, Kazakh, English */
+  place: [string, string, string] | null;
+  outside: boolean;
   numbers: { text: string; tile: number; slot: number }[];
 }
+
+/** How far a settlement reaches from its point on the map, metres. */
+const EXTENT: Record<string, number> = { town: 3500, village: 2500, hamlet: 1200, suburb: 1400, quarter: 900, neighbourhood: 800 };
 
 const LINK = 900; // m between two pieces of one street
 const REACH = 1200; // m from a building to its street
@@ -60,7 +67,7 @@ const compatible = (a: StreetType | null, b: StreetType | null) => !a || !b || a
 
 const empty = (): Group => ({ names: new Map(), ru: new Map(), kk: new Map(), en: new Map(), old: new Map(), points: [], numbers: new Map(), sum: [0, 0, 0] });
 
-export function buildStreets(roads: Line[], buildings: Addressed[], places: Place[]): Street[] {
+export function buildStreets(roads: Line[], buildings: Addressed[], places: Place[], districts: District[], inCity: (x: number, y: number) => boolean): Street[] {
   // ---- pieces of streets with one name, close to each other, become one group
   const named = roads.filter((l) => l.tags.highway && l.tags.name);
   const byKey = new Map<string, Line[]>();
@@ -196,6 +203,24 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
     groups.push(g);
   }
 
+  const threeNames = (t: Tags): [string, string, string] => [t['name:ru'] ?? t.name, t['name:kk'] ?? t.name, t['name:en'] ?? t['name:ru'] ?? t.name];
+  // one suburb is called just "Microdistricts", which tells nobody anything
+  const settlements = places.filter((p) => p.tags.name && (p.tags['name:ru'] ?? p.tags.name) !== 'Микрорайоны' && EXTENT[p.tags.place ?? '']);
+  const placeOf = (x: number, y: number): Street['place'] => {
+    let found: Place | null = null;
+    let least = 1;
+    for (const p of settlements) {
+      const d = Math.hypot(p.x - x, p.y - y) / EXTENT[p.tags.place!];
+      if (d < least) {
+        least = d;
+        found = p;
+      }
+    }
+    if (found) return threeNames(found.tags);
+    const district = districts.find((d) => d.rings.some((r) => inside(r, x, y)));
+    return district ? threeNames(district.tags) : null;
+  };
+
   const collator = new Intl.Collator('ru', { numeric: true });
   const streets = groups.map((g): Street => {
     let [x, y, n] = g.sum;
@@ -213,6 +238,8 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
       old: [...new Set([...g.old.keys(), ...g.names.keys(), ...g.ru.keys(), ...g.kk.keys()])].filter((v) => !shown.has(v) && keyOf(v) !== keyOf(ru) && keyOf(v) !== keyOf(kk)).slice(0, 4),
       x: x / n,
       y: y / n,
+      place: placeOf(x / n, y / n),
+      outside: !inCity(x / n, y / n),
       numbers: [...g.numbers.values()].sort((a, b) => collator.compare(a.text, b.text)),
     };
   });

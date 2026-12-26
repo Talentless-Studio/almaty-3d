@@ -27,14 +27,22 @@ export interface Place {
   y: number;
 }
 
+export interface District {
+  tags: Tags;
+  rings: Ring[];
+}
+
 export interface Extract {
   timestamp: Date | null;
   city: Ring[];
+  /** administrative districts of the city */
+  districts: District[];
   buildings: Shape[];
   parts: Shape[];
   areas: Shape[];
   lines: Line[];
   places: Place[];
+  /** buildings of the map that could not be used: open or incomplete outlines, specks under 1 m², outlines that a relation repeats */
   dropped: { broken: number; tiny: number; outlineOfRelation: number };
 }
 
@@ -160,12 +168,26 @@ export function extract(path: string): Extract {
   const city = assemble(boundary.members, ['outer', '']);
   if (!city) throw new Error('the city boundary does not close');
 
+  const districts = relations
+    .filter((r) => r.tags.boundary === 'administrative' && r.tags.admin_level === '6' && r.tags.name)
+    .map((r) => ({ tags: r.tags, rings: assemble(r.members, ['outer', '']) ?? [] }))
+    .filter((d) => d.rings.length);
+
   const wanted = (points: ArrayLike<number>): boolean => {
     for (let i = 0; i < points.length; i += 2) {
       const [lon, lat] = unproject(points[i], points[i + 1]);
       if (inBox(lon, lat)) return true;
     }
     return city.some((ring) => inside(ring, points[0], points[1]));
+  };
+
+  /** For outlines with missing corners: does the part that is there belong to the map? */
+  const partlyWanted = (refs: ArrayLike<number>) => {
+    const points = Array.from(refs).flatMap((r) => {
+      const k = nodes.find(r);
+      return k < 0 ? [] : [nodes.xy[2 * k], nodes.xy[2 * k + 1]];
+    });
+    return points.length > 0 && wanted(points);
   };
 
   const buildings: Shape[] = [];
@@ -186,7 +208,7 @@ export function extract(path: string): Extract {
     const outer = assemble(members, ['outer', '']);
     const inner = assemble(members, ['inner']);
     if (!outer || !outer.length || !wanted(outer[0])) {
-      if (building && outer === null) dropped.broken++;
+      if (building && outer === null && members.some((m) => m.type === 'way' && partlyWanted(ways.get(m.ref)?.refs ?? []))) dropped.broken++;
       continue;
     }
     const holes = (inner ?? []).map((r) => tidy(r, -1)).filter((r) => r !== null);
@@ -214,7 +236,7 @@ export function extract(path: string): Extract {
     if (building || part || (closed && isArea(tags))) {
       const points = resolve(refs);
       if (!points) {
-        if (building) dropped.broken++;
+        if (building && partlyWanted(refs)) dropped.broken++;
       } else if (wanted(points)) {
         const ring = closed ? tidy(points, 1) : null;
         if (!ring) {
@@ -235,5 +257,5 @@ export function extract(path: string): Extract {
     }
   }
 
-  return { timestamp, city, buildings, parts, areas, lines, places, dropped };
+  return { timestamp, city, districts, buildings, parts, areas, lines, places, dropped };
 }

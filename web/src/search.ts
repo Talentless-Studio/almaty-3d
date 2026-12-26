@@ -19,6 +19,11 @@ export interface Hit {
   former: string | null;
   houses: number;
   score: number;
+  /** settlement or district, set when another hit has the same name or the street is outside the city */
+  place?: Names;
+  outside?: boolean;
+  /** something of ours that is not on the map */
+  mark?: string;
 }
 
 export interface Names {
@@ -37,6 +42,9 @@ interface Entry {
   count: number;
   spot: Spot | null;
   bonus?: number;
+  place?: Names;
+  outside?: boolean;
+  mark?: string;
 }
 
 const digits = (s: string) => Number.parseInt(s, 10) || 0;
@@ -51,19 +59,20 @@ export class Search {
 
   constructor(bytes: Uint8Array) {
     const file = decode(bytes);
-    const meta = file.header as unknown as { streets: [string, string, string, string, number, number][]; numbers: string; pois: [string, string, string, number, number][] };
+    const meta = file.header as unknown as { streets: [string, string, string, string, number, number, number, number][]; places: [string, string, string][]; numbers: string; pois: [string, string, string, number, number][] };
     this.numbers = meta.numbers.split('|');
     this.size = this.numbers.length;
     this.tile = file.raw('tile');
     this.slot = file.raw('slot');
     const count = file.raw('count');
     let first = 0;
-    meta.streets.forEach(([ru, kk, en, old, x, y], i) => {
+    const places = meta.places.map(([ru, kk, en]) => ({ ru, kk, en }));
+    meta.streets.forEach(([ru, kk, en, old, x, y, place, outside], i) => {
       const former = old ? old.split(';') : [];
       const names = { ru, kk: kk || ru, en: en || ru };
       const keys = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: streetName(n), former: null as string | null }));
       for (const f of former) keys.push({ name: streetName(f), former: f });
-      this.entries.push({ names, former, x, y, keys, first, count: count[i], spot: null });
+      this.entries.push({ names, former, x, y, keys, first, count: count[i], spot: null, place: places[place], outside: !!outside });
       first += count[i];
     });
     meta.pois.forEach(([ru, kk, en, tile, slot], i) => {
@@ -71,6 +80,12 @@ export class Search {
       // they come sorted by size, so a mall wins over the kiosk named after it
       this.entries.push({ names: { ru, kk, en: en || ru }, former: [], x: 0, y: 0, keys, first, count: 0, spot: { tile, slot }, bonus: 0.6 * (1 - i / meta.pois.length) });
     });
+  }
+
+  /** Something of ours that OpenStreetMap does not know, under all the names people may try. */
+  add(mark: string, names: Names, aliases: string[], x: number, y: number): void {
+    const keys = [names.ru, names.kk, names.en, ...aliases].map((n) => ({ name: { type: null, words: fold(n).split(' ') }, former: null }));
+    this.entries.push({ names, former: [], x, y, keys, first: 0, count: 0, spot: null, bonus: 0.6, mark });
   }
 
   /** The best houses, streets and named buildings for what was typed. */
@@ -81,12 +96,14 @@ export class Search {
     if (!number || /\d/.test(street) || hits.length < limit) this.collect(text, null, hits, number ? -1.5 : 0);
     hits.sort((a, b) => b.score - a.score);
     const seen = new Set<string>();
-    return hits
+    const shown = hits
       .filter((h) => {
         const key = `${h.names.ru}|${h.number}|${Math.round(h.x / 400)}|${Math.round(h.y / 400)}`;
         return !seen.has(key) && seen.add(key);
       })
       .slice(0, limit);
+    // every village has its own Abay street
+    return shown.map((h) => (h.outside || shown.some((o) => o !== h && o.names.ru === h.names.ru) ? h : { ...h, place: undefined }));
   }
 
   /** The address of a building that was tapped on the map; null when OpenStreetMap has none. */
@@ -118,7 +135,9 @@ export class Search {
         let s = match(words, k.name.words);
         if (!s) continue;
         if (query.type && k.name.type) s += query.type === k.name.type ? 0.5 : -0.4;
+        // a former name, or the name in another language: Druzhba lane is Dostyk in Kazakh
         if (k.former) s -= 0.35;
+        else if (k !== e.keys[0]) s -= 0.3;
         if (s > score) {
           score = s;
           former = k.former;
@@ -127,7 +146,7 @@ export class Search {
       if (score <= 0) continue;
       // long streets near the centre first
       score += bonus + (e.bonus ?? 0) + Math.log10(e.count + 1) * 0.45 - Math.hypot(e.x, e.y) / 25000;
-      const hit: Hit = { spot: e.spot, x: e.x, y: e.y, number: null, names: e.names, former, houses: e.count, score };
+      const hit: Hit = { spot: e.spot, x: e.x, y: e.y, number: null, names: e.names, former, houses: e.count, score, place: e.place, outside: e.outside, mark: e.mark };
       if (wanted === null) {
         hits.push(hit);
         continue;

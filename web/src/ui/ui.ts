@@ -192,7 +192,8 @@ export class Ui {
         li.setAttribute('role', 'option');
         const left = document.createElement('span');
         left.append(Object.assign(document.createElement('b'), { textContent: nameIn(h.names, this.tongue) }));
-        const second = h.former ? this.text.former(h.former) : h.number === null && h.houses ? this.text.streetHouses(h.houses) : h.instead ? this.text.instead(h.instead) : '';
+        const about = h.former ? this.text.former(h.former) : h.number === null && h.houses ? this.text.streetHouses(h.houses) : h.instead ? this.text.instead(h.instead) : '';
+        const second = [h.place && nameIn(h.place, this.tongue), about].filter(Boolean).join('. ');
         if (second) left.append(Object.assign(document.createElement('small'), { textContent: second }));
         li.append(left);
         if (h.number) li.append(Object.assign(document.createElement('strong'), { textContent: h.number }));
@@ -216,7 +217,7 @@ export class Ui {
   private take(i: number): void {
     const hit = this.hits[i];
     if (!hit) return;
-    if (hit.spot) {
+    if (hit.spot || hit.mark) {
       this.input.blur();
       this.input.value = '';
       this.look();

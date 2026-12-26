@@ -9,7 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "data": "node builder/build.ts",
+    "data": "node builder/build.ts && node builder/landmarks.ts",
     "landmarks": "node builder/landmarks.ts",
     "dev": "node builder/landmarks.ts && vite",
     "build": "node builder/landmarks.ts && tsc --noEmit && vite build",

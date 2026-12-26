@@ -21,7 +21,12 @@ uniform vec2 uTexel;
 uniform float uFirst;
 in vec2 vUv;
 out vec4 fragColour;
-vec3 at(float x, float y) { return texture(uFrom, vUv + uTexel * vec2(x, y)).rgb; }
+vec3 at(float x, float y) {
+  vec3 c = texture(uFrom, vUv + uTexel * vec2(x, y)).rgb;
+  // one broken pixel (infinity, not a number) would grow into a black square on its way down
+  uvec3 bits = floatBitsToUint(c) & 0x7f800000u;
+  return uFirst > 0.5 && max(bits.r, max(bits.g, bits.b)) == 0x7f800000u ? vec3(0.0) : c;
+}
 /** Single very bright pixels must not flicker in the glow. */
 vec3 calm(vec3 c) { return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25) : c; }
 void main() {

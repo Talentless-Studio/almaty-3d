@@ -174,7 +174,7 @@
     "cemetery": 7.78
   },
   "dropped": {
-    "broken": 296,
+    "broken": 2,
     "tiny": 2,
     "outlineOfRelation": 66
   },
@@ -186,7 +186,7 @@
       "roads-main": 117746,
       "roads-street": 279764,
       "roads-service": 338174,
-      "addresses": 418186
+      "addresses": 427340
     },
     "blender": {
       "terrain": 2251968,

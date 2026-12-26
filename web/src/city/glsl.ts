@@ -155,15 +155,18 @@ void main() {
   body = mix(body, mix(vec3(0.50, 0.52, 0.55), vec3(0.185, 0.190, 0.215), uNight) * (0.75 + 0.5 * fine.w), town * 0.88);
   body = mix(body, vec3(0.055, 0.085, 0.115), land.b);
 
-  float open = vOpen * (1.0 - 0.35 * land.g - 0.25 * dense);
+  float open = vOpen * (1.0 - 0.22 * land.g - 0.20 * dense);
   vec3 colour = body * daylight(n, light.z * (1.0 - land.g), light.w * (1.0 - land.g), open);
   // street light lying on the snow
   float street = land.a * land.a * 0.55 + land.a * 0.10;
   colour += body * LAMP * street * 1.55 * uNight * uDim;
+  // yards are lit by the windows around them
+  float yard = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 1.6).g;
+  colour += body * vec3(1.0, 0.60, 0.29) * smoothstep(0.05, 0.6, yard) * (0.5 + fine.z) * 0.030 * uNight * mix(0.35, 1.0, uDim);
   if (land.b > 0.01) {
     vec3 look = normalize(vPos - uEye);
     vec3 up = reflect(look, normalize(vec3((fine.xy - 0.5) * 0.05, 1.0)));
-    float f = 0.03 + 0.97 * pow(1.0 - max(-look.z, 0.0), 5.0);
+    float f = 0.03 + 0.97 * pow(clamp(1.0 + look.z, 0.0, 1.0), 5.0);
     colour = mix(colour, skyColour(up) * mix(1.0, 1.5, uNight), land.b * f * 0.8);
   }
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
@@ -238,7 +241,7 @@ void main() {
   vec2 c0 = corner(0), c1 = corner(1), c2 = corner(2), c3 = corner(3);
   float height = duck(modelMatrix[3].xy + 0.25 * (c0 + c1 + c2 + c3), modelMatrix[3].z + base, aBody.y * 0.1 * grow);
   float across = 0.5 * (distance(c1, c2) + distance(c3, c0));
-  float along = 0.5 * (distance(c0, c1) + distance(c2, c3));
+  float along = max(0.5 * (distance(c0, c1) + distance(c2, c3)), 0.1);
   // the height counts to the ridge
   float rise = pitched ? min(across * 0.30, 3.2) * grow : 0.0;
   float eaves = base + max(height - rise * 0.55, 2.3 * grow);
@@ -264,7 +267,7 @@ void main() {
     // the slope above wall id - 4
     int i = id - 4;
     vec2 a = corner(i), b = corner((i + 1) & 3);
-    vec2 d = normalize(b - a);
+    vec2 d = (b - a) / max(distance(a, b), 0.01);
     float run = (i & 1) == 0 ? 0.5 * across : max(hip * along, 0.02);
     vFace = vec4(normalize(vec3(vec2(d.y, -d.x) * rise, run)), 0.0);
   }
@@ -455,7 +458,7 @@ void main() {
   float left = mod(floor(look / 64.0), 2.0) * 2.0 - 1.0;
   vLook = vec4(mod(look, 16.0), mod(floor(look / 16.0), 2.0), mod(floor(look / 32.0), 2.0), aSide.z * 0.1);
   vec2 side = aSide.xy / 79.0;
-  vDir = normalize(vec2(side.y, -side.x) * left);
+  vDir = vec2(side.y, -side.x) * left / max(length(side), 1e-3);
   vec3 p = vec3(aPlace, aRun.x * 0.1);
 #ifdef MAP
   // a lamp throws its light some 35 m to both sides
@@ -693,7 +696,8 @@ flat in vec3 vTree;
 out vec4 fragColour;
 void main() {
   // flat faces, like the houses
-  vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+  vec3 n = cross(dFdx(vPos), dFdy(vPos));
+  n /= max(length(n), 1e-9);
   bool trunk = vTree.x < 0.0;
   float r = fract(vTree.x * 7.7);
   // after a snowfall: bare crowns full of snow, twigs showing through from below; spruces keep their green
@@ -737,7 +741,7 @@ out vec4 fragColour;
 void main() {
   float far = distance(uFocus.xyz, uEye);
   float strength = uDuck * smoothstep(900.0, 3200.0, far);
-  float light = exp(-vAt.x * vAt.x * 9.0) * pow(1.0 - vAt.y, 1.6);
+  float light = exp(-vAt.x * vAt.x * 9.0) * pow(max(1.0 - vAt.y, 0.0), 1.6);
   fragColour = vec4(vec3(1.0, 0.72, 0.38) * light * strength * mix(2.4, 0.9, uNight), light * strength * (1.0 - uNight) * 0.6);
 }
 `;
