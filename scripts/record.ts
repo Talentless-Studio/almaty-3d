@@ -6,9 +6,18 @@
  *   node scripts/record.ts night.jpg "43.2246,76.9492,7000,176,13" --size 1600x900 --over 2
  *
  * The keys are described in web/src/shot.ts. --over 2 draws twice as large and scales down.
+ *
+ * Somebody asks for their house or street in a comment: the text of the comment is enough, the page finds the place.
+ *
+ *   node scripts/record.ts answer.jpg --find "жандосова 58"
+ *   node scripts/record.ts answer.mp4 --find "жандосова 58" --plate kk --fps 30
+ *
+ * --plate ru, kk, en or no: the address plate; --pick 2: the second answer; --top 190: free pixels above the plate.
  */
 import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { answer } from './answer.ts';
 import { openTab, until } from './tab.ts';
 
 const { values, positionals } = parseArgs({
@@ -20,21 +29,43 @@ const { values, positionals } = parseArgs({
     crf: { type: 'string', default: '14' },
     port: { type: 'string', default: '9222' },
     page: { type: 'string', default: 'http://127.0.0.1:5184/' },
+    find: { type: 'string' },
+    plate: { type: 'string', default: 'ru' },
+    pick: { type: 'string', default: '1' },
+    top: { type: 'string', default: '190' }, // TikTok and Instagram draw over the first 150
   },
 });
-const [out, keys] = positionals;
-if (!out || !keys) {
+const [out, written] = positionals;
+if (!out || (!written && !values.find)) {
   console.error('node scripts/record.ts out.mp4 "lat,lon,distance,heading,tilt@second;…" [--size 1080x1920] [--fps 60] [--over 2] [--crf 14] [--port 9222] [--page URL]');
+  console.error('node scripts/record.ts out.mp4 --find "street and number" [--plate ru|kk|en|no] [--pick 1] [--top 190]');
   process.exit(1);
 }
 const fps = Number(values.fps);
 const [width, height] = values.size.split('x').map(Number);
 const over = Number(values.over);
 const still = /\.(jpe?g|png|webp)$/i.test(out);
-const scale = over === 1 ? '' : `scale=${width}:${height}:flags=lanczos,`;
-const output = still
-  ? ['-vf', `${scale}format=yuvj444p`, '-frames:v', '1', '-q:v', '2']
-  : ['-vf', `${scale}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-c:v', 'libx264', '-preset', 'medium', '-crf', values.crf, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart'];
+const question = { text: values.find ?? '', plate: values.plate, pick: Number(values.pick), width, height, top: Number(values.top), port: Number(values.port), page: values.page };
+const found = !values.find
+  ? null
+  : await answer(question).catch((e: Error) => {
+      console.error(e.message);
+      process.exit(1);
+    });
+const keys = found ? (still ? found.still : found.keys) : written;
+
+// the picture, over it the line about OpenStreetMap, over that the plate, which comes when the house lights up
+const layers = found ? [found.credit, ...(found.plate ? [found.plate] : [])] : [];
+const steps = [`[0]scale=${width}:${height}:flags=lanczos,format=gbrp[v0]`];
+layers.forEach((_, i) => {
+  steps.push(`[${i + 1}]format=rgba${i && !still ? ',fade=in:st=2.4:d=0.35:alpha=1' : ''}[o${i}]`, `[v${i}][o${i}]overlay=format=gbrp:shortest=1[v${i + 1}]`);
+});
+steps.push(`[v${layers.length}]${still ? 'format=yuvj444p' : 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'}[out]`);
+const output = [
+  ...layers.flatMap((file) => ['-framerate', String(fps), '-loop', '1', '-i', file]),
+  ...['-filter_complex', steps.join(';'), '-map', '[out]'],
+  ...(still ? ['-frames:v', '1', '-q:v', '2'] : ['-c:v', 'libx264', '-preset', 'medium', '-crf', values.crf, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']),
+];
 
 const tab = await openTab(Number(values.port));
 try {
@@ -55,4 +86,5 @@ try {
   console.log(`${out}: ${frames} frames, ${(frames / ((Date.now() - started) / 1000)).toFixed(1)} a second`);
 } finally {
   await tab.close();
+  if (found) rmSync(found.folder, { recursive: true });
 }

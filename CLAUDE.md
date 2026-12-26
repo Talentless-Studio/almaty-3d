@@ -11,7 +11,7 @@ npm run dev          # http://127.0.0.1:5183
 npm test             # also counts the README numbers again
 npx tsc --noEmit
 npm run build        # type check and dist/
-npm run data         # download, public/data, data, stats.json, landmarks; 25 s with a warm cache
+npm run data         # download, public/data, data, stats.json, landmarks; 25 to 60 s with a warm cache
 npm run landmarks    # after landmarks/out/*.glb changed
 node scripts/measure.ts --port 9222     # sizes and frame times, needs npm run preview and a browser with a debugging port
 ```
@@ -19,6 +19,7 @@ node scripts/measure.ts --port 9222     # sizes and frame times, needs npm run p
 ## Rules
 
 - Built data (`public/data`, `data`, `stats.json`) is committed: GitHub Pages is built without downloading anything. Never edit it by hand. After `npm run data` the numbers in the three READMEs and in `web/index.html` have to follow, a test checks them.
+- `shared/address.ts` works on both sides: after a change there run `npm run data` as well.
 - Quote the city number (inside the boundary), never the whole map, and never round up.
 - No runtime requests to other sites, no keys, no trackers. "© OpenStreetMap contributors" stays visible on the page.
 - `shared/projection.ts` and `blender/import_almaty.py` carry the same formulas; the test compares both with PROJ.

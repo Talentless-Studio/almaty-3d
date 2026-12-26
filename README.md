@@ -17,9 +17,10 @@ Almaty in 3D, in a browser: 183,814 buildings inside the city limits, their stre
 - Every view has a link. `#43.25797,76.94668,330,180,21,w755386747` is a place, a camera and a building.
 - Night by default, day on request. One button brings the smog, the same button calls the wind from the mountains.
 - The compass says «верх» and «низ», up and down. In Almaty up means towards the mountains, which are in the south.
+- Eight landmarks have models of their own, made from photos: the Kok-Tobe tower, Hotel Kazakhstan, the Ascension Cathedral, the Palace of the Republic, Esentai Tower, the Independence Monument, the old Government House and the Medeu ice rink.
 - A black yurt stands on Kok-Tobe. It is not in OpenStreetMap.
 
-There are no API keys, no trackers and no requests to other sites. A first picture needs about 1 MB, the whole map 6.2 MB.
+There are no API keys, no trackers and no requests to other sites. A first picture needs about 1 MB, the whole map 6.6 MB.
 
 ## The numbers
 
@@ -48,7 +49,7 @@ OpenStreetMap knows the height or the number of floors of 14,619 buildings in th
 
 To see how good the guess is, the rule was asked about 15,290 buildings whose floors are known. It was right for 9,418, within one floor for 12,783, and off by 0.87 floors on average.
 
-The page tells for every house which of the three it was. A few well-known buildings have models of their own, measured on photos: [landmarks/SOURCES.md](landmarks/SOURCES.md). If yours is wrong, add `building:levels` in OpenStreetMap: the map will have it after the next rebuild.
+The page tells for every house which of the three it was. The landmarks were measured on photos and plans, see [landmarks/SOURCES.md](landmarks/SOURCES.md). If your house is wrong, add `building:levels` in OpenStreetMap: the map will have it after the next rebuild.
 
 ## What is made up
 
@@ -71,7 +72,7 @@ npm test
 npm run data
 ```
 
-This downloads the Geofabrik extract of Kazakhstan (230 MB) and 109 elevation tiles (4 MB) into `.cache/`, once. Then it takes 25 seconds on an M5 Max and writes `public/data` for the browser, `data` for Blender and `stats.json`. Delete `.cache/osm` to get a fresh extract. What to cut out is set in [builder/config.ts](builder/config.ts).
+This downloads the Geofabrik extract of Kazakhstan (230 MB) and 109 elevation tiles (4 MB) into `.cache/`, once. Then it takes less than a minute on an M5 Max and writes `public/data` for the browser, `data` for Blender and `stats.json`. Delete `.cache/osm` to get a fresh extract. What to cut out is set in [builder/config.ts](builder/config.ts).
 
 ## Use it in Blender
 
@@ -92,10 +93,12 @@ Units are metres, X is east, Y is north, the origin is Republic Square. Every bu
 ## Film it
 
 ```
+node scripts/record.ts house.mp4 --find "жандосова 58"
+node scripts/record.ts house.jpg --find "жандосова 58" --plate kk
 node scripts/record.ts flight.mp4 "43.2246,76.9492,7000,176,13@0;43.25797,76.94668,330,180,15,w755386747@6" --size 1080x1920 --fps 60
 ```
 
-Each key is what follows the `#` in a shared link, plus the second it is reached. Frames are drawn one by one, so the film is smooth on any computer. See [scripts/record.ts](scripts/record.ts) for what it needs.
+The first line makes a clip of 6.5 seconds: the camera comes down to the house, its windows light up, the plate with the address appears. The second makes a picture. In the third the way is written by hand: each key is what follows the `#` in a shared link, plus the second it is reached. Frames are drawn one by one, so the film is smooth on any computer. It needs `npm run preview`, ffmpeg and a Chromium with a debugging port, see [scripts/record.ts](scripts/record.ts).
 
 ## How it works
 
@@ -110,7 +113,7 @@ Each key is what follows the `#` in a shared link, plus the second it is reached
 
 A house with four corners is ten vertices drawn as an instance; its walls, windows and roof are worked out in the shaders from the footprint and the height. The city is cut into 306 tiles of 2 by 2 km that load outwards from the camera and are unpacked in a worker. Parks, building shadows and street light are painted into a map from above, and the ground, the walls and the trees read their light from it.
 
-Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.ts` over six views: 0.4 to 1.3 ms at 780 × 1688, 1.4 to 4 ms at 2880 × 1800. It has not been measured on a real phone yet. If frames come slowly, the page lowers its resolution.
+Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.ts` over six views while other programs were running: 0.6 to 1.6 ms at 780 × 1688, 1.2 to 3.3 ms at 2880 × 1800. It has not been measured on a real phone yet. If frames come slowly, the page lowers its resolution.
 
 ## Licence
 

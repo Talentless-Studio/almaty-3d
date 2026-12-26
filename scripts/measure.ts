@@ -31,8 +31,8 @@ for (const name of readdirSync(dist, { recursive: true }) as string[]) {
   total += size;
 }
 console.log('Download, compressed:');
-for (const [name, size] of Object.entries(groups).sort((a, b) => b[1] - a[1])) console.log(`  ${name.padEnd(20)} ${(size / 1024).toFixed(0).padStart(6)} KB`);
-console.log(`  ${'all of it'.padEnd(20)} ${(total / 1024 / 1024).toFixed(2).padStart(6)} MB`);
+for (const [name, size] of Object.entries(groups).sort((a, b) => b[1] - a[1])) console.log(`  ${name.padEnd(20)} ${(size / 1e3).toFixed(0).padStart(6)} KB`);
+console.log(`  ${'all of it'.padEnd(20)} ${(total / 1e6).toFixed(2).padStart(6)} MB`);
 
 // ------------------------------------------------------------ frames
 

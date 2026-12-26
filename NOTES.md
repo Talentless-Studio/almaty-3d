@@ -25,7 +25,9 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 - Everything is folded to a Latin skeleton (`shared/address.ts`), then ranked in `web/src/search.ts`: match, size of the street, distance to the centre, minus half a point for villages.
 - An avenue that lacks the number still comes before a village street that has it ("Достык 5", "Абая 5"): that is what people mean. "ул." in front of an avenue costs almost nothing, people write it in front of everything.
-- Older spellings and titles are a short list in `fold` and `TITLES`. Add new ones there together with a line in `tests/address.test.ts`.
+- Older spellings and titles are a short list in `fold` and `TITLES`. Add new ones there together with a line in `tests/address.test.ts`. The builder groups streets by the same rules, so after a change there run `npm run data`, otherwise stats.json does not say what is in the files (it said 4,923 streets for a while, there are 4,918).
+- Only `old_name` is a former name. `alt_name`, `loc_name`, `short_name` and other spellings on the same street are in use today and are shown as another name: nobody in Almaty would say "formerly Arbat".
+- What people call the landmarks (Medeo, the Zenkov cathedral, Kok-Tyube) is in `web/src/called.ts`.
 - Weak: "КазНУ" puts a cafe first, the circus and "28 панфиловцев" are not found.
 
 ### The page
@@ -43,11 +45,12 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - A single tap waits 250 ms for a second one. A tap on a house smaller than a finger brings the camera closer instead of choosing it.
 - Chrome has no Kazakh month names, so they are in `ui/text.ts`.
 - Oldest browsers by the features used (not tried): Safari 16.4, Chrome 103, Firefox 114. Anything older gets a sentence instead of a picture.
+- Around a landmark in a park the trees are cleared away in a circle. Medeu is too wide for that: trees come up to it and only its own outline is kept free. The piece of slope that this model brings (slot `ground`) is drawn as snow. Its note says how high the rink lies, not how tall it is.
 - A building of ours (`Mark`) has its own height note and no "fix it in OpenStreetMap" link: its height does not come from there. The yurt has the word `yurt` in its link instead of an id.
 
 ### Measured
 
-- `scripts/measure.ts` takes the fastest of eight series per view, because other programs share the graphics card. Mac Studio M5 Max, 27 December, three runs with other jobs going on: 0.4 to 1.3 ms at 780 x 1688, 0.5 to 2.0 ms at 1170 x 2532, 1.4 to 4.0 ms at 2880 x 1800; up to 230 draw calls and 2.3 M triangles on a phone screen.
+- `scripts/measure.ts` takes the fastest of eight series per view, because other programs share the graphics card. Mac Studio M5 Max, 27 December, with other jobs going on: 0.6 to 1.6 ms at 780 x 1688, 0.8 to 2.7 ms at 1170 x 2532, 1.2 to 3.3 ms at 2880 x 1800; up to 236 draw calls and 2.3 M triangles on a phone screen, 435 and 4.4 M on a laptop. The worst run of six said 6.6 ms for the whole city on the laptop, with another program on the card. The stencil for the roads costs nothing that can be measured.
 - Behind a local HTTP/2 server with a line of 10 Mbit/s and 100 ms, processor slowed six times: first 3D picture after 1.7 s, all buildings after 7.9 s. With 30 Mbit/s and 80 ms: 0.9 and 4.0 s. With 4 Mbit/s and 150 ms: 3.5 and 14.9 s. An address typed right after the first picture at 10 Mbit/s: answer at 2.8 s, at the house at 5.8 s.
 - The hosts serve many files at once only over HTTP/2. Over HTTP/1.1 the browser takes six at a time and the same line needs 10.5 s.
 - No real phone has been measured.
@@ -55,5 +58,6 @@ Working log: decisions, findings, traps. Newest at the bottom.
 ### Films and pictures
 
 - `#...` of a shared link plus a second is a key of a film: `scripts/record.ts`. `?shot=` puts the page into this mode (no interface, finer trees and shadows, all data loaded before the first frame); `scripts/record.ts` then draws frame by frame. At 1080 x 1920 with `--over 2` it makes 6 to 8 frames a second on a quiet Mac and 1.6 on a busy one.
+- `scripts/record.ts house.mp4 --find "address"` asks the page itself (`scripts/answer.ts`): it chooses the answer like a visitor, reads the way of the camera from the link that the page writes, and takes the plate and the line about OpenStreetMap as pictures without a background. ffmpeg lays them over the film. The plate begins 190 pixels from the top, because TikTok and Instagram draw over the first 150.
 - A film that shows the interface as well is made of two layers. The city: `?shot=` mode, every frame the mean of many pictures taken while a shutter is open (`readPixels`, averaged in linear light, each picture shifted by a part of a pixel), so a flight of 0.9 s has motion blur. The interface: the ordinary page at 540 x 960 with a transparent background (`Emulation.setDefaultBackgroundColorOverride`), typed into through `Input.insertText`, its transitions paused and set to the second of the frame (`document.getAnimations()`). The script belongs to the film that needed it, not to this repository; `Tab.send` in `scripts/tab.ts` is there for such things.
 - `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are stills of the page, `docs/blender.jpg` comes from `blender/night.py`.

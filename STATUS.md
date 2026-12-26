@@ -23,13 +23,15 @@ blender --background --python blender/import_almaty.py -- --radius 3000 --save c
 blender --background --python blender/night.py -- docs/blender.jpg
 ```
 
-A film from the page (needs `npm run dev`, ffmpeg and a Chromium with `--remote-debugging-port=9222`):
+A clip or a picture for an address from the comments, or a film (needs `npm run preview`, ffmpeg and a Chromium with `--remote-debugging-port=9222`):
 
 ```
+node scripts/record.ts house.mp4 --find "жандосова 58" --fps 30        # 6.5 s, 1080 x 1920
+node scripts/record.ts house.jpg --find "жандосова 58" --plate kk      # plate: ru, kk, en, no
 node scripts/record.ts flight.mp4 "43.2246,76.9492,7000,176,13@0;43.25797,76.94668,330,180,15,w755386747@6" --size 1080x1920 --fps 60 --over 2
 ```
 
-Move the camera on the page, press share, and what follows the `#` is a key of the film. `day` and `smog` can be switched per key. A name ending in .jpg or .png with a single key gives a still.
+`--find` prints what the map found, `--pick 2` takes the second answer. A street without a number, a landmark and a named building work too. For anything else move the camera on the page, press share, and what follows the `#` is a key of the film. `day` and `smog` can be switched per key. A name ending in .jpg or .png with a single key gives a still.
 
 ## From another Blender script (5.2, no extra packages)
 
