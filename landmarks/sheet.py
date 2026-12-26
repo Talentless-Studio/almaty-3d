@@ -1,0 +1,123 @@
+"""Render the check sheet of a landmark from its GLB (what the web and the film will really load).
+
+    Blender -b --factory-startup -P landmarks/sheet.py -- <id>[_hi] <temp dir> [view ...]
+    python3 landmarks/sheet.py <id> <temp dir>            # joins the views into sheets/<id>.jpg (needs Pillow)
+
+Views: front side quarter top night, plus the ones a model lists in SHOTS = {name: dict(az, el, dist, lens, target, size)}.
+Angles are in degrees: az = where the camera stands, 0 = in front of the model (its -Y side), counter-clockwise from above.
+"""
+import math, pathlib, sys
+HERE = pathlib.Path(__file__).resolve().parent
+VIEWS = ['front', 'side', 'quarter', 'top', 'night']
+
+
+def join(mid, tmp):
+    from PIL import Image, ImageDraw
+    ims = [Image.open(pathlib.Path(tmp) / f'{mid}_{v}.png').convert('RGB') for v in VIEWS]
+    h = 760
+    ims = [i.resize((round(i.width * h / i.height), h), Image.LANCZOS) for i in ims]
+    W = sum(i.width for i in ims) + 8 * (len(ims) - 1)
+    sh = Image.new('RGB', (W, h), 'white'); x = 0
+    for i in ims:
+        sh.paste(i, (x, 0)); x += i.width + 8
+    if W > 3000:
+        sh = sh.resize((3000, round(h * 3000 / W)), Image.LANCZOS)
+    out = HERE / 'sheets' / f'{mid}.jpg'; out.parent.mkdir(exist_ok=True)
+    for q in (88, 82, 76, 70, 62):
+        sh.save(out, quality=q, optimize=True)
+        if out.stat().st_size < 395_000:
+            break
+    print(out, sh.size, out.stat().st_size // 1024, 'KB')
+
+
+def render(mid, tmp, want):
+    import bpy
+    from mathutils import Vector
+    sys.path[:0] = [str(HERE), str(HERE / 'models')]
+    import importlib
+    base = mid.removesuffix('_hi')
+    mod = importlib.import_module(base)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(HERE / 'out' / f'{mid}.glb'))
+    obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    pts = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]
+    pts = [v for v in pts if v.z >= -.01]
+    lo = Vector([min(v[i] for v in pts) for i in range(3)]); hi = Vector([max(v[i] for v in pts) for i in range(3)])
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_EEVEE'
+    sc.eevee.taa_render_samples = 24
+    for k, v in (('use_raytracing', False), ('shadow_ray_count', 2), ('shadow_step_count', 8)):
+        if hasattr(sc.eevee, k):
+            setattr(sc.eevee, k, v)
+    sc.view_settings.view_transform = 'Standard'
+    sc.render.image_settings.file_format = 'PNG'
+    # ground
+    size = (hi - lo).length * 12
+    me = bpy.data.meshes.new('ground'); me.from_pydata([(-size, -size, 0), (size, -size, 0), (size, size, 0), (-size, size, 0)], [], [(0, 1, 2, 3)])
+    gr = bpy.data.objects.new('ground', me); sc.collection.objects.link(gr)
+    gm = bpy.data.materials.new('ground'); gb = next(n for n in gm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    gb.inputs['Roughness'].default_value = 1; me.materials.append(gm)
+    w = bpy.data.worlds.new('w'); sc.world = w
+    bg = next((n for n in w.node_tree.nodes if n.type == 'BACKGROUND'), None)
+    if bg is None:
+        bg = w.node_tree.nodes.new('ShaderNodeBackground'); out = w.node_tree.nodes.new('ShaderNodeOutputWorld'); w.node_tree.links.new(bg.outputs[0], out.inputs[0])
+    sun = bpy.data.lights.new('sun', 'SUN'); sun.angle = math.radians(1.5)
+    so = bpy.data.objects.new('sun', sun); sc.collection.objects.link(so)
+    cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
+    cam.clip_start, cam.clip_end = .5, size * 4
+    emits = {}
+    for m in bpy.data.materials:
+        for n in (m.node_tree.nodes if m.node_tree else []):
+            if n.type == 'BSDF_PRINCIPLED' and m.name != 'ground':
+                emits[m.name] = (n, n.inputs['Emission Strength'].default_value)
+    shots = {'front': dict(az=0, el=4), 'side': dict(az=90, el=4), 'quarter': dict(az=-38, el=16), 'top': dict(az=0, el=89.9), 'night': dict(az=-38, el=10, night=True)}
+    for k, v in getattr(mod, 'SHOTS', {}).items():
+        shots[k] = {**shots.get(k, {}), **v}
+    ctr = (lo + hi) / 2
+    for name in want or VIEWS:
+        s = shots[name]; night = s.get('night', False)
+        dim = hi - lo
+        W, H = s.get('size', (640, 960) if dim.z > 1.35 * max(dim.x, dim.y) else (960, 760))
+        sc.render.resolution_x, sc.render.resolution_y = W, H
+        lens = s.get('lens', 70); cam.lens = lens; cam.sensor_fit = 'HORIZONTAL'; cam.sensor_width = 36
+        fx = 36 / lens / 2; fy = fx * H / W
+        a, e = math.radians(s['az'] - 90), math.radians(s['el'])
+        d = Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+        tgt = Vector(s['target']) if 'target' in s else ctr.copy()
+        fwd = -d; right = Vector((-math.sin(a), math.cos(a), 0)); up = right.cross(fwd)
+        if 'dist' in s:
+            dist = s['dist']
+        else:
+            corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+            dist = max(max(abs((c - tgt).dot(right)) / fx, abs((c - tgt).dot(up)) / fy) - (c - tgt).dot(fwd) for c in corners) * 1.05
+        co.location = tgt + d * dist
+        if co.location.z < 1.6 and s['el'] < 20:
+            co.location.z = 1.6
+        dirv = tgt - co.location
+        co.rotation_euler = dirv.to_track_quat('-Z', 'Y').to_euler() if s['el'] < 89 else (0, 0, math.radians(s['az']))
+        if s.get('shift'):                                   # architectural lens: keep verticals vertical, look level
+            co.rotation_euler = (math.radians(90), 0, math.radians(s['az'])); cam.shift_y = (tgt.z - co.location.z) / dist * lens / 36
+        else:
+            cam.shift_y = 0
+        saz = math.radians(s['az'] - 90 + s.get('sun', 48)); sel = math.radians(40)
+        sd = Vector((math.cos(sel) * math.cos(saz), math.cos(sel) * math.sin(saz), math.sin(sel)))
+        so.rotation_euler = (-sd).to_track_quat('-Z', 'Y').to_euler()
+        if night:
+            sun.energy, sun.color = .22, (.55, .68, 1); bg.inputs[0].default_value = (.010, .017, .045, 1); bg.inputs[1].default_value = 1
+            gb.inputs['Base Color'].default_value = (.05, .06, .08, 1)
+        else:
+            sun.energy, sun.color = 3.1, (1, .955, .88); bg.inputs[0].default_value = (.42, .60, .88, 1); bg.inputs[1].default_value = .85
+            gb.inputs['Base Color'].default_value = (.33, .36, .30, 1)
+        for m, (n, p) in emits.items():
+            n.inputs['Emission Strength'].default_value = p if night else 0
+        sc.render.filepath = str(pathlib.Path(tmp) / f'{mid}_{name}.png')
+        bpy.ops.render.render(write_still=True)
+        print('VIEW', name, sc.render.filepath, flush=True)
+
+
+if __name__ == '__main__':
+    if '--' in sys.argv:
+        a = sys.argv[sys.argv.index('--') + 1:]
+        render(a[0], a[1], a[2:])
+    else:
+        join(sys.argv[1], sys.argv[2])

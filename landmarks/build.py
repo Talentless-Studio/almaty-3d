@@ -1,0 +1,37 @@
+"""Build the landmark models and write GLB files plus landmarks.json.
+
+    Blender -b --factory-startup -P landmarks/build.py -- [id ...] [--hi]
+
+Without ids every model in models/ is built. `--hi` also writes <id>_hi.glb for models that have a finer version.
+"""
+import importlib, json, pathlib, sys
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / 'models')]
+import kit  # noqa: E402
+
+args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+hi = '--hi' in args
+ids = [a for a in args if not a.startswith('--')] or sorted(p.stem for p in (HERE / 'models').glob('*.py') if not p.stem.startswith('_'))
+OUT = HERE / 'out'; OUT.mkdir(exist_ok=True)
+index = HERE / 'landmarks.json'
+data = {d['id']: d for d in json.loads(index.read_text())} if index.exists() else {}
+ORDER = ['koktobe_tower', 'hotel_kazakhstan', 'ascension_cathedral', 'palace_republic', 'esentai_tower', 'independence_monument', 'old_government_house',
+         'medeu', 'central_museum', 'almaty2_station']
+
+for mid in ids:
+    mod = importlib.import_module(mid)
+    for fine in ([False, True] if hi and getattr(mod, 'HAS_HI', True) else [False]):
+        kit.reset()
+        ob = mod.build(fine).to_object(mid, mod.COLOURS, getattr(mod, 'SMOOTH', 38))
+        path = OUT / f"{mid}{'_hi' if fine else ''}.glb"
+        kit.export(ob, path)
+        st = kit.stats(ob)
+        print('BUILT', path.name, st['tris'], 'tris', round(path.stat().st_size / 1024), 'KB', 'size', st['size'], 'z', st['z'], st['slots'], flush=True)
+        if not fine:
+            m = mod.META
+            data[mid] = {'id': mid, **{k: m[k] for k in ('name_kk', 'name_ru', 'name_en', 'lon', 'lat', 'rotation_deg', 'height_m', 'osm_ids')},
+                         'glb': f'landmarks/out/{mid}.glb', 'triangles': st['tris'], 'slots': st['slots']}
+        else:
+            data[mid]['glb_hi'] = f'landmarks/out/{mid}_hi.glb'; data[mid]['triangles_hi'] = st['tris']
+rows = sorted(data.values(), key=lambda d: ORDER.index(d['id']) if d['id'] in ORDER else 99)
+index.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + '\n')
