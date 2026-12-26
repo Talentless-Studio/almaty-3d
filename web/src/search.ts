@@ -68,7 +68,8 @@ export class Search {
     let first = 0;
     const places = meta.places.map(([ru, kk, en]) => ({ ru, kk, en }));
     meta.streets.forEach(([ru, kk, en, old, x, y, place, outside], i) => {
-      const former = old ? old.split(';') : [];
+      // three streets on the map have a former name that begins with a capital "Улица"; it is read inside a sentence here
+      const former = old ? old.split(';').map((f) => f.replace(/^Улица /, 'улица ')) : [];
       const names = { ru, kk: kk || ru, en: en || ru };
       const keys = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: streetName(n), former: null as string | null }));
       for (const f of former) keys.push({ name: streetName(f), former: f });
