@@ -20,6 +20,18 @@ test('buildings that are relations keep their sign', () => {
   assert.equal(readLink(hash).house, -7717096);
 });
 
+test('the yurt has a link too, although OpenStreetMap does not know it', () => {
+  const hash = writeLink(pose, { house: 0, day: false, smog: false });
+  assert.match(hash, /,yurt$/);
+  assert.equal(readLink(hash).house, 0);
+  assert.equal(readLink('#43.238,76.9455').house, null);
+});
+
+test('a link that a messenger has rewritten still opens', () => {
+  assert.equal(readLink('#43.23800%2C76.94550%2C330%2C180%2C21%2Cw755386747').house, 755386747);
+  assert.equal(readLink('#%').pose, null);
+});
+
 test('a place alone is enough, rubbish is ignored', () => {
   const { pose: only } = readLink('#43.238,76.9455');
   assert.ok(Math.abs(only!.x!) < 0.01 && Math.abs(only!.y!) < 0.01);

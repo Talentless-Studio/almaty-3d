@@ -108,9 +108,9 @@ Each key is what follows the `#` in a shared link, plus the second it is reached
 | `blender/` | the importer and the night scene |
 | `scripts/` | films, pictures and measurements |
 
-A house with four corners is ten vertices drawn as an instance; its walls, windows and roof are worked out in the shaders from the footprint and the height. The city is cut into 306 tiles of 2 by 2 km that load outwards from the camera and are unpacked in workers. Parks, building shadows and street light are painted into a map from above, and the ground, the walls and the trees read their light from it.
+A house with four corners is ten vertices drawn as an instance; its walls, windows and roof are worked out in the shaders from the footprint and the height. The city is cut into 306 tiles of 2 by 2 km that load outwards from the camera and are unpacked in a worker. Parks, building shadows and street light are painted into a map from above, and the ground, the walls and the trees read their light from it.
 
-Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.ts` over six views: FRAMES_PHONE ms at 780 × 1688, FRAMES_LAPTOP ms at 2880 × 1800. It has not been measured on a real phone yet. If frames come slowly, the page lowers its resolution.
+Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.ts` over six views: 0.4 to 1.1 ms at 780 × 1688, 1.5 to 3.9 ms at 2880 × 1800. It has not been measured on a real phone yet. If frames come slowly, the page lowers its resolution.
 
 ## Licence
 

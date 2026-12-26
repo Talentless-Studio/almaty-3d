@@ -1,7 +1,7 @@
 /** The scene: ground, buildings, roads, sky. Knows nothing about buttons and search. */
 import {
   AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, FrontSide, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
-  FloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RedFormat, RGBAFormat, Scene, Sphere, Uint32BufferAttribute,
+  FloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RedFormat, RGBAFormat, Scene, Sphere, type Texture, Uint32BufferAttribute,
   UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 import { Crew } from './crew.ts';
@@ -65,7 +65,7 @@ const YURT: Mark = { id: 'yurt', names: { kk: '', ru: '', en: '' }, x: 2468, y: 
 
 interface Tile {
   info: TileInfo;
-  data: TileMesh;
+  data: Pick<TileMesh, 'spots' | 'ids'>;
   meshes: Mesh[];
   born: number;
 }
@@ -240,10 +240,10 @@ export class City {
 
   private addMark(m: Mark, data: MarkMesh): void {
     const g = new BufferGeometry();
-    g.setAttribute('aSpot', new BufferAttribute(data.spot, 4));
-    g.setAttribute('aNormal', new BufferAttribute(data.normal, 4));
-    g.setAttribute('aUv', new BufferAttribute(data.uv, 2, true));
-    g.setIndex(new BufferAttribute(data.index, 1));
+    g.setAttribute('aSpot', handOver(new BufferAttribute(data.spot, 4)));
+    g.setAttribute('aNormal', handOver(new BufferAttribute(data.normal, 4)));
+    g.setAttribute('aUv', handOver(new BufferAttribute(data.uv, 2, true)));
+    g.setIndex(handOver(new BufferAttribute(data.index, 1)));
     const z = this.height(m.x, m.y);
     g.boundingSphere = new Sphere(new Vector3(m.x, m.y, z + m.height / 2), Math.hypot(m.radius, m.height / 2) + 10);
     const list = <T>(make: (s: MarkMesh['slots'][number]) => T, empty: T) => Array.from({ length: 24 }, (_, i) => (data.slots[i] ? make(data.slots[i]) : empty));
@@ -336,15 +336,17 @@ export class City {
 
   private addTile(i: number, data: TileMesh): void {
     const info = this.index.tiles[i];
-    const tile: Tile = { info, data, meshes: [], born: this.uniforms.uTime.value };
+    // taken out here: a closure that mentions `data` would keep all of it
+    const { low, high } = data;
+    const tile: Tile = { info, data: { spots: data.spots, ids: data.ids }, meshes: [], born: this.uniforms.uTime.value };
     const size = this.index.tile;
-    const middle = new Vector3(size / 2, size / 2, (data.high - data.low) / 2);
-    const sphere = new Sphere(middle, Math.hypot(size * 0.75, size * 0.75, (data.high - data.low) / 2));
+    const middle = new Vector3(size / 2, size / 2, (high - low) / 2);
+    const sphere = new Sphere(middle, Math.hypot(size * 0.75, size * 0.75, (high - low) / 2));
     const grown = () => (this.rise ? ease(Math.min((this.uniforms.uTime.value - tile.born) / this.rise, 1)) : 1);
     const add = (geometry: BufferGeometry, material: RawShaderMaterial) => {
       geometry.boundingSphere = sphere;
       const mesh = new Mesh(geometry, material);
-      mesh.position.set(info.x, info.y, data.low);
+      mesh.position.set(info.x, info.y, low);
       mesh.renderOrder = SCREEN_ORDER.house;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
@@ -358,7 +360,7 @@ export class City {
     };
     if (data.boxes.length) {
       const g = new InstancedBufferGeometry();
-      const buffer = new InstancedInterleavedBuffer(data.boxes, 12);
+      const buffer = handOver(new InstancedInterleavedBuffer(data.boxes, 12));
       g.setIndex(this.boxIndex);
       g.setAttribute('aNear', new InterleavedBufferAttribute(buffer, 4, 0));
       g.setAttribute('aFar', new InterleavedBufferAttribute(buffer, 4, 4));
@@ -368,8 +370,8 @@ export class City {
     }
     if (data.walls.length) {
       const g = new BufferGeometry();
-      const buffer = new InterleavedBuffer(data.walls, 8);
-      g.setIndex(new BufferAttribute(data.wallIndex, 1));
+      const buffer = handOver(new InterleavedBuffer(data.walls, 8));
+      g.setIndex(handOver(new BufferAttribute(data.wallIndex, 1)));
       g.setAttribute('aPoint', new InterleavedBufferAttribute(buffer, 4, 0));
       g.setAttribute('aBody', new InterleavedBufferAttribute(buffer, 4, 4));
       add(g, this.houseMaterials[1]);
@@ -404,6 +406,7 @@ export class City {
 
   /** Finds a building by its OSM id near a point (from a shared link). */
   async byId(id: number, x: number, y: number): Promise<House | null> {
+    if (!id) return this.markHouse(YURT);
     const size = this.index.tile;
     const near = this.index.tiles
       .map((t, i) => ({ i, d: Math.hypot(Math.max(t.x - x, 0, x - t.x - size), Math.max(t.y - y, 0, y - t.y - size)) }))
@@ -427,6 +430,7 @@ export class City {
     texture.magFilter = LinearFilter;
     texture.generateMipmaps = true;
     texture.needsUpdate = true;
+    texture.onUpdate = forget;
     const grid = { value: new Vector4(west, south, step, size) };
     this.pickMaterials[2].uniforms.uGrid = grid;
     const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture } });
@@ -447,7 +451,7 @@ export class City {
     lists.forEach((list) => {
       const geometry = new BufferGeometry();
       geometry.setAttribute('aNode', nodes);
-      geometry.setIndex(new Uint32BufferAttribute(list, 1));
+      geometry.setIndex(handOver(new Uint32BufferAttribute(list, 1)));
       const lo = new Vector3(Infinity, Infinity, Infinity);
       const hi = new Vector3(-Infinity, -Infinity, -Infinity);
       const p = new Vector3();
@@ -473,6 +477,7 @@ export class City {
     const heights = new DataTexture(ground.z.slice(), size, size, RedFormat, FloatType);
     heights.minFilter = heights.magFilter = NearestFilter;
     heights.needsUpdate = true;
+    heights.onUpdate = forget;
     const SIDES = 6;
     const ring: number[] = [];
     const index: number[] = [];
@@ -506,10 +511,10 @@ export class City {
   private addStrips(blocks: StripBlock[]): void {
     for (const b of blocks) {
       const g = new BufferGeometry();
-      g.setAttribute('aPlace', new BufferAttribute(b.place, 2));
-      g.setAttribute('aRun', new BufferAttribute(b.run, 2));
-      g.setAttribute('aSide', new BufferAttribute(b.side, 4));
-      g.setIndex(new BufferAttribute(b.index, 1));
+      g.setAttribute('aPlace', handOver(new BufferAttribute(b.place, 2)));
+      g.setAttribute('aRun', handOver(new BufferAttribute(b.run, 2)));
+      g.setAttribute('aSide', handOver(new BufferAttribute(b.side, 4)));
+      g.setIndex(handOver(new BufferAttribute(b.index, 1)));
       const [x0, y0, z0, x1, y1, z1] = b.box;
       g.boundingSphere = new Sphere(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 30);
       const m = new Mesh(g, this.stripMaterial);
@@ -603,6 +608,17 @@ void main() {
 
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
+/** After the upload the graphics card has its own copy, and a phone has better uses for 60 MB. */
+function handOver<T extends BufferAttribute | InterleavedBuffer>(buffer: T): T {
+  buffer.onUpload(() => {
+    buffer.array = new Uint8Array(0);
+  });
+  return buffer;
+}
+const forget = (texture: Texture) => {
+  (texture as DataTexture).image.data = null;
+};
+
 /**
  * Paints the plan of the city into two textures: green, built-up, water and street light.
  * One covers the whole map (32 m a texel), the other follows the camera and is much sharper.
@@ -668,8 +684,8 @@ class Painter {
 
   addLand({ points, index }: { points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }): void {
     const g = new BufferGeometry();
-    g.setAttribute('aPoint', new BufferAttribute(points, 3));
-    g.setIndex(new BufferAttribute(index, 1));
+    g.setAttribute('aPoint', handOver(new BufferAttribute(points, 3)));
+    g.setIndex(handOver(new BufferAttribute(index, 1)));
     g.boundingSphere = new Sphere(new Vector3(), 1e6);
     this.add(g, this.land, 1);
   }

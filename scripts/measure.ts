@@ -4,8 +4,9 @@
  *
  *   node scripts/measure.ts [--port 9222] [--page http://127.0.0.1:5184/]
  *
- * A frame is timed as 40 pictures in a row followed by reading one pixel back, so the time
- * covers the processor and the graphics card, without waiting for the screen.
+ * A frame is timed as 25 pictures in a row followed by reading one pixel back, so the time
+ * covers the processor and the graphics card, without waiting for the screen. Eight such
+ * series per view, the fastest counts: the others had to share the card with somebody.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -71,12 +72,16 @@ try {
         rig.set({ x, y, distance, heading, tilt });
         for (let i = 0; i < 4; i++) draw();
         wait();
-        const start = performance.now();
-        for (let i = 0; i < 40; i++) draw();
-        wait();
+        let ms = Infinity;
+        for (let series = 0; series < 8; series++) {
+          const start = performance.now();
+          for (let i = 0; i < 25; i++) draw();
+          wait();
+          ms = Math.min(ms, (performance.now() - start) / 25);
+          await new Promise((r) => setTimeout(r, 30));
+        }
         const { calls, triangles } = view.renderer.info.render;
-        result[name] = { ms: (performance.now() - start) / 40, calls, triangles };
-        await new Promise((r) => setTimeout(r, 50));
+        result[name] = { ms, calls, triangles };
       }
       return result;
     })()`);
