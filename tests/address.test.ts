@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
+import { fold, houseNumber, match, parseQuery, streetName } from '../shared/address.ts';
+import { Search } from '../web/src/search.ts';
+
+const same = (a: string, b: string) => assert.deepEqual(streetName(a), streetName(b), `${a} = ${b}`);
+const words = (s: string) => streetName(s).words;
+
+test('case, ё, Kazakh letters and punctuation do not matter', () => {
+  assert.equal(fold('Қонаев'), fold('конаев'));
+  assert.equal(fold('Королёва'), fold('КОРОЛЕВА'));
+  assert.equal(fold('«Орбита»  - 3'), 'orbita 3');
+});
+
+test('street words are understood in three languages', () => {
+  same('проспект Абая', 'пр. Абая');
+  same('проспект Абая', 'Абай даңғылы');
+  same('проспект Абая', 'Abay avenue');
+  same('улица Сатпаева', 'Сәтбаев көшесі'.replace('Сәтбаев', 'Сатпаев'));
+  same('ул. Жандосова', 'Жандосова улица');
+  assert.equal(streetName('мкр Самал-2').type, 'district');
+  assert.equal(streetName('Абая').type, null);
+});
+
+test('ordinals and numbers inside names', () => {
+  assert.deepEqual(words('4-й микрорайон'), ['4']);
+  assert.deepEqual(words('Аксай-4'), words('аксай 4'));
+});
+
+test('house numbers', () => {
+  for (const [a, b] of [['44А', '44 а'], ['44А', '44-а'], ['10/2', '10-2'], ['44 корпус 1', '44к1'], ['9 блок 3', '9 бл.3']]) assert.equal(houseNumber(a), houseNumber(b), `${a} = ${b}`);
+  assert.notEqual(houseNumber('44А'), houseNumber('44Б'));
+});
+
+test('a query falls apart into street and number', () => {
+  assert.deepEqual(parseQuery('абая 44а'), { street: 'абая', number: '44а' });
+  assert.deepEqual(parseQuery('пр. Абая, д. 10/2'), { street: 'пр. Абая', number: '10/2' });
+  assert.deepEqual(parseQuery('Аксай-4 50'), { street: 'Аксай-4', number: '50' });
+  assert.deepEqual(parseQuery('Толе би'), { street: 'Толе би', number: null });
+});
+
+test('one typo is forgiven in a long word, not in a short one', () => {
+  assert.ok(match(words('назарбаевв'), words('Назарбаева')) > 0);
+  assert.ok(match(words('сейфулина'), words('Сейфуллина')) > 0);
+  assert.equal(match(words('абей'), words('Абая')), 0);
+});
+
+// the rest asks the real index, as the page does
+const search = new Search(gunzipSync(readFileSync(join(import.meta.dirname, '../public/data/addresses.bin'))));
+const first = (query: string) => {
+  const [hit] = search.find(query);
+  return hit && `${hit.names.ru}${hit.number ? ` ${hit.number}` : ''}`;
+};
+
+for (const [query, answer] of [
+  ['абая 10', 'проспект Абая 10'],
+  ['Абай даңғылы 10', 'проспект Абая 10'],
+  ['abay 10', 'проспект Абая 10'],
+  ['фурманова 100', 'проспект Назарбаева 100'],
+  ['Назарбаев 223', 'проспект Назарбаева 223'],
+  ['тимирязева 42', 'улица Тимирязева 42'],
+  ['Абылай хана 79', 'проспект Абылай Хана 79'],
+]) test(`"${query}" finds ${answer}`, () => assert.equal(first(query), answer));
+
+test('an old street name is explained', () => assert.match(search.find('фурманова 100')[0].former ?? '', /Фурманова/));
+
+test('streets with the same name say where they are', () => {
+  const [city, ...villages] = search.find('Абая 10');
+  assert.equal(city.place, undefined);
+  assert.ok(villages.length > 2 && villages.every((v) => v.place?.ru));
+});
+
+test('a missing number offers the nearest one and says so', () => {
+  const [hit] = search.find('Шаляпина 21');
+  assert.equal(hit.instead, '21');
+  assert.notEqual(hit.number, '21');
+});
+
+test('nonsense finds nothing', () => assert.deepEqual(search.find('щщщщщ'), []));
+
+test('a house on the map knows its address', () => {
+  const [hit] = search.find('абая 10');
+  assert.deepEqual(search.at(hit.spot!.tile, hit.spot!.slot), { names: hit.names, number: '10', former: null });
+});

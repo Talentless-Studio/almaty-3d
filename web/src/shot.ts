@@ -65,9 +65,9 @@ export function path(keys: Key[], ground: (x: number, y: number) => number): (t:
     const distance = Math.exp(zoom(t));
     let [px, py] = [x(t), y(t)];
     // coming closer, the target must not race across the picture: what is left of the way shrinks with the distance
-    const i = Math.max(times.findIndex((end) => end > t) - 1, 0);
-    const [a, b] = [keys[i]?.pose, keys[i + 1]?.pose];
-    if (a && b && t > times[i] && Math.abs(Math.log(b.distance / a.distance)) > 0.7) {
+    const next = times.findIndex((end) => end > t);
+    const [a, b] = [keys[next - 1]?.pose, keys[next]?.pose];
+    if (a && b && Math.abs(Math.log(b.distance / a.distance)) > 0.7) {
       const closer = b.distance < a.distance;
       const [end, scale] = closer ? [b, distance / a.distance] : [a, distance / b.distance];
       px = end.x + (px - end.x) * scale;

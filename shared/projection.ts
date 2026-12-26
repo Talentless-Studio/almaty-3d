@@ -4,7 +4,7 @@
  * north. The projection is conformal, so right angles of buildings stay right; the scale
  * error at 35 km from the meridian is 1.5e-5 (half a metre).
  *
- * Krueger's series to n^3, good to well under a millimetre at this distance.
+ * Krueger's series to n^3: 0.3 mm off at worst on this map.
  * blender/import_almaty.py carries the same formulas; tests/projection.test.ts holds the
  * shared reference values.
  */
