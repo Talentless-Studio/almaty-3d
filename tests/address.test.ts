@@ -141,6 +141,7 @@ test('landmarks are found by the names people use', () => {
     ['есентай', 'esentai_tower'], ['ритц-карлтон', 'esentai_tower'],
     ['отель казахстан', 'hotel_kazakhstan'], ['гостиница казахстан', 'hotel_kazakhstan'],
     ['дворец республики', 'palace_republic'], ['дворец ленина', 'palace_republic'],
+    ['центральный музей', 'central_museum'], ['музей республики', 'central_museum'], ['орталық музей', 'central_museum'],
     ['стела', 'independence_monument'], ['золотой человек', 'independence_monument'],
   ]) assert.equal(all.find(query)[0]?.mark, id, query);
 });

@@ -18,7 +18,7 @@ Almaty in 3D, in a browser: 183,814 buildings inside the city limits, their stre
 - Every view has a link. `#43.25797,76.94668,330,180,21,w755386747` is a place, a camera and a building.
 - Night by default, day on request. One button brings the smog, the same button calls the wind from the mountains.
 - The compass says «верх» and «низ», up and down. In Almaty up means towards the mountains, which are in the south.
-- Eight landmarks have models of their own, made from photos: the Kok-Tobe tower, Hotel Kazakhstan, the Ascension Cathedral, the Palace of the Republic, Esentai Tower, the Independence Monument, the old Government House and the Medeu ice rink.
+- Nine landmarks have models of their own, made from photos: the Kok-Tobe tower, Hotel Kazakhstan, the Ascension Cathedral, the Palace of the Republic, Esentai Tower, the Independence Monument, the old Government House, the Central State Museum and the Medeu ice rink.
 - A black yurt stands on Kok-Tobe. It is not in OpenStreetMap.
 
 There are no API keys, no trackers and no requests to other sites. A first picture needs about 1 MB, the whole map 6.7 MB.
