@@ -4,7 +4,7 @@
 
 Without ids every model in models/ is built. `--hi` also writes <id>_hi.glb for models that have a finer version.
 """
-import importlib, json, pathlib, sys
+import fcntl, importlib, json, pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / 'models')]
 import kit  # noqa: E402
@@ -14,7 +14,7 @@ hi = '--hi' in args
 ids = [a for a in args if not a.startswith('--')] or sorted(p.stem for p in (HERE / 'models').glob('*.py') if not p.stem.startswith('_'))
 OUT = HERE / 'out'; OUT.mkdir(exist_ok=True)
 index = HERE / 'landmarks.json'
-data = {d['id']: d for d in json.loads(index.read_text())} if index.exists() else {}
+data = {}
 ORDER = ['koktobe_tower', 'hotel_kazakhstan', 'ascension_cathedral', 'palace_republic', 'esentai_tower', 'independence_monument', 'old_government_house',
          'medeu', 'central_museum', 'almaty2_station']
 
@@ -33,5 +33,11 @@ for mid in ids:
                          'glb': f'landmarks/out/{mid}.glb', 'triangles': st['tris'], 'slots': st['slots']}
         else:
             data[mid]['glb_hi'] = f'landmarks/out/{mid}_hi.glb'; data[mid]['triangles_hi'] = st['tris']
-rows = sorted(data.values(), key=lambda d: ORDER.index(d['id']) if d['id'] in ORDER else 99)
-index.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + '\n')
+with open(index, 'a+') as f:                                                 # two builds may run at once
+    fcntl.flock(f, fcntl.LOCK_EX); f.seek(0)
+    old = {d['id']: d for d in json.loads(f.read() or '[]')}
+    for k, v in data.items():
+        same = old.get(k, {}).get('triangles') == v['triangles']
+        old[k] = {**({a: b for a, b in old.get(k, {}).items() if a in ('glb_hi', 'triangles_hi')} if same else {}), **v}
+    rows = sorted(old.values(), key=lambda d: ORDER.index(d['id']) if d['id'] in ORDER else 99)
+    f.truncate(0); f.write(json.dumps(rows, ensure_ascii=False, indent=1) + '\n')

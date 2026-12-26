@@ -19,3 +19,8 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 ## koktobe_tower
 - `led` = the real LED facade between 44 and 161 m, UV = (angle 0..1, height 0..1): put an animated texture there. `floodlit` = the shaft above it (161..253 m), same UV.
 - The `_hi` version adds horizontal joints of the cladding panels every 7.35 m.
+
+## hotel_kazakhstan
+- Front (-Y) = west, Dostyk avenue. Every loggia is glazed on its south side only, so the facade looks solid from the north-west and glassy from the south-west: this is how the real one behaves.
+- Night: `led` = white lines on the parapet, under the restaurant and on the entrance canopy; `crown` and `crown_dim` = the two sides of every tube of the crown (amber, different strength so the ribs stay visible); `floodlit` = loggias and parapet under floodlights; `gold` glows a little.
+- `_hi` has more tubes per petal and open rings between the petals.

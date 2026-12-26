@@ -3,27 +3,32 @@
     Blender -b --factory-startup -P landmarks/sheet.py -- <id>[_hi] <temp dir> [view ...]
     python3 landmarks/sheet.py <id> <temp dir>            # joins the views into sheets/<id>.jpg (needs Pillow)
 
-Views: front side quarter top night, plus the ones a model lists in SHOTS = {name: dict(az, el, dist, lens, target, size)}.
+Views: front side quarter top night close, plus the ones a model lists in SHOTS = {name: dict(az, el, dist, lens, target, size)}.
 Angles are in degrees: az = where the camera stands, 0 = in front of the model (its -Y side), counter-clockwise from above.
 """
 import math, pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
-VIEWS = ['front', 'side', 'quarter', 'top', 'night']
+VIEWS = ['front', 'side', 'quarter', 'top', 'night', 'close']
 
 
 def join(mid, tmp):
-    from PIL import Image, ImageDraw
-    ims = [Image.open(pathlib.Path(tmp) / f'{mid}_{v}.png').convert('RGB') for v in VIEWS]
-    h = 760
-    ims = [i.resize((round(i.width * h / i.height), h), Image.LANCZOS) for i in ims]
-    W = sum(i.width for i in ims) + 8 * (len(ims) - 1)
-    sh = Image.new('RGB', (W, h), 'white'); x = 0
-    for i in ims:
-        sh.paste(i, (x, 0)); x += i.width + 8
-    if W > 3000:
-        sh = sh.resize((3000, round(h * 3000 / W)), Image.LANCZOS)
+    """Two rows of three: front, side, quarter / top, night, close (a model names its own `close` view in SHOTS)."""
+    from PIL import Image
+    ims = [Image.open(f) for v in VIEWS if (f := pathlib.Path(tmp) / f'{mid}_{v}.png').exists()]
+    ims = [i.convert('RGB') for i in ims]
+    W, gap = 2400, 8
+    rows = []
+    for r in (ims[:3], ims[3:]):
+        k = (W - gap * (len(r) - 1)) / sum(i.width / i.height for i in r)
+        rows.append([i.resize((round(i.width / i.height * k), round(k)), Image.LANCZOS) for i in r])
+    sh = Image.new('RGB', (W, sum(r[0].height for r in rows) + gap), 'white'); y = 0
+    for r in rows:
+        x = 0
+        for i in r:
+            sh.paste(i, (x, y)); x += i.width + gap
+        y += r[0].height + gap
     out = HERE / 'sheets' / f'{mid}.jpg'; out.parent.mkdir(exist_ok=True)
-    for q in (88, 82, 76, 70, 62):
+    for q in (90, 84, 78, 72, 64):
         sh.save(out, quality=q, optimize=True)
         if out.stat().st_size < 395_000:
             break
@@ -70,7 +75,7 @@ def render(mid, tmp, want):
         for n in (m.node_tree.nodes if m.node_tree else []):
             if n.type == 'BSDF_PRINCIPLED' and m.name != 'ground':
                 emits[m.name] = (n, n.inputs['Emission Strength'].default_value)
-    shots = {'front': dict(az=0, el=4), 'side': dict(az=90, el=4), 'quarter': dict(az=-38, el=16), 'top': dict(az=0, el=89.9), 'night': dict(az=-38, el=10, night=True)}
+    shots = {'front': dict(az=0, el=4), 'side': dict(az=90, el=4), 'quarter': dict(az=-38, el=16), 'top': dict(az=0, el=89.9), 'night': dict(az=-38, el=10, night=True), 'close': dict(az=28, el=2)}
     for k, v in getattr(mod, 'SHOTS', {}).items():
         shots[k] = {**shots.get(k, {}), **v}
     ctr = (lo + hi) / 2
@@ -106,7 +111,7 @@ def render(mid, tmp, want):
             sun.energy, sun.color = .22, (.55, .68, 1); bg.inputs[0].default_value = (.010, .017, .045, 1); bg.inputs[1].default_value = 1
             gb.inputs['Base Color'].default_value = (.05, .06, .08, 1)
         else:
-            sun.energy, sun.color = 3.1, (1, .955, .88); bg.inputs[0].default_value = (.42, .60, .88, 1); bg.inputs[1].default_value = .85
+            sun.energy, sun.color = 3.1, (1, .955, .88); bg.inputs[0].default_value = (.62, .69, .80, 1); bg.inputs[1].default_value = .85
             gb.inputs['Base Color'].default_value = (.33, .36, .30, 1)
         for m, (n, p) in emits.items():
             n.inputs['Emission Strength'].default_value = p if night else 0
