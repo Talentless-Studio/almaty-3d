@@ -1,3 +1,4 @@
+import { CALLED } from './called.ts';
 import { City, type House } from './city/city.ts';
 import { load } from './city/load.ts';
 import { type Pose, Rig } from './city/rig.ts';
@@ -115,8 +116,8 @@ function index(): Promise<Search> {
     .then(([bytes]) => {
       search = new Search(bytes);
       for (const m of city.marks) {
-        if (m.id === 'yurt') search.add(m.id, { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] }, ['Туня', 'Tunya', 'черная юрта', 'қара үй'], m.x, m.y);
-        else search.add(m.id, m.names, [], m.x, m.y);
+        const names = m.id === 'yurt' ? { kk: TEXT.kk.yurt[0], ru: TEXT.ru.yurt[0], en: TEXT.en.yurt[0] } : m.names;
+        search.add(m.id, names, CALLED[m.id] ?? [], m.x, m.y);
       }
       ui.arrived();
       return search;
@@ -177,7 +178,7 @@ function select(h: House, address: Address | null, fly = true): void {
     const t = ui.text;
     const metres = String(Math.round(h.height));
     const exact = decimal(h.height, ui.tongue);
-    const height = h.mark ? t.heightModel(exact) : h.source === 0 ? t.heightTag(exact) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
+    const height = h.mark ? (h.mark.id === 'medeu' ? t.medeu : t.heightModel(exact)) : h.source === 0 ? t.heightTag(exact) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
     return {
       names: h.mark?.names ?? address?.names ?? null,
       number: h.mark ? null : (address?.number ?? null),
@@ -195,7 +196,9 @@ function select(h: House, address: Address | null, fly = true): void {
 /** Close enough to see the windows, low enough to have the mountains behind. */
 function frameFor(h: House): Pose {
   if (h.height < 8 && h.mark) return { x: h.x, y: h.y, distance: 105, heading: 184, tilt: 19 };
-  const distance = Math.min(Math.max(h.radius * 7, h.height * 7, h.mark ? 200 : 330), 1400);
+  // a landmark that lies more than it stands, Medeu, would be a small plate far away
+  const wide = Math.min(h.radius * 7, h.mark ? 720 : 1400);
+  const distance = Math.min(Math.max(wide, h.height * 7, h.mark ? 200 : 330), 1400);
   return { x: h.x, y: h.y, distance, heading: 180, tilt: innerWidth < innerHeight ? 15 : 13 };
 }
 

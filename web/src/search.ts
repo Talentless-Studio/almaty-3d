@@ -149,7 +149,7 @@ export class Search {
         if (query.type && k.name.type) s += query.type === k.name.type ? 0.5 * sure : -0.4 * sure;
         // a former or second name, or the name in another language: Druzhba lane is Dostyk in Kazakh
         if (k.former || k.also) s -= 0.35;
-        else if (k !== e.keys[0]) s -= 0.3;
+        else if (k !== e.keys[0] && !e.mark) s -= 0.3;
         if (s > score) {
           score = s;
           by = k;

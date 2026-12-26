@@ -20,6 +20,7 @@ export interface MarkMesh {
 }
 
 export const MARK_STEP = 0.02;
+const SNOW = [0.6, 0.67, 0.78];
 
 export function readMark(bytes: Uint8Array): MarkMesh {
   const { header, raw } = decode(bytes);
@@ -33,7 +34,9 @@ export function readMark(bytes: Uint8Array): MarkMesh {
     normal.set([nx[i], ny[i], nz[i], 0], 4 * i);
     uv.set([u[i], v[i]], 2 * i);
   }
-  return { slots: header.slots as Slot[], spot, normal, uv, index: Uint32Array.from(raw('index')) };
+  // a model that brings its own piece of ground brings it green, and here it has snowed
+  const slots = (header.slots as Slot[]).map((s) => (s.name === 'ground' ? { ...s, colour: SNOW } : s));
+  return { slots, spot, normal, uv, index: Uint32Array.from(raw('index')) };
 }
 
 /**
@@ -48,7 +51,7 @@ export function buildYurt(): MarkMesh {
     { name: 'door', colour: [0.3, 0.025, 0.03], rough: 0.7, glow: [0.02, 0.002, 0.002] },
     { name: 'wood', colour: [0.2, 0.05, 0.035], rough: 0.7, glow: [0.05, 0.012, 0.006] },
     { name: 'window_lit', colour: [0.2, 0.1, 0.05], rough: 0.6, glow: [3.4, 1.55, 0.42] },
-    { name: 'snow', colour: [0.6, 0.67, 0.78], rough: 0.95, glow: [0, 0, 0] },
+    { name: 'snow', colour: SNOW, rough: 0.95, glow: [0, 0, 0] },
   ];
   const spot: number[] = [];
   const normal: number[] = [];

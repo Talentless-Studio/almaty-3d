@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { fold, houseNumber, match, parseQuery, streetName } from '../shared/address.ts';
-import { Search } from '../web/src/search.ts';
+import { CALLED } from '../web/src/called.ts';
+import { type Names, Search } from '../web/src/search.ts';
 
 const same = (a: string, b: string) => assert.deepEqual(streetName(a), streetName(b), `${a} = ${b}`);
 const words = (s: string) => streetName(s).words;
@@ -106,4 +107,19 @@ test('nonsense finds nothing', () => assert.deepEqual(search.find('щщщщщ'),
 test('a house on the map knows its address', () => {
   const [hit] = search.find('абая 10');
   assert.deepEqual(search.at(hit.spot!.tile, hit.spot!.slot), { names: hit.names, number: '10' });
+});
+
+test('landmarks are found by the names people use', () => {
+  const marks = JSON.parse(readFileSync(join(import.meta.dirname, '../public/data/landmarks.json'), 'utf8')) as { id: string; names: Names; x: number; y: number }[];
+  const all = new Search(gunzipSync(readFileSync(join(import.meta.dirname, '../public/data/addresses.bin'))));
+  for (const m of marks) all.add(m.id, m.names, CALLED[m.id] ?? [], m.x, m.y);
+  for (const [query, id] of [
+    ['медеу', 'medeu'], ['медео', 'medeu'], ['medeo', 'medeu'], ['каток', 'medeu'],
+    ['зенковский собор', 'ascension_cathedral'], ['вознесенский собор', 'ascension_cathedral'],
+    ['кок-тобе', 'koktobe_tower'], ['коктобе', 'koktobe_tower'], ['кок-тюбе', 'koktobe_tower'], ['телебашня', 'koktobe_tower'],
+    ['есентай', 'esentai_tower'], ['ритц-карлтон', 'esentai_tower'],
+    ['отель казахстан', 'hotel_kazakhstan'], ['гостиница казахстан', 'hotel_kazakhstan'],
+    ['дворец республики', 'palace_republic'], ['дворец ленина', 'palace_republic'],
+    ['стела', 'independence_monument'], ['золотой человек', 'independence_monument'],
+  ]) assert.equal(all.find(query)[0]?.mark, id, query);
 });

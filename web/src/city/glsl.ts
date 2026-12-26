@@ -667,7 +667,7 @@ void main() {
   vec4 land = textureLod(uNear, q, 0.0);
   float z = groundAt(foot);
   // woods that nobody has mapped yet cover the slopes between 1500 and 2800 m
-  float wild = smoothstep(1350.0, 1650.0, z) * (1.0 - smoothstep(2500.0, 2800.0, z)) * 0.55 * (1.0 - land.a);
+  float wild = smoothstep(1350.0, 1650.0, z) * (1.0 - smoothstep(2500.0, 2800.0, z)) * 0.55 * (1.0 - land.a) * step(land.g, 0.3);
   // apple trees in the yards of small houses: OpenStreetMap does not know them, but Almaty is full of them
   float dense = textureLod(uMap, (foot - uMapBox.xy) * uMapBox.z, 1.5).g;
   float yard = smoothstep(0.03, 0.12, dense) * (1.0 - smoothstep(0.30, 0.50, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.26;

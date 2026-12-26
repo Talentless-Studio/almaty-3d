@@ -29,6 +29,7 @@ export function fold(text: string): string {
     .replace(/жангильдин/g, 'жангельдин')
     .replace(/аблай/g, 'абылай')
     .replace(/медео/g, 'медеу')
+    .replace(/medeo/g, 'medeu')
     .replace(/чимбулак/g, 'шымбулак');
   for (const ch of lower) {
     if ((ch >= 'a' && ch <= 'z' && !LETTERS[ch]) || (ch >= '0' && ch <= '9')) out += ch;

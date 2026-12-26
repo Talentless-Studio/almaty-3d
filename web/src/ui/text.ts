@@ -31,6 +31,8 @@ export interface Text {
   heightGuess: (metres: string) => string;
   /** a landmark with a model of its own */
   heightModel: (metres: string) => string;
+  /** a skating rink is not tall, it is high up */
+  medeu: string;
   former: (name: string) => string;
   also: (name: string) => string;
   instead: (asked: string) => string;
@@ -90,6 +92,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightFloors: (f, m) => `${f} ${forms(f, 'этаж', 'этажа', 'этажей')} по OpenStreetMap, это около ${m} м`,
     heightGuess: (m) => `Около ${m} м. Высоты в OpenStreetMap нет, взята по похожим домам`,
     heightModel: (m) => `Высота ${m} м. Это отдельная модель, сделана по фотографиям`,
+    medeu: '1691 м над уровнем моря. Это отдельная модель, сделана по фотографиям',
     former: (n) => `Раньше ${n}`,
     also: (n) => `Другое название: ${n}`,
     instead: (n) => `Дома ${n} на карте нет, это ближайший`,
@@ -136,6 +139,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightFloors: (f, m) => `OpenStreetMap бойынша ${f} қабат, шамамен ${m} м`,
     heightGuess: (m) => `Шамамен ${m} м. OpenStreetMap-та биіктігі жоқ, ұқсас үйлер бойынша алынды`,
     heightModel: (m) => `Биіктігі ${m} м. Бұл фотосуреттер бойынша жасалған бөлек модель`,
+    medeu: 'Теңіз деңгейінен 1691 м биіктікте. Бұл фотосуреттер бойынша жасалған бөлек модель',
     former: (n) => `Бұрынғы атауы: ${n}`,
     also: (n) => `Басқа атауы: ${n}`,
     instead: (n) => `Картада ${n} үй жоқ, бұл ең жақыны`,
@@ -182,6 +186,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightFloors: (f, m) => `${f} ${f === 1 ? 'floor' : 'floors'} in OpenStreetMap, about ${m} m`,
     heightGuess: (m) => `About ${m} m. OpenStreetMap has no height here, this one comes from similar houses`,
     heightModel: (m) => `${m} m tall. This is a separate model, made from photos`,
+    medeu: '1,691 m above sea level. This is a separate model, made from photos',
     former: (n) => `Formerly ${n}`,
     also: (n) => `Also called ${n}`,
     instead: (n) => `There is no number ${n} on the map, this is the nearest`,

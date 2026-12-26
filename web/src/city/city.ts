@@ -647,6 +647,7 @@ class Painter {
   private garden: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
   private fine: Mesh[] = [];
   private markFoot: (own: Record<string, { value: unknown }>) => RawShaderMaterial;
+  private markBed: (own: Record<string, { value: unknown }>) => [RawShaderMaterial, RawShaderMaterial];
   private clearing: RawShaderMaterial;
   private box = new Vector4(0, 0, 0, 0);
   private stale = true;
@@ -671,6 +672,11 @@ class Painter {
     const clear = (m: RawShaderMaterial) => Object.assign(paint(m), { blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: OneMinusSrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
     const hole = (vertex: string) => clear(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: { value: new Vector2() } }, { MAP: '', HOLE: '' }));
     this.markFoot = (own) => paint(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: this.shade }, { MAP: '' }));
+    const straight = { value: new Vector2() };
+    this.markBed = (own) => [
+      clear(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: straight }, { MAP: '', HOLE: '' })),
+      paint(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: straight }, { MAP: '' })),
+    ];
     this.clearing = clear(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: `precision highp float;${LAND_VERTEX}`, fragmentShader: `#define HOLE\n${FOOTPRINT_FRAGMENT}` }));
     this.garden = [paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', KERB: '' })), clear(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', BED: '' })), hole(BOX_VERTEX), hole(WALL_VERTEX)];
     this.camera.up.set(0, 1, 0);
@@ -715,6 +721,11 @@ class Painter {
 
   addMark(geometry: BufferGeometry, own: Record<string, { value: unknown }>, clear: number): void {
     this.add(geometry, this.markFoot(own), 0);
+    if (clear > 120) {
+      // a stadium in the woods: they may come close, but not onto the ice
+      for (const m of this.markBed(own)) this.fine.push(this.add(geometry, m, 5));
+      return;
+    }
     // a clearing around it, otherwise the park hides the cathedral
     const { x, y } = own.uPlace.value as Vector4;
     const disc = new BufferGeometry();
