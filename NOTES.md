@@ -47,7 +47,8 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - A single tap waits 250 ms for a second one. A tap on a house smaller than a finger brings the camera closer instead of choosing it.
 - Chrome has no Kazakh month names, so they are in `ui/text.ts`.
 - Oldest browsers by the features used (not tried): Safari 16.4, Chrome 103, Firefox 114. Anything older gets a sentence instead of a picture.
-- Around a landmark in a park the trees are cleared away in a circle. Medeu is too wide for that: trees come up to it and only its own outline is kept free. The piece of slope that this model brings (slot `ground`) is drawn as snow. Its note says how high the rink lies, not how tall it is.
+- Around a landmark in a park the trees are cleared away in a circle. Medeu is too wide for that: trees come up to it and only its own outline is kept free. Its note says how high the rink lies, not how tall it is.
+- A model may bring a piece of ground (slot `ground`: the slope at Medeu, the lawn of the museum). It is drawn as the snow around it, throws no shadow, goes dark with the city when the building is chosen, and is packed facing the sky whichever way its polygons were wound (Blender draws both sides, so a lawn turned upside down looks fine there).
 - A building of ours (`Mark`) has its own height note and no "fix it in OpenStreetMap" link: its height does not come from there. The yurt has the word `yurt` in its link instead of an id.
 
 ### Measured

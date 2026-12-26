@@ -77,14 +77,17 @@ function pack(l: Source): { bytes: Uint8Array; triangles: number; radius: number
     const normal = get(p.attributes.NORMAL);
     const uv = p.attributes.TEXCOORD_0 === undefined ? null : get(p.attributes.TEXCOORD_0);
     const mapped = MAPPED.has(json.materials[p.material].name) && uv;
+    // a lawn or a yard faces the sky whichever way its polygons were wound: Blender draws both sides and does not tell
+    const over = (i: number) => json.materials[p.material].name === 'ground' && normal[3 * i + 1] < 0;
     const vertex = (i: number): number => {
       // glTF: y up, -z = north; here: z up, y = north
       const [ex, ny] = [place[3 * i], -place[3 * i + 2]];
-      const [ax, by] = [normal[3 * i], -normal[3 * i + 2]];
+      const side = over(i) ? -1 : 1;
+      const [ax, by, up] = [normal[3 * i] * side, -normal[3 * i + 2] * side, normal[3 * i + 1] * side];
       const [x, y] = [ex * cos - ny * sin, ex * sin + ny * cos];
       radius = Math.max(radius, Math.hypot(x, y));
       const byte = (v: number) => Math.round(Math.min(Math.max(v - Math.floor(v) || (v >= 1 ? 1 : 0), 0), 1) * 255);
-      const row = [x / STEP, y / STEP, place[3 * i + 1] / STEP, (ax * cos - by * sin) * 127, (ax * sin + by * cos) * 127, normal[3 * i + 1] * 127, mapped ? byte(uv[2 * i]) : 0, mapped ? byte(uv[2 * i + 1]) : 0, p.material].map(Math.round);
+      const row = [x / STEP, y / STEP, place[3 * i + 1] / STEP, (ax * cos - by * sin) * 127, (ax * sin + by * cos) * 127, up * 127, mapped ? byte(uv[2 * i]) : 0, mapped ? byte(uv[2 * i + 1]) : 0, p.material].map(Math.round);
       const key = row.join();
       let at = known.get(key);
       if (at === undefined) {
@@ -96,6 +99,7 @@ function pack(l: Source): { bytes: Uint8Array; triangles: number; radius: number
     const index = get(p.indices);
     for (let i = 0; i < index.length; i += 3) {
       const t = [vertex(index[i]), vertex(index[i + 1]), vertex(index[i + 2])];
+      if (over(index[i])) t.reverse();
       if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) columns.index.push(...t);
     }
   }

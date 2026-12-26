@@ -671,7 +671,7 @@ class Painter {
     // takes the green out of the red channel and leaves the rest alone
     const clear = (m: RawShaderMaterial) => Object.assign(paint(m), { blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: OneMinusSrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
     const hole = (vertex: string) => clear(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: { value: new Vector2() } }, { MAP: '', HOLE: '' }));
-    this.markFoot = (own) => paint(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: this.shade }, { MAP: '' }));
+    this.markFoot = (own) => paint(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: this.shade }, { MAP: '', SHADE: '' }));
     const straight = { value: new Vector2() };
     this.markBed = (own) => [
       clear(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: straight }, { MAP: '', HOLE: '' })),

@@ -92,6 +92,10 @@ vec3 air(vec3 colour, vec3 p) {
   return colour;
 }
 
+/** Trampled snow, cars, bare trees: the city floor is darker than the fields. */
+vec3 cityFloor() { return mix(vec3(0.50, 0.52, 0.55), vec3(0.185, 0.190, 0.215), uNight); }
+float cityAt(vec2 p, float street) { return smoothstep(0.03, 0.42, textureLod(uMap, (p - uMapBox.xy) * uMapBox.z, 2.5).g + street * 0.8) * 0.88; }
+
 /** Light of the sky, the moon and the sun on a plain surface. */
 vec3 daylight(vec3 n, float moonShade, float sunShade, float open) {
   float up = 0.5 + 0.5 * n.z;
@@ -149,10 +153,8 @@ void main() {
   float trees = smoothstep(uReach, uReach * 0.6, distance(vPos.xy, uEye.xy));
   float litter = (0.35 + 0.45 * fine.z) * smoothstep(0.1, 0.6, land.r);
   body = mix(body, vec3(0.022, 0.034, 0.036), mix(wood * mix(0.78, 0.90, uNight), litter * 0.55, trees));
-  // trampled snow, cars, bare trees: the city floor is darker than the fields
   float dense = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 2.5).g;
-  float town = smoothstep(0.03, 0.42, dense + land.a * 0.8) * (1.0 - land.r * 0.7);
-  body = mix(body, mix(vec3(0.50, 0.52, 0.55), vec3(0.185, 0.190, 0.215), uNight) * (0.75 + 0.5 * fine.w), town * 0.88);
+  body = mix(body, cityFloor() * (0.75 + 0.5 * fine.w), cityAt(vPos.xy, land.a) * (1.0 - land.r * 0.7));
   body = mix(body, vec3(0.055, 0.085, 0.115), land.b);
 
   float open = vOpen * (1.0 - 0.22 * land.g - 0.20 * dense);

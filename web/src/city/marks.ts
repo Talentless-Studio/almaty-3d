@@ -154,11 +154,14 @@ void main() {
   vPos.xy += uShade * max(aSpot.z * ${MARK_STEP}, 0.0);
 #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
+#ifdef SHADE
+  if (vGlow.a > 4.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a lawn throws no shadow, least of all on itself
+#endif
 }
 `;
 
-/** Kinds of light: 0 steady, 1 windows, 2 the moving light of the TV tower, 3 aviation beacon, 4 fire */
-export const lightKind = (id: string, slot: string): number => (id === 'yurt' ? (slot === 'window_lit' ? 4 : 0) : slot === 'window_lit' ? 1 : id === 'koktobe_tower' && (slot === 'led' || slot === 'floodlit') ? 2 : slot === 'beacon' ? 3 : 0);
+/** Kinds of light: 0 steady, 1 windows, 2 the moving light of the TV tower, 3 aviation beacon, 4 fire, 5 none: the ground that came with the model */
+export const lightKind = (id: string, slot: string): number => (id === 'yurt' ? (slot === 'window_lit' ? 4 : 0) : slot === 'window_lit' ? 1 : id === 'koktobe_tower' && (slot === 'led' || slot === 'floodlit') ? 2 : slot === 'beacon' ? 3 : slot === 'ground' ? 5 : 0);
 
 export const MARK_FRAGMENT = /* glsl */ `
 in vec3 vPos;
@@ -176,6 +179,7 @@ void main() {
   float shade = 1.0 - around.g * smoothstep(12.0, 3.0, v);
   vec3 look = normalize(vPos - uEye);
   vec3 base = vColour.rgb * vColour.rgb * 0.25 + vColour.rgb * 0.62; // the palette was made for a softer light
+  if (vGlow.a > 4.5) base = mix(base, cityFloor(), cityAt(vPos.xy, around.a));
   vec3 colour = base * daylight(n, shade, shade, 0.9);
   float gloss = smoothstep(0.65, 0.15, vColour.a);
   float rim = 0.06 + 0.94 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
@@ -197,10 +201,11 @@ void main() {
     glow *= lit * (0.45 + 0.75 * fract(vUv.x * 13.7));
     glow = mix(glow, glow.rrr * vec3(1.0, 0.86, 0.66), step(0.5, fract(vUv.x * 29.3)) * 0.6);
   }
-  float dim = mix(uDim, 1.0, uPlace.w);
+  float chosen = vGlow.a > 4.5 ? 0.0 : uPlace.w; // the lawn goes dark with the rest of the city
+  float dim = mix(uDim, 1.0, chosen);
   colour *= mix(1.0, mix(0.55, 1.0, dim), uNight) * mix(mix(0.80, 1.0, dim), 1.0, uNight);
   colour += glow * uNight * dim;
-  colour += base * vec3(1.0, 0.62, 0.30) * uPlace.w * (1.0 - uDim) * 0.40;
+  colour += base * vec3(1.0, 0.62, 0.30) * chosen * (1.0 - uDim) * 0.40;
   fragColour = vec4(air(colour, vPos), 1.0);
 }
 `;
