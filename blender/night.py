@@ -1,6 +1,6 @@
-"""A winter night for the imported city: materials, moon, sky and the camera of docs/blender.png.
+"""A winter night for the imported city: materials, moon, sky and the camera of docs/blender.jpg.
 
-    blender --background --python blender/night.py -- docs/blender.png
+    blender --background --python blender/night.py -- docs/blender.jpg
     blender --background --python blender/night.py -- /tmp/test.png --size 540 960 --samples 16
 """
 
@@ -237,6 +237,8 @@ def main(argv):
     scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = a.samples
     scene.render.resolution_x, scene.render.resolution_y = a.size
+    scene.render.image_settings.file_format = "JPEG" if a.output.lower().endswith((".jpg", ".jpeg")) else "PNG"
+    scene.render.image_settings.quality = 88
     scene.render.filepath = str(Path(a.output).resolve())
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast"
