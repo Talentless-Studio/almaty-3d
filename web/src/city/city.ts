@@ -1,0 +1,521 @@
+/** The scene: ground, buildings, roads, sky. Knows nothing about buttons and search. */
+import {
+  AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, FrontSide, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
+  LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RGBAFormat, Scene, Sphere, Uint32BufferAttribute,
+  UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
+} from 'three';
+import { Crew } from './crew.ts';
+import {
+  BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, WALL_VERTEX,
+} from './glsl.ts';
+import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
+import { noiseTexture } from './noise.ts';
+import type { StripBlock } from './strips.ts';
+import type { TileMesh } from './tiles.ts';
+
+export interface TileInfo {
+  key: string;
+  x: number;
+  y: number;
+  n: number;
+  top: number;
+  low: number;
+  bytes: number;
+}
+
+export interface Index {
+  timestamp: string;
+  tile: number;
+  city: { buildings: number; guessed: number };
+  map: { buildings: number; guessed: number };
+  tiles: TileInfo[];
+}
+
+export interface House {
+  tile: number;
+  slot: number;
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  height: number;
+  radius: number;
+  /** true when the height comes from OpenStreetMap and not from the estimate */
+  known: boolean;
+}
+
+interface Tile {
+  info: TileInfo;
+  data: TileMesh;
+  meshes: Mesh[];
+  born: number;
+}
+
+const unit = (v: Vec3): Vector3 => new Vector3(...v).normalize();
+export const MOON: Vec3 = [-0.66, 0.52, 0.30];
+export const SUN: Vec3 = [-0.86, -0.12, 0.42];
+const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3 };
+
+export class City {
+  readonly scene = new Scene();
+  readonly uniforms = {
+    uEye: { value: new Vector3() },
+    uTime: { value: 0 },
+    uNight: { value: 1 },
+    uSmog: { value: new Vector2(0, -20000) },
+    uDim: { value: 1 },
+    uMoon: { value: unit(MOON) },
+    uSun: { value: unit(SUN) },
+    uMap: { value: null as unknown },
+    uMapBox: { value: new Vector4() },
+    uNear: { value: null as unknown },
+    uNearBox: { value: new Vector4() },
+    uNoise: { value: noiseTexture() },
+    uPick: { value: new Vector2(-1, -1) },
+    uPixel: { value: 0.001 },
+    uUnproject: { value: new Matrix4() },
+  };
+  ground!: GroundData;
+  index!: Index;
+  readonly tiles: (Tile | undefined)[] = [];
+  /** buildings on screen and downloaded so far */
+  built = 0;
+  /** seconds a tile takes to rise; 0 = at once */
+  rise = 1.4;
+  /** called when something new can be seen */
+  onChange = () => {};
+
+  private crew = new Crew();
+  private loading = new Set<number>();
+  private painter: Painter;
+  private houseMaterials: [RawShaderMaterial, RawShaderMaterial];
+  private pickMaterials: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
+  private stripMaterial: RawShaderMaterial;
+  private boxIndex: BufferAttribute;
+  private pickTarget = new WebGLRenderTarget(1, 1, { depthBuffer: true });
+  private groundMeshes: Mesh[] = [];
+  private renderer: WebGLRenderer;
+  private base: string;
+
+  constructor(renderer: WebGLRenderer, base: string, options: { hidden: number[]; detail: number }) {
+    this.renderer = renderer;
+    this.base = base;
+    const gl = renderer.getContext();
+    // Metal and Direct3D take flat varyings from the first corner of a triangle, WebGL from the last one.
+    // With this extension the driver does not have to rewrite the index buffers.
+    const provoking = gl.getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null;
+    provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
+    const firstVertex = provoking !== null;
+    this.boxIndex = new BufferAttribute(Uint16Array.from(BOX_INDEX.flatMap(([a, b, c]) => (firstVertex ? [a, b, c] : [b, c, a]))), 1);
+
+    void this.crew.do({ kind: 'start', firstVertex, hidden: options.hidden, detail: options.detail, moon: this.uniforms.uMoon.value.toArray() as Vec3, sun: this.uniforms.uSun.value.toArray() as Vec3 });
+
+    const house = (vertex: string, fragment: string) => this.material(vertex, fragment, { uTile: { value: new Vector2() } });
+    this.houseMaterials = [house(BOX_VERTEX, HOUSE_FRAGMENT), house(WALL_VERTEX, HOUSE_FRAGMENT)];
+    this.pickMaterials = [house(BOX_VERTEX, PICK_FRAGMENT), house(WALL_VERTEX, PICK_FRAGMENT), this.material(GROUND_VERTEX, 'out vec4 fragColour; void main() { fragColour = vec4(0.0); }', { uGrid: { value: new Vector4() } })];
+    this.stripMaterial = this.material(STRIP_VERTEX, STRIP_FRAGMENT);
+    Object.assign(this.stripMaterial, { transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    this.painter = new Painter(renderer, this);
+
+    const sky = new Mesh(new BufferGeometry(), this.material(SKY_VERTEX, SKY_FRAGMENT));
+    sky.geometry.setDrawRange(0, 3);
+    sky.geometry.setAttribute('none', new BufferAttribute(new Float32Array(3), 1));
+    Object.assign(sky.material, { depthWrite: false });
+    sky.frustumCulled = false;
+    sky.renderOrder = SCREEN_ORDER.sky;
+    this.scene.add(sky);
+  }
+
+  material(vertex: string, fragment: string, own: Record<string, { value: unknown }> = {}, defines: Record<string, string> = {}): RawShaderMaterial {
+    return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: HEAD + vertex, fragmentShader: HEAD + fragment, uniforms: { ...this.uniforms, ...own }, defines, side: FrontSide });
+  }
+
+  /** The ground and the main roads: enough for a first picture. */
+  async start(): Promise<void> {
+    const index = fetch(`${this.base}index.json`).then((r) => r.json() as Promise<Index>);
+    const ground = this.crew.do<{ ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }>({ kind: 'ground', url: `${this.base}ground.bin` });
+    const main = this.crew.do<StripBlock[]>({ kind: 'strips', url: `${this.base}roads-main.bin` });
+    const land = this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', url: `${this.base}land.bin` });
+    this.index = await index;
+    this.addGround(await ground);
+    this.addStrips(await main);
+    this.painter.whole();
+    this.onChange();
+    void land.then((l) => {
+      this.painter.addLand(l);
+      this.painter.whole();
+      this.onChange();
+    });
+  }
+
+  /** The rest of the roads, once the buildings around the camera are there. */
+  async addSmallRoads(): Promise<void> {
+    for (const name of ['roads-street', 'roads-service']) {
+      this.addStrips(await this.crew.do<StripBlock[]>({ kind: 'strips', url: `${this.base}${name}.bin` }));
+      this.painter.whole();
+      this.onChange();
+    }
+  }
+
+  height(x: number, y: number): number {
+    return this.ground ? groundAt(this.ground, x, y) : 700;
+  }
+
+  // ------------------------------------------------------------ buildings
+
+  /** Starts the downloads that matter most from here. `want` returns the priority, lower is sooner. */
+  pull(want: (t: TileInfo) => number, atOnce: number): void {
+    if (!this.index) return;
+    while (this.loading.size < atOnce) {
+      let best = -1;
+      let least = Infinity;
+      this.index.tiles.forEach((t, i) => {
+        if (this.tiles[i] || this.loading.has(i)) return;
+        const p = want(t);
+        if (p < least) {
+          least = p;
+          best = i;
+        }
+      });
+      if (best < 0) return;
+      void this.fetchTile(best);
+    }
+  }
+
+  get complete(): boolean {
+    return !!this.index && this.loading.size === 0 && this.index.tiles.every((_, i) => this.tiles[i]);
+  }
+
+  private coming = new Map<number, Promise<void>>();
+
+  fetchTile(i: number): Promise<void> {
+    if (this.tiles[i]) return Promise.resolve();
+    let job = this.coming.get(i);
+    if (!job) {
+      this.loading.add(i);
+      job = this.crew
+        .do<TileMesh>({ kind: 'tile', url: `${this.base}buildings/${this.index.tiles[i].key}.bin` })
+        .then((data) => this.addTile(i, data))
+        .finally(() => {
+          this.loading.delete(i);
+          this.coming.delete(i);
+        });
+      this.coming.set(i, job);
+    }
+    return job;
+  }
+
+  private addTile(i: number, data: TileMesh): void {
+    const info = this.index.tiles[i];
+    const tile: Tile = { info, data, meshes: [], born: this.uniforms.uTime.value };
+    const size = this.index.tile;
+    const middle = new Vector3(size / 2, size / 2, (data.high - data.low) / 2);
+    const sphere = new Sphere(middle, Math.hypot(size * 0.75, size * 0.75, (data.high - data.low) / 2));
+    const grown = () => (this.rise ? ease(Math.min((this.uniforms.uTime.value - tile.born) / this.rise, 1)) : 1);
+    const add = (geometry: BufferGeometry, material: RawShaderMaterial) => {
+      geometry.boundingSphere = sphere;
+      const mesh = new Mesh(geometry, material);
+      mesh.position.set(info.x, info.y, data.low);
+      mesh.renderOrder = SCREEN_ORDER.house;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mesh.onBeforeRender = (_r, _s, _c, _g, m) => {
+        const used = m as RawShaderMaterial;
+        used.uniforms.uTile?.value.set(i, grown());
+        used.uniformsNeedUpdate = true;
+      };
+      this.scene.add(mesh);
+      tile.meshes.push(mesh);
+    };
+    if (data.boxes.length) {
+      const g = new InstancedBufferGeometry();
+      const buffer = new InstancedInterleavedBuffer(data.boxes, 12);
+      g.setIndex(this.boxIndex);
+      g.setAttribute('aNear', new InterleavedBufferAttribute(buffer, 4, 0));
+      g.setAttribute('aFar', new InterleavedBufferAttribute(buffer, 4, 4));
+      g.setAttribute('aBody', new InterleavedBufferAttribute(buffer, 4, 8));
+      g.instanceCount = data.boxes.length / 12;
+      add(g, this.houseMaterials[0]);
+    }
+    if (data.walls.length) {
+      const g = new BufferGeometry();
+      const buffer = new InterleavedBuffer(data.walls, 8);
+      g.setIndex(new BufferAttribute(data.wallIndex, 1));
+      g.setAttribute('aPoint', new InterleavedBufferAttribute(buffer, 4, 0));
+      g.setAttribute('aBody', new InterleavedBufferAttribute(buffer, 4, 4));
+      add(g, this.houseMaterials[1]);
+    }
+    this.tiles[i] = tile;
+    this.built += data.buildings;
+    this.painter.addTile(tile.meshes);
+    this.onChange();
+  }
+
+  /** True while new tiles are still rising. */
+  get growing(): boolean {
+    return this.rise > 0 && this.tiles.some((t) => t && this.uniforms.uTime.value - t.born < this.rise);
+  }
+
+  house(tile: number, slot: number): House | null {
+    const t = this.tiles[tile];
+    if (!t || slot >= t.data.ids.length) return null;
+    const [x, y, z, height, radius, info] = t.data.spots.subarray(slot * 6, slot * 6 + 6);
+    return { tile, slot, id: t.data.ids[slot], x, y, z, height, radius, known: (info & 3) !== 2 };
+  }
+
+  /** Finds a building by its OSM id near a point (from a shared link). */
+  async byId(id: number, x: number, y: number): Promise<House | null> {
+    const size = this.index.tile;
+    const near = this.index.tiles
+      .map((t, i) => ({ i, d: Math.hypot(Math.max(t.x - x, 0, x - t.x - size), Math.max(t.y - y, 0, y - t.y - size)) }))
+      .filter((t) => t.d < 300)
+      .sort((a, b) => a.d - b.d);
+    for (const { i } of near) {
+      await this.fetchTile(i);
+      const slot = this.tiles[i]!.data.ids.indexOf(id);
+      if (slot >= 0) return this.house(i, slot);
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------ ground and roads
+
+  private addGround({ ground, mesh, light }: { ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }): void {
+    this.ground = ground;
+    const { size, west, south, step } = ground;
+    const texture = new DataTexture(light, size, size, RGBAFormat, UnsignedByteType);
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    const grid = { value: new Vector4(west, south, step, size) };
+    this.pickMaterials[2].uniforms.uGrid = grid;
+    const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture } });
+    const nodes = new BufferAttribute(mesh.vertices, 4);
+
+    // one vertex buffer, 64 index buffers: only the blocks in view are drawn
+    const BLOCKS = 8;
+    const block = (size - 1) / BLOCKS;
+    const lists: number[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
+    const at = (v: number, c: number) => mesh.vertices[4 * v + c];
+    for (let i = 0; i < mesh.index.length; i += 3) {
+      const [a, b, c] = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]];
+      const x = Math.min(Math.floor((at(a, 0) + at(b, 0) + at(c, 0)) / 3 / block), BLOCKS - 1);
+      const y = Math.min(Math.floor((at(a, 1) + at(b, 1) + at(c, 1)) / 3 / block), BLOCKS - 1);
+      lists[y * BLOCKS + x].push(a, b, c);
+    }
+    lists.forEach((list) => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('aNode', nodes);
+      geometry.setIndex(new Uint32BufferAttribute(list, 1));
+      const lo = new Vector3(Infinity, Infinity, Infinity);
+      const hi = new Vector3(-Infinity, -Infinity, -Infinity);
+      const p = new Vector3();
+      for (const v of list) {
+        p.set(west + at(v, 0) * step, south + at(v, 1) * step, at(v, 2) / 2);
+        lo.min(p);
+        hi.max(p);
+      }
+      geometry.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
+      const m = new Mesh(geometry, material);
+      m.renderOrder = SCREEN_ORDER.ground;
+      m.matrixAutoUpdate = false;
+      this.scene.add(m);
+      this.groundMeshes.push(m);
+    });
+  }
+
+  private addStrips(blocks: StripBlock[]): void {
+    for (const b of blocks) {
+      const g = new BufferGeometry();
+      g.setAttribute('aPlace', new BufferAttribute(b.place, 2));
+      g.setAttribute('aRun', new BufferAttribute(b.run, 2));
+      g.setAttribute('aSide', new BufferAttribute(b.side, 4));
+      g.setIndex(new BufferAttribute(b.index, 1));
+      const [x0, y0, z0, x1, y1, z1] = b.box;
+      g.boundingSphere = new Sphere(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 30);
+      const m = new Mesh(g, this.stripMaterial);
+      m.renderOrder = SCREEN_ORDER.road;
+      m.matrixAutoUpdate = false;
+      this.scene.add(m);
+      this.painter.addStrips(g);
+    }
+  }
+
+  // ------------------------------------------------------------ every frame
+
+  /** Call before drawing. `pixels` = height of the picture in device pixels. */
+  update(camera: PerspectiveCamera, time: number, pixels: number, focus: Vector3, reach: number): void {
+    const u = this.uniforms;
+    u.uTime.value = time;
+    u.uEye.value.copy(camera.position);
+    u.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / pixels;
+    u.uUnproject.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    // directions only: take the position out
+    const e = u.uUnproject.value.elements;
+    const p = camera.position;
+    for (let c = 0; c < 4; c++) {
+      e[4 * c] -= p.x * e[4 * c + 3];
+      e[4 * c + 1] -= p.y * e[4 * c + 3];
+      e[4 * c + 2] -= p.z * e[4 * c + 3];
+    }
+    this.painter.near(focus, reach);
+  }
+
+  /** What is under a point of the screen (0..1 from the top left)? */
+  pick(camera: PerspectiveCamera, x: number, y: number): House | null {
+    const { width, height } = this.renderer.domElement;
+    camera.setViewOffset(width, height, Math.floor(x * width), Math.floor(y * height), 1, 1);
+    const kept = new Map<Mesh, Mesh['material']>();
+    const hidden: Mesh[] = [];
+    for (const child of this.scene.children) {
+      const m = child as Mesh;
+      const replacement = m.material === this.houseMaterials[0] ? this.pickMaterials[0] : m.material === this.houseMaterials[1] ? this.pickMaterials[1] : this.groundMeshes.includes(m) ? this.pickMaterials[2] : null;
+      if (replacement) {
+        kept.set(m, m.material);
+        m.material = replacement;
+      } else if (m.visible) {
+        m.visible = false;
+        hidden.push(m);
+      }
+    }
+    const before = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.pickTarget);
+    this.renderer.setClearColor(0, 0);
+    this.renderer.clear();
+    this.renderer.render(this.scene, camera);
+    const out = new Uint8Array(4);
+    this.renderer.readRenderTargetPixels(this.pickTarget, 0, 0, 1, 1, out);
+    this.renderer.setRenderTarget(before);
+    for (const [m, material] of kept) m.material = material;
+    for (const m of hidden) m.visible = true;
+    camera.clearViewOffset();
+    // tile + 1 and slot, 16 bits each
+    const tile = out[0] * 256 + out[1] - 1;
+    return tile < 0 ? null : this.house(tile, out[2] * 256 + out[3]);
+  }
+}
+
+const PICK_FRAGMENT = /* glsl */ `
+flat in vec4 vWho;
+uniform vec2 uTile;
+out vec4 fragColour;
+void main() {
+  float t = uTile.x + 1.0;
+  fragColour = vec4(floor(t / 256.0), mod(t, 256.0), floor(vWho.w / 256.0), mod(vWho.w, 256.0)) / 255.0;
+}
+`;
+
+const ease = (t: number) => 1 - (1 - t) ** 3;
+
+/**
+ * Paints the plan of the city into two textures: green, built-up, water and street light.
+ * One covers the whole map (32 m a texel), the other follows the camera and is much sharper.
+ * The ground takes its colour from them, walls take the light of the street.
+ */
+class Painter {
+  private scene = new Scene();
+  private camera = new OrthographicCamera(-1, 1, 1, -1, -10, 10000);
+  private all: WebGLRenderTarget;
+  private close: WebGLRenderTarget;
+  private strip: RawShaderMaterial;
+  private land: RawShaderMaterial;
+  private feet: [RawShaderMaterial, RawShaderMaterial];
+  private box = new Vector4(0, 0, 0, 0);
+  private stale = true;
+  private renderer: WebGLRenderer;
+  private city: City;
+
+  constructor(renderer: WebGLRenderer, city: City) {
+    this.renderer = renderer;
+    this.city = city;
+    const target = (size: number, mips: boolean) =>
+      new WebGLRenderTarget(size, size, { samples: 4, depthBuffer: false, format: RGBAFormat, type: UnsignedByteType, minFilter: mips ? LinearMipmapLinearFilter : LinearFilter, magFilter: LinearFilter, generateMipmaps: mips });
+    this.all = target(2048, true);
+    this.close = target(1024, false);
+    const paint = (m: RawShaderMaterial) => Object.assign(m, { depthTest: false, depthWrite: false, side: DoubleSide, transparent: true, blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor });
+    // light adds up where streets meet, everything else keeps the larger value
+    this.strip = Object.assign(paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '' })), { blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor });
+    this.land = paint(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: `precision highp float;${LAND_VERTEX}`, fragmentShader: LAND_FRAGMENT }));
+    const foot = (vertex: string) => paint(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) } }));
+    this.feet = [foot(BOX_VERTEX), foot(WALL_VERTEX)];
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.set(0, 0, 9000);
+    this.camera.updateMatrixWorld();
+    this.scene.matrixWorldAutoUpdate = false;
+  }
+
+  private add(geometry: BufferGeometry, material: RawShaderMaterial, order: number): Mesh {
+    const m = new Mesh(geometry, material);
+    m.renderOrder = order;
+    m.matrixAutoUpdate = false;
+    this.scene.add(m);
+    this.stale = true;
+    return m;
+  }
+
+  addStrips(geometry: BufferGeometry): void {
+    this.add(geometry, this.strip, 2);
+  }
+
+  addLand({ points, index }: { points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }): void {
+    const g = new BufferGeometry();
+    g.setAttribute('aPoint', new BufferAttribute(points, 3));
+    g.setIndex(new BufferAttribute(index, 1));
+    g.boundingSphere = new Sphere(new Vector3(), 1e6);
+    this.add(g, this.land, 1);
+  }
+
+  addTile(meshes: Mesh[]): void {
+    for (const m of meshes) {
+      const copy = this.add(m.geometry, (m.geometry as InstancedBufferGeometry).isInstancedBufferGeometry ? this.feet[0] : this.feet[1], 0);
+      copy.matrix.copy(m.matrix);
+      copy.matrixWorld.copy(m.matrix);
+    }
+  }
+
+  private paint(target: WebGLRenderTarget, box: Vector4): void {
+    const width = 1 / box.z;
+    const c = this.camera;
+    [c.left, c.right, c.bottom, c.top] = [box.x, box.x + width, box.y, box.y + width];
+    c.updateProjectionMatrix();
+    const pixel = this.city.uniforms.uPixel;
+    const [was, wasTarget] = [pixel.value, this.renderer.getRenderTarget()];
+    const [night, near] = [this.city.uniforms.uNear.value, this.city.uniforms.uMap.value];
+    pixel.value = Math.max(42, (width / target.width) * 1.6); // how far a lamp reaches, metres
+    this.city.uniforms.uNear.value = this.city.uniforms.uMap.value = null; // never read what is being painted
+    this.renderer.setRenderTarget(target);
+    this.renderer.setClearColor(0, 0);
+    this.renderer.clear();
+    this.renderer.render(this.scene, c);
+    this.renderer.setRenderTarget(wasTarget);
+    pixel.value = was;
+    this.city.uniforms.uNear.value = night;
+    this.city.uniforms.uMap.value = near;
+  }
+
+  /** The whole map; called when new layers arrive. */
+  whole(): void {
+    const g = this.city.ground;
+    const box = this.city.uniforms.uMapBox.value.set(g.west, g.south, 1 / ((g.size - 1) * g.step), 0);
+    this.paint(this.all, box);
+    this.city.uniforms.uMap.value = this.all.texture;
+    this.stale = true;
+  }
+
+  /** The surroundings of the camera; repainted when it has moved far enough. */
+  near(focus: Vector3, reach: number): void {
+    if (!this.city.ground) return;
+    const width = 2 ** Math.ceil(Math.log2(Math.min(Math.max(reach * 2.6, 1500), 24000)));
+    const [cx, cy] = [this.box.x + 0.5 / (this.box.z || 1), this.box.y + 0.5 / (this.box.z || 1)];
+    const moved = Math.max(Math.abs(focus.x - cx), Math.abs(focus.y - cy));
+    if (!this.stale && this.box.z === 1 / width && moved < width * 0.12) return;
+    const texel = width / this.close.width;
+    this.box.set(Math.round((focus.x - width / 2) / texel) * texel, Math.round((focus.y - width / 2) / texel) * texel, 1 / width, 0);
+    this.paint(this.close, this.box);
+    this.city.uniforms.uNear.value = this.close.texture;
+    this.city.uniforms.uNearBox.value.copy(this.box);
+    this.stale = false;
+  }
+}
+
