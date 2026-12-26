@@ -41,6 +41,8 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - Without float render targets the picture is drawn in 8 bits; it is plainer but complete.
 - A single tap waits 250 ms for a second one. A tap on a house smaller than a finger brings the camera closer instead of choosing it.
 - Chrome has no Kazakh month names, so they are in `ui/text.ts`.
+- Oldest browsers by the features used (not tried): Safari 16.4, Chrome 103, Firefox 114. Anything older gets a sentence instead of a picture.
+- A building of ours (`Mark`) has its own height note and no "fix it in OpenStreetMap" link: its height does not come from there. The yurt has the word `yurt` in its link instead of an id.
 
 ### Measured
 
@@ -51,5 +53,5 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 ### Films and pictures
 
-- `#...` of a shared link plus a second is a key of a film: `scripts/record.ts`. `?shot=` puts the page into this mode (no interface, finer trees and shadows, all data loaded before the first frame); `scripts/record.ts` then draws frame by frame. About 7 frames a second at 1080 x 1920 with `--over 2`.
+- `#...` of a shared link plus a second is a key of a film: `scripts/record.ts`. `?shot=` puts the page into this mode (no interface, finer trees and shadows, all data loaded before the first frame); `scripts/record.ts` then draws frame by frame. At 1080 x 1920 with `--over 2` it makes 6 to 8 frames a second on a quiet Mac and 1.6 on a busy one.
 - `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are stills of the page, `docs/blender.jpg` comes from `blender/night.py`.
