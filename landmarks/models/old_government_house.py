@@ -22,7 +22,7 @@ SHOTS = {
     'front': dict(az=0, el=0, z=3, target=(0, -40, 16.5), dist=150, lens=43, shift=True, size=(1300, 560)),
     'side': dict(az=-82, el=0, z=7, target=(0, 2, 15), dist=150, lens=46, shift=True, size=(1000, 560)),
     'quarter': dict(az=-33, el=17, target=(4, -14, 11), dist=165, lens=41, size=(1200, 640)),
-    'top': dict(target=(0, 0, 0), dist=290, lens=82, size=(1000, 820)),
+    'top': dict(target=(0, 0, 0), dist=290, lens=66, size=(1000, 720)),
     'night': dict(az=26, el=9, target=(2, -26, 14), dist=128, lens=33, size=(1100, 620), night=True),
     'close': dict(az=-7, el=0, z=3, target=(3, -40, 15.5), dist=44, lens=30, shift=True, size=(1000, 760), sun=-35),
     'corner': dict(az=62, el=0, z=2.6, target=(50, -34, 14), dist=62, lens=27, shift=True, size=(1100, 760), sun=20),

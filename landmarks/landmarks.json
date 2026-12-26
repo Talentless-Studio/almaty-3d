@@ -318,6 +318,8 @@
   "triangles_hi": 31296
  },
  {
+  "glb_hi": "landmarks/out/old_government_house_hi.glb",
+  "triangles_hi": 19072,
   "id": "old_government_house",
   "name_kk": "Ескі Үкімет үйі (Алматы әкімдігі)",
   "name_ru": "Старый Дом правительства (акимат Алматы)",
@@ -374,8 +376,6 @@
    "soffit",
    "floodlit",
    "cornice"
-  ],
-  "glb_hi": "landmarks/out/old_government_house_hi.glb",
-  "triangles_hi": 19072
+  ]
  }
 ]
