@@ -16,8 +16,20 @@ const LETTERS: Record<string, string> = {
 /** Lower case, one alphabet, only letters, digits, spaces and the signs that matter in house numbers. */
 export function fold(text: string): string {
   let out = '';
-  // digraphs first, so that English spellings meet the Cyrillic ones: Nazarbayev, Zheltoksan, Kharkov
-  const lower = text.normalize('NFC').toLowerCase().replace(/kh/g, 'h').replace(/ch/g, 'ч').replace(/([aeiou])ye/g, '$1e');
+  // digraphs first, so that English spellings meet the Cyrillic ones: Nazarbayev, Zheltoksan, Kharkov.
+  // Older Russian spellings live on: Джамбул for Жамбыл, Джангильдин, Кульджинский, Аблай хан, Медео, Чимбулак.
+  const lower = text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/kh/g, 'h')
+    .replace(/ch/g, 'ч')
+    .replace(/([aeiou])ye/g, '$1e')
+    .replace(/джамбул/g, 'жамбыл')
+    .replace(/дж/g, 'ж')
+    .replace(/жангильдин/g, 'жангельдин')
+    .replace(/аблай/g, 'абылай')
+    .replace(/медео/g, 'медеу')
+    .replace(/чимбулак/g, 'шымбулак');
   for (const ch of lower) {
     if ((ch >= 'a' && ch <= 'z' && !LETTERS[ch]) || (ch >= '0' && ch <= '9')) out += ch;
     else if (LETTERS[ch] !== undefined) out += LETTERS[ch];
@@ -83,12 +95,16 @@ export function houseNumber(text: string): string {
     .replace(/ /g, '');
 }
 
+/** Batyr, bi, khan, ata: titles that people add to a name or leave out. */
+const TITLES = new Set(['batir', 'bi', 'han', 'hana', 'ata']);
+
 /** How well the typed words match a street, 0 = not at all. Words may come in any order, the last one may be unfinished. */
 export function match(query: string[], street: string[]): number {
   if (!query.length) return 0;
   const joined = query.length === 1 && street.length > 1 && query[0].length > 5 ? street.join('') : '';
   if (joined && joined.startsWith(query[0])) return 3.4; // "абылайхана"
   let score = 0;
+  let known = 0;
   const free = [...street];
   for (let i = 0; i < query.length; i++) {
     const q = query[i];
@@ -102,11 +118,14 @@ export function match(query: string[], street: string[]): number {
         best = k;
       }
     }
-    if (best < 0) return 0;
-    free.splice(best, 1);
-    score += points;
+    if (best >= 0) {
+      free.splice(best, 1);
+      score += points;
+      known++;
+    } else if (TITLES.has(q)) score += 2;
+    else return 0;
   }
-  return score / query.length - free.length * 0.25;
+  return known ? score / query.length - free.length * 0.25 : 0;
 }
 
 /** One typo is forgiven in words of five letters and more, against the beginning of the street name. */

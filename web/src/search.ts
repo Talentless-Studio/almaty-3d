@@ -93,7 +93,8 @@ export class Search {
     const hits: Hit[] = [];
     const { street, number } = parseQuery(text);
     if (number) this.collect(street, number, hits);
-    if (!number || /\d/.test(street) || hits.length < limit) this.collect(text, null, hits, number ? -1.5 : 0);
+    // the number may belong to the name: Samal 2, the station Almaty-2
+    this.collect(text, null, hits, number !== null);
     hits.sort((a, b) => b.score - a.score);
     const seen = new Set<string>();
     const shown = hits
@@ -121,7 +122,7 @@ export class Search {
     return named && { names: named.names, number: null, former: null };
   }
 
-  private collect(street: string, number: string | null, hits: Hit[], bonus = 0): void {
+  private collect(street: string, number: string | null, hits: Hit[], guess = false): void {
     const query = streetName(street);
     const { words } = query;
     // a lone letter or a lone type word is not a search yet; "1 мкр" is
@@ -134,7 +135,9 @@ export class Search {
       for (const k of e.keys) {
         let s = match(words, k.name.words);
         if (!s) continue;
-        if (query.type && k.name.type) s += query.type === k.name.type ? 0.5 : -0.4;
+        // "ул." is what people write in front of anything, the other words are meant
+        const sure = query.type === 'street' ? 0.4 : 1;
+        if (query.type && k.name.type) s += query.type === k.name.type ? 0.5 * sure : -0.4 * sure;
         // a former name, or the name in another language: Druzhba lane is Dostyk in Kazakh
         if (k.former) s -= 0.35;
         else if (k !== e.keys[0]) s -= 0.3;
@@ -144,8 +147,9 @@ export class Search {
         }
       }
       if (score <= 0) continue;
-      // long streets near the centre first
-      score += bonus + (e.bonus ?? 0) + Math.log10(e.count + 1) * 0.45 - Math.hypot(e.x, e.y) / 25000;
+      if (guess) score += score < 3.6 ? -1.5 : 0.4;
+      // long streets near the centre first, the villages after the city
+      score += (e.bonus ?? 0) + Math.log10(e.count + 1) * 0.6 - Math.hypot(e.x, e.y) / 25000 - (e.outside ? 0.5 : 0);
       const hit: Hit = { spot: e.spot, x: e.x, y: e.y, number: null, names: e.names, former, houses: e.count, score, place: e.place, outside: e.outside, mark: e.mark };
       if (wanted === null) {
         hits.push(hit);
@@ -170,7 +174,8 @@ export class Search {
       if (index < 0) {
         if (near < 0 || gap > 12) continue;
         hit.instead = number!.trim();
-        hit.score -= 1.2 + Math.min(gap, 10) * 0.1;
+        // most people who miss a number on a long avenue still mean the avenue, not the same name in a village
+        hit.score -= gap === 0 ? 0.3 : 0.9 + Math.min(gap, 10) * 0.06;
         index = near;
       }
       hit.spot = { tile: this.tile[index], slot: this.slot[index] };

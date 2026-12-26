@@ -63,15 +63,32 @@ for (const [query, answer] of [
   ['Назарбаев 223', 'проспект Назарбаева 223'],
   ['тимирязева 42', 'улица Тимирязева 42'],
   ['Абылай хана 79', 'проспект Абылай Хана 79'],
+  ['аблай хана 79', 'проспект Абылай Хана 79'],
+  ['ул. абая, 52', 'проспект Абая 52'],
+  ['самал-2 33', 'Самал 2 33'],
+  ['мамыр 1', 'Мамыр 1-й микрорайон'],
+  ['алматы 2', 'Алматы-2'],
+  ['джангильдина 10', 'улица Жангельдина 10'],
 ]) test(`"${query}" finds ${answer}`, () => assert.equal(first(query), answer));
 
 test('an old street name is explained', () => assert.match(search.find('фурманова 100')[0].former ?? '', /Фурманова/));
 
 test('streets with the same name say where they are', () => {
-  const [city, ...villages] = search.find('Абая 10');
-  assert.equal(city.place, undefined);
+  const [avenue, ...rest] = search.find('Абая 10');
+  assert.equal(avenue.place, undefined);
+  const villages = rest.filter((h) => h.names.ru === 'улица Абая');
   assert.ok(villages.length > 2 && villages.every((v) => v.place?.ru));
 });
+
+test('a number that the avenue lacks still means the avenue, not a village street of the same name', () => {
+  for (const query of ['достык 5', 'абая 5', 'аль-фараби 5']) {
+    const [hit] = search.find(query);
+    assert.match(hit.names.ru, /^проспект/);
+    assert.equal(hit.instead, '5');
+  }
+});
+
+test('a title may be there or not', () => assert.equal(search.find('райымбек батыр 212')[0].names.ru, 'проспект Райымбека'));
 
 test('a missing number offers the nearest one and says so', () => {
   const [hit] = search.find('Шаляпина 21');
