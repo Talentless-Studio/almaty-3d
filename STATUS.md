@@ -1,26 +1,45 @@
 # Status
 
-Updated 2026-12-27 00:10 (Almaty time).
+Updated 2026-12-27 (Almaty time). A working note for the team, delete it before publishing. What the project is: README.md. Why things are the way they are: NOTES.md.
 
-## Milestone 1: data and the Blender importer. Works
+## Done
+
+- Data and the Blender importer.
+- The page: night, day, smog, search in three languages, compass, shared links, the yurt, landmarks.
+- The repository: README in three languages, licences, tests, Pages workflow, link previews.
+
+Nothing has been published or pushed.
+
+## Commands
 
 ```
-npm install && npm run data          # 20 s with a warm cache; first run downloads 230 MB of OSM and 4 MB of elevation
+npm install
+npm run dev                          # http://127.0.0.1:5183
+npm test && npm run build            # dist/ is the whole site
+npm run preview                      # http://127.0.0.1:5184, the built page
+npm run landmarks                    # after new models in landmarks/out, then commit public/data/landmarks*
+npm run data                         # rebuild everything from OpenStreetMap
 blender --background --python blender/import_almaty.py -- --radius 3000 --save city.blend
-blender --background --python blender/night.py -- docs/blender.png
+blender --background --python blender/night.py -- docs/blender.jpg
 ```
 
-Built data is in `public/data` and `data` (committed), so Blender work needs no download and no Node.
+A film from the page (needs `npm run dev`, ffmpeg and a Chromium with `--remote-debugging-port=9222`):
 
-From another script (Blender 5.2, no extra packages):
+```
+node scripts/record.ts flight.mp4 "43.2246,76.9492,7000,176,13@0;43.25797,76.94668,330,180,15,w755386747@6" --size 1080x1920 --fps 60 --over 2
+```
+
+Move the camera on the page, press share, and what follows the `#` is a key of the film. `day` and `smog` can be switched per key. A name ending in .jpg or .png with a single key gives a still.
+
+## From another Blender script (5.2, no extra packages)
 
 ```python
 import sys; sys.path.append("/path/to/almaty-3d/blender")
 from import_almaty import import_city, project
 
-city = import_city()                                            # the whole map, 3 s on an M5 Max
+city = import_city()                                                # the whole map, 3 s on an M5 Max
 city = import_city(center=project(76.9575, 43.2451), radius=1500)   # one district, metres
-city = import_city(skip=["way/123456789", "relation/98765"])    # leave out buildings, same ids as in landmarks.json
+city = import_city(skip=["way/123456789", "relation/98765"])        # leave out buildings, same ids as in landmarks.json
 city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"], city["water"], city["parks"]
 ```
 
@@ -31,25 +50,16 @@ city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"]
 - `blender/night.py` has ready night materials (`night_materials()`), sky, moon, bloom and a camera helper. Import them or bring your own through `import_city(materials={...})`.
 - `Ground().at(x, y)` gives the height of the ground at any point, for placing things (arrays or scalars as numpy).
 
-## Numbers (stats.json, OSM data of 2026-12-25 21:21 UTC)
+## Before publishing
 
-| | city of Almaty | whole map |
-|---|---|---|
-| buildings | 183,814 | 287,236 |
-| height tag | 614 | 668 |
-| floor count tag | 14,005 | 14,705 |
-| height estimated | 169,195 | 271,863 |
-| roads, km (no driveways) | 3,936.5 | 6,457.3 |
+- Create the repository Talentless-Studio/almaty-3d, push `main`, choose "GitHub Actions" as the source in Settings, Pages. The workflow tests, builds and deploys; it has not run yet.
+- The address https://talentless-studio.github.io/almaty-3d/ stands in the READMEs, in the link previews of `web/index.html` and in `package.json`. The code link in the "About" card goes to the repository.
+- Open the page on a real iPhone, on an Android phone and inside TikTok and Instagram. None of that has been done.
+- Somebody who grew up with Kazakh should read `web/src/ui/text.ts` and README.kk.md.
 
-Estimate against the 15,290 buildings with a known floor count: exact for 9,418, within one floor for 12,783.
+## Known weak points
 
-## Known problems
-
-- Roofs are flat everywhere, also on private houses.
-- 92 % of the heights in the city are estimates.
-- `building:part` details are not used yet.
-- Bridges lie on the ground.
-
-## Next
-
-Milestone 2, the browser viewer in `web/`. The file format may still change; `import_city()` will keep its signature.
+- 169,195 of the 183,814 heights in the city are estimates. Every house says so on its plate.
+- Roofs are flat, also on private houses. `building:part` is not used. Bridges lie on the ground.
+- Trees in yards and along streets, windows and cars are made up.
+- 54,846 buildings of the city have no house number in OpenStreetMap; they can be tapped but not searched by address.

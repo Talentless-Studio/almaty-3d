@@ -12,3 +12,44 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - Terrain: zoom 12 (28 m a pixel) resampled to 30 m. The radar data sees roofs and trees; flat ground is smoothed, slopes over 14 degrees are left alone.
 - Heights: 5.4 % of the buildings carry a height or a floor count. The rest get the median floor count of tagged buildings of the same type and footprint size; blocks of flats look at the nearest tagged blocks first. Cross-check is in stats.json.
 - Idea, not checked: GlobalBuildingAtlas (TUM, 2025) has LoD1 heights for the whole world; licence has to be read before touching it.
+
+### Data for the browser
+
+- `public/data`: `index.json` (tiles, counts, date), `ground.bin` (heights every 64 m, quarter metres), `land.bin` (parks, woods, water), three road files by importance, 306 building tiles of 2 km, `addresses.bin`, `landmarks/`. Everything is the `ALM1` container of `shared/container.ts`, columns of small integers with deltas, gzipped on disk so that the size does not depend on how a host is set up.
+- `dropped.broken` in stats.json once said 296. Those were buildings outside the map, cut by the edge of the terrain rectangle. Now only broken outlines inside the map count: 2.
+- Every street in the address index carries the nearest settlement or district: besides the avenue the map has 15 streets named after Abay. The place is shown only when names repeat or the street is outside the city.
+- `npm run data` empties `public/data`, so it ends with the landmarks step.
+- Elevation tiles of this area come from SRTM and GMTED2010 only, checked in the `x-amz-meta-x-imagery-sources` header of the tiles.
+
+### Search
+
+- Everything is folded to a Latin skeleton (`shared/address.ts`), then ranked in `web/src/search.ts`: match, size of the street, distance to the centre, minus half a point for villages.
+- An avenue that lacks the number still comes before a village street that has it ("Достык 5", "Абая 5"): that is what people mean. "ул." in front of an avenue costs almost nothing, people write it in front of everything.
+- Older spellings and titles are a short list in `fold` and `TITLES`. Add new ones there together with a line in `tests/address.test.ts`.
+- Weak: "КазНУ" puts a cafe first, the circus and "28 панфиловцев" are not found.
+
+### The page
+
+- One worker unpacks and builds, the main thread only uploads. `window.early` in `index.html` starts the first five downloads before the script has arrived.
+- Every tile that arrives starts the next download (`City.pull`). It used to happen once per frame, and with a slow frame clock the city took 5 s instead of 1. While the address list is on its way, no new tiles start (`City.hold`): people come for their address.
+- Geometry is dropped from memory after the upload (`handOver`), 86 MB of buffers became 23. A closure that mentions `data` keeps a whole tile alive, so values are taken out first.
+- A lost graphics context means a reload: the state is in the address anyway.
+- Houses with four corners are instances of ten vertices, all others are plain walls and roofs. Windows, snow, light and the chosen house are worked out in the shaders. The first vertex of a triangle carries the flat values (`WEBGL_provoking_vertex`); without the extension the index order changes.
+- Parks, building shadows and street light are painted into two maps from above, one for the whole city and a sharp one around the camera (`Painter`). Ground, walls and trees read their light there, so there are no lights in the scene.
+- Trees are one mesh, their vertex shader decides from the map where one stands. Parks are real, trees in yards and along streets are not.
+- A pixel that is NaN becomes a black square, because the glow spreads it. It came from `pow(1.0 - v, 1.6)` with `v` slightly over 1 at an antialiased edge. Guard `pow`, `normalize` and divisions. The first step of the glow also throws away NaN and infinity, by their bits, since `isnan` may be optimised away.
+- Without float render targets the picture is drawn in 8 bits; it is plainer but complete.
+- A single tap waits 250 ms for a second one. A tap on a house smaller than a finger brings the camera closer instead of choosing it.
+- Chrome has no Kazakh month names, so they are in `ui/text.ts`.
+
+### Measured
+
+- `scripts/measure.ts` takes the fastest of eight series per view, because other programs share the graphics card. Mac Studio M5 Max, 27 December, three runs with other jobs going on: 0.4 to 1.3 ms at 780 x 1688, 0.5 to 2.0 ms at 1170 x 2532, 1.4 to 4.0 ms at 2880 x 1800; up to 230 draw calls and 2.3 M triangles on a phone screen.
+- Behind a local HTTP/2 server with a line of 10 Mbit/s and 100 ms, processor slowed six times: first 3D picture after 1.7 s, all buildings after 7.9 s. With 30 Mbit/s and 80 ms: 0.9 and 4.0 s. With 4 Mbit/s and 150 ms: 3.5 and 14.9 s. An address typed right after the first picture at 10 Mbit/s: answer at 2.8 s, at the house at 5.8 s.
+- The hosts serve many files at once only over HTTP/2. Over HTTP/1.1 the browser takes six at a time and the same line needs 10.5 s.
+- No real phone has been measured.
+
+### Films and pictures
+
+- `#...` of a shared link plus a second is a key of a film: `scripts/record.ts`. `?shot=` puts the page into this mode (no interface, finer trees and shadows, all data loaded before the first frame); `scripts/record.ts` then draws frame by frame. About 7 frames a second at 1080 x 1920 with `--over 2`.
+- `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are stills of the page, `docs/blender.jpg` comes from `blender/night.py`.
