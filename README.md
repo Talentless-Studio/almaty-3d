@@ -13,6 +13,7 @@ Almaty in 3D, in a browser: 183,814 buildings inside the city limits, their stre
 ## What it does
 
 - Finds a house by its address in Kazakh, Russian or English, without a server. Former street names work too: «Фурманова 100» leads to Nazarbayev Avenue 100.
+- Finds parks, campuses, housing estates and markets by name.
 - Tap a house to see its address and its height.
 - Every view has a link. `#43.25797,76.94668,330,180,21,w755386747` is a place, a camera and a building.
 - Night by default, day on request. One button brings the smog, the same button calls the wind from the mountains.
@@ -20,7 +21,7 @@ Almaty in 3D, in a browser: 183,814 buildings inside the city limits, their stre
 - Eight landmarks have models of their own, made from photos: the Kok-Tobe tower, Hotel Kazakhstan, the Ascension Cathedral, the Palace of the Republic, Esentai Tower, the Independence Monument, the old Government House and the Medeu ice rink.
 - A black yurt stands on Kok-Tobe. It is not in OpenStreetMap.
 
-There are no API keys, no trackers and no requests to other sites. A first picture needs about 1 MB, the whole map 6.6 MB.
+There are no API keys, no trackers and no requests to other sites. A first picture needs about 1 MB, the whole map 6.7 MB.
 
 ## The numbers
 
@@ -35,7 +36,7 @@ OpenStreetMap as of 25 December 2026.
 | Streets and roads, km | 3,936.5 | 6,457.3 |
 | Service roads and driveways, km | 2,743 | 3,310.3 |
 
-"City" is what lies inside the administrative boundary, "whole map" adds the towns and villages around it. A building counts once, even if it is drawn in several parts. The search knows 134,674 addresses.
+"City" is what lies inside the administrative boundary, "whole map" adds the towns and villages around it. A building counts once, even if it is drawn in several parts. The search knows 134,674 addresses, 2,458 named buildings and 816 parks, campuses, housing estates and markets.
 
 `npm run data` writes these numbers to [stats.json](stats.json). `npm test` counts the buildings again in the files that the browser loads and compares them with this page.
 
@@ -53,7 +54,7 @@ The page tells for every house which of the three it was. The landmarks were mea
 
 ## What is made up
 
-The windows and who is at home, the cars, the trees along the streets and in the yards, the smog. Parks, woods, rivers and lakes have their real outlines. The mountains are real, but the browser gets one height for every 64 m, and ribs finer than that are noise.
+The windows and who is at home, the pitched roofs of small houses, the cars, the trees along the streets and in the yards, the smog. All other roofs are flat. Parks, woods, rivers and lakes have their real outlines. The mountains are real, but the browser gets one height for every 64 m, and ribs finer than that are noise.
 
 ## Run it
 

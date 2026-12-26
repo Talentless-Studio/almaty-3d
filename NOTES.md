@@ -28,7 +28,9 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - Older spellings and titles are a short list in `fold` and `TITLES`. Add new ones there together with a line in `tests/address.test.ts`. The builder groups streets by the same rules, so after a change there run `npm run data`, otherwise stats.json does not say what is in the files (it said 4,923 streets for a while, there are 4,918).
 - Only `old_name` is a former name. `alt_name`, `loc_name`, `short_name` and other spellings on the same street are in use today and are shown as another name: nobody in Almaty would say "formerly Arbat".
 - What people call the landmarks (Medeo, the Zenkov cathedral, Kok-Tyube) is in `web/src/called.ts`.
-- Weak: "КазНУ" puts a cafe first, the circus and "28 панфиловцев" are not found.
+- Parks, campuses, estates, markets and the airport are areas in OpenStreetMap, not buildings (`builder/grounds.ts`). An area is left out when a building inside it has the same name or when it is a district with house numbers. Everyday names that OpenStreetMap lacks ("Парк Горького") are a short list there. On the page such a place has a plate and a link, but nothing lights up.
+- A number far from all the numbers of a street ("Саина 81", the map has 40 numbers there) leads to the street.
+- Weak: the circus is not found, its building has no name in OpenStreetMap.
 
 ### The page
 

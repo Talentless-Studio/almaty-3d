@@ -45,7 +45,7 @@ async function ask(text: string, pick: number, tongue: string) {
   ui.actions.choose(hit);
   // the page flies there and then writes its link, the one that people share
   while (!location.hash || city.uniforms.uDuck.value % 1) await new Promise((r) => setTimeout(r, 100));
-  const street = !hit.spot && !hit.mark;
+  const street = !hit.spot && !hit.mark && !hit.ground;
   if (street) ui.show(() => ({ names: hit.names, number: null, notes: [hit.former && ui.text.former(hit.former), hit.also && ui.text.also(hit.also), ui.text.streetHouses(hit.houses).split(',')[0]].filter(Boolean), link: null }));
   return { list, link: location.hash.slice(1) };
 }

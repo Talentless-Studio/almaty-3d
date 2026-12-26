@@ -4,7 +4,7 @@ import { load } from './city/load.ts';
 import { type Pose, Rig } from './city/rig.ts';
 import { View } from './city/view.ts';
 import { readLink, writeLink } from './link.ts';
-import { type Hit, Search } from './search.ts';
+import { type Ground, type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
 import { browserTongue, date, decimal, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
 import { type Found, Ui } from './ui/ui.ts';
@@ -61,7 +61,9 @@ if (calm.matches) city.rise = 0;
 const link = readLink(location.hash);
 let day = link.day;
 let smogOn = link.smog;
+/** what the plate is about: a house, or an area without a house */
 let house: House | null = null;
+let ground: Ground | null = null;
 const night = new Slide(day ? 0 : 1);
 const dim = new Slide(1);
 const smog = new Slide(smogOn ? 1 : 0);
@@ -147,6 +149,7 @@ function choose(hit: Hit): void {
   ui.seen();
   const mark = city.marks.find((m) => m.id === hit.mark);
   if (mark) return select(city.markHouse(mark), null);
+  if (hit.ground) return visit(hit, hit.ground);
   if (!hit.spot) {
     // only a street so far: go there and wait for the number
     ui.type(`${hit.names[ui.tongue] || hit.names.ru} `);
@@ -168,7 +171,24 @@ interface Address {
   instead?: string;
 }
 
+const page = (id: number) => `https://www.openstreetmap.org/${id < 0 ? 'relation' : 'way'}/${Math.abs(id)}`;
+
+/** A park, a campus, an estate: there are no walls to light up, so a plate and a look from above have to do. */
+function visit(hit: Hit, area: Ground, pose: Partial<Pose> = {}): void {
+  release();
+  drifting = false;
+  ui.seen();
+  ground = area;
+  ui.show(() => {
+    const t = ui.text;
+    return { names: hit.names, number: null, notes: [...(hit.former ? [t.former(hit.former)] : []), ...(hit.also ? [t.also(hit.also)] : []), t.hectares(decimal(area.hectares, ui.tongue))], link: page(area.id) };
+  });
+  const side = Math.sqrt(area.hectares * 1e4);
+  void go({ x: hit.x, y: hit.y, distance: Math.min(Math.max(side * 3, 450), 6000), heading: 180, tilt: 26, ...pose }).then(remember);
+}
+
 function select(h: House, address: Address | null, fly = true): void {
+  ground = null;
   house = h;
   drifting = false;
   ui.seen();
@@ -183,7 +203,7 @@ function select(h: House, address: Address | null, fly = true): void {
       names: h.mark?.names ?? address?.names ?? null,
       number: h.mark ? null : (address?.number ?? null),
       notes: [...(h.mark && address?.number ? [`${address.names[ui.tongue]}, ${address.number}`] : []), ...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), ...(address?.also ? [t.also(address.also)] : []), height],
-      link: h.mark ? null : `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
+      link: h.mark ? null : page(h.id),
     };
   });
   if (h.mark?.id === 'yurt') {
@@ -203,11 +223,14 @@ function frameFor(h: House): Pose {
 }
 
 function release(): void {
-  if (!house) return;
-  house = null;
-  dim.go(1, calm.matches ? 0 : 0.8);
-  city.focus(null);
+  if (!house && !ground) return;
   ui.hide();
+  ground = null;
+  if (house) {
+    house = null;
+    dim.go(1, calm.matches ? 0 : 0.8);
+    city.focus(null);
+  }
   remember();
 }
 
@@ -243,12 +266,12 @@ function remember(): void {
   clearTimeout(writing);
   writing = window.setTimeout(() => {
     // a page that nobody has touched keeps its clean address
-    if (!drifting || day || smogOn) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn }));
+    if (!drifting || day || smogOn) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, day, smog: smogOn }));
   }, 350);
 }
 
 async function share(): Promise<void> {
-  const url = location.href.split('#')[0] + writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn });
+  const url = location.href.split('#')[0] + writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, day, smog: smogOn });
   const text = ui.text.shareText(ui.address());
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
@@ -275,7 +298,11 @@ async function open(l: typeof link): Promise<void> {
   if (l.pose) rig.set(l.pose);
   if (l.house === null || !l.pose) return;
   const h = await city.byId(l.house, rig.pose.x, rig.pose.y);
-  if (!h) return;
+  if (!h) {
+    const hit = (await index()).area(l.house);
+    if (hit?.ground) visit(hit, hit.ground, l.pose);
+    return;
+  }
   const address = (await index()).at(h.tile, h.slot);
   if (!calm.matches) rig.set({ ...frameFor(h), distance: 6000, tilt: 30 });
   select(h, address);

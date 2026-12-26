@@ -31,7 +31,7 @@ node scripts/record.ts house.jpg --find "жандосова 58" --plate kk      
 node scripts/record.ts flight.mp4 "43.2246,76.9492,7000,176,13@0;43.25797,76.94668,330,180,15,w755386747@6" --size 1080x1920 --fps 60 --over 2
 ```
 
-`--find` prints what the map found, `--pick 2` takes the second answer. A street without a number, a landmark and a named building work too. For anything else move the camera on the page, press share, and what follows the `#` is a key of the film. `day` and `smog` can be switched per key. A name ending in .jpg or .png with a single key gives a still.
+`--find` prints what the map found, `--pick 2` takes the second answer. A street without a number, a landmark, a named building, a park or an estate work too. For anything else move the camera on the page, press share, and what follows the `#` is a key of the film. `day` and `smog` can be switched per key. A name ending in .jpg or .png with a single key gives a still.
 
 ## From another Blender script (5.2, no extra packages)
 
@@ -62,6 +62,6 @@ city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"]
 ## Known weak points
 
 - 169,195 of the 183,814 heights in the city are estimates. Every house says so on its plate.
-- Roofs are flat, also on private houses. `building:part` is not used. Bridges lie on the ground.
+- The pitched roofs of small houses are made up, all other roofs are flat (in Blender all of them). `building:part` is not used. Bridges lie on the ground.
 - Trees in yards and along streets, windows and cars are made up.
 - 54,846 buildings of the city have no house number in OpenStreetMap; they can be tapped but not searched by address.

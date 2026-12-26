@@ -1,6 +1,6 @@
 /** The page around the picture. Knows the DOM and the words, not the scene. */
 import type { Hit, Names } from '../search.ts';
-import { nameIn, number, plateNames, TEXT, type Text, TONGUES, type Tongue } from './text.ts';
+import { decimal, nameIn, number, plateNames, TEXT, type Text, TONGUES, type Tongue } from './text.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -207,7 +207,7 @@ export class Ui {
         const left = document.createElement('span');
         left.append(Object.assign(document.createElement('b'), { textContent: nameIn(h.names, this.tongue) }));
         const t = this.text;
-        const about = h.former ? t.former(h.former) : h.also ? t.also(h.also) : h.number === null && h.houses ? t.streetHouses(h.houses) : '';
+        const about = h.former ? t.former(h.former) : h.also ? t.also(h.also) : h.ground ? t.hectares(decimal(h.ground.hectares, this.tongue)) : h.number === null && h.houses ? t.streetHouses(h.houses) : '';
         const second = [h.place && nameIn(h.place, this.tongue), about, h.instead && t.instead(h.instead)].filter(Boolean).join('. ');
         if (second) left.append(Object.assign(document.createElement('small'), { textContent: second }));
         li.append(left);
@@ -232,7 +232,7 @@ export class Ui {
   private take(i: number): void {
     const hit = this.hits[i];
     if (!hit) return;
-    if (hit.spot || hit.mark) {
+    if (hit.spot || hit.mark || hit.ground) {
       this.input.blur();
       this.input.value = '';
       this.look();

@@ -15,6 +15,8 @@ export interface Text {
   nothing: string;
   waiting: string;
   streetHouses: (n: number) => string;
+  /** the size of a park */
+  hectares: (n: string) => string;
   smogOn: string;
   smogOff: string;
   day: string;
@@ -77,6 +79,7 @@ export const TEXT: Record<Tongue, Text> = {
     nothing: 'Такого адреса на карте нет. Проверь улицу или нажми на сам дом.',
     waiting: 'Адреса ещё загружаются',
     streetHouses: (n) => `${number(n)} ${forms(n, 'дом', 'дома', 'домов')}, добавь номер`,
+    hectares: (n) => `${n} га`,
     smogOn: 'Напустить смог',
     smogOff: 'Убрать смог',
     day: 'День',
@@ -104,7 +107,7 @@ export const TEXT: Record<Tongue, Text> = {
     aboutText: (a) => [
       `${a.city} в границах Алматы и ещё ${a.around} вокруг. Контуры домов, улицы и адреса взяты из OpenStreetMap, данные на ${a.date}.`,
       `Этажность или высота записаны только у ${a.known}. Остальные высоты прикинуты по похожим домам рядом, поэтому твой дом может ошибаться на этаж.`,
-      'Горы настоящие, по открытым данным о рельефе. Окна, машины и смог придуманы.',
+      'Горы настоящие, по открытым данным о рельефе. Окна, скатные крыши, деревья во дворах, машины и смог придуманы.',
     ],
     controls: 'Нажми на дом, чтобы узнать адрес. Два пальца вверх или вниз наклоняют камеру, правая кнопка мыши поворачивает.',
     sources: 'Рельеф',
@@ -124,6 +127,7 @@ export const TEXT: Record<Tongue, Text> = {
     nothing: 'Картада мұндай мекенжай жоқ. Көшені тексер немесе үйдің өзін бас.',
     waiting: 'Мекенжайлар жүктеліп жатыр',
     streetHouses: (n) => `${number(n)} үй, нөмірін қос`,
+    hectares: (n) => `${n} га`,
     smogOn: 'Смог жіберу',
     smogOff: 'Смогты сейілту',
     day: 'Күн',
@@ -151,7 +155,7 @@ export const TEXT: Record<Tongue, Text> = {
     aboutText: (a) => [
       `Алматы шекарасында ${a.city}, айналасында тағы ${a.around}. Үйлердің сұлбасы, көшелер мен мекенжайлар OpenStreetMap-тан алынды, деректер күні: ${a.date}.`,
       `Қабат саны немесе биіктігі тек ${a.known} үшін жазылған. Қалғаны жақын маңдағы ұқсас үйлер бойынша есептелді, сондықтан сенің үйің бір қабатқа қателесуі мүмкін.`,
-      'Таулар шынайы, ашық бедер деректерінен алынған. Терезелер, көліктер мен смог ойдан шығарылған.',
+      'Таулар шынайы, ашық бедер деректерінен алынған. Терезелер, қиғаш шатырлар, ауладағы ағаштар, көліктер мен смог ойдан шығарылған.',
     ],
     controls: 'Мекенжайын білу үшін үйді бас. Екі саусақпен жоғары не төмен сырғытсаң, камера еңкейеді, тінтуірдің оң жақ батырмасы бұрады.',
     sources: 'Жер бедері',
@@ -171,6 +175,7 @@ export const TEXT: Record<Tongue, Text> = {
     nothing: 'No such address on the map. Check the street or tap the house itself.',
     waiting: 'The addresses are still loading',
     streetHouses: (n) => `${number(n)} ${n === 1 ? 'house' : 'houses'}, add a number`,
+    hectares: (n) => `${n} ha`,
     smogOn: 'Bring the smog',
     smogOff: 'Clear the smog',
     day: 'Day',
@@ -198,7 +203,7 @@ export const TEXT: Record<Tongue, Text> = {
     aboutText: (a) => [
       `${a.city} inside the city limits of Almaty and ${a.around} more around it. Outlines, streets and addresses come from OpenStreetMap as of ${a.date}.`,
       `Only ${a.known} have a height or a number of floors there. The rest are estimated from similar buildings nearby, so your house may be a floor off.`,
-      'The mountains are real, from open elevation data. The windows, the cars and the smog are made up.',
+      'The mountains are real, from open elevation data. The windows, the pitched roofs, the trees in the yards, the cars and the smog are made up.',
     ],
     controls: 'Tap a house to see its address. Two fingers up or down tilt the camera, the right mouse button turns it.',
     sources: 'Terrain',

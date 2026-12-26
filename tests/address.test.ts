@@ -102,6 +102,27 @@ test('a missing number offers the nearest one and says so', () => {
   assert.notEqual(hit.number, '21');
 });
 
+test('a number far from all the others leads to the street', () => {
+  const [hit] = search.find('саина 81');
+  assert.deepEqual([hit.names.ru, hit.number], ['улица Саина', null]);
+});
+
+test('parks, campuses and the airport are found by the names people use', () => {
+  for (const [query, name] of [
+    ['парк горького', 'Центральный парк культуры и отдыха'],
+    ['gorky park', 'Центральный парк культуры и отдыха'],
+    ['парк панфилова', 'Парк имени 28 гвардейцев-панфиловцев'],
+    ['парк первого президента', 'Парк имени Первого президента Республики Казахстан'],
+    ['казну', 'Казахский национальный университет имени аль-Фараби'],
+    ['аэропорт', 'Международный аэропорт Алматы'],
+    ['зоопарк', 'Алматинский зоопарк'],
+  ]) {
+    const [hit] = search.find(query);
+    assert.equal(hit?.names.ru, name, query);
+    assert.ok(hit.ground && search.area(hit.ground.id)?.names.ru === name);
+  }
+});
+
 test('nonsense finds nothing', () => assert.deepEqual(search.find('щщщщщ'), []));
 
 test('a house on the map knows its address', () => {

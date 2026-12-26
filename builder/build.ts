@@ -15,6 +15,7 @@ import { BBOX, GROUND, OSM_URL, TERRAIN } from './config.ts';
 import { cached, md5 } from './download.ts';
 import { drape } from './drape.ts';
 import { area, centroid, inside, type Ring, simplify } from './geometry.ts';
+import { buildGrounds } from './grounds.ts';
 import { Estimator, fromLevels, parseHeight, parseLevels, type Sample, SOURCE, type Source, type Type, TYPES, typeOf } from './heights.ts';
 import { extract, inBox } from './osm.ts';
 import type { Tags } from './pbf.ts';
@@ -291,6 +292,7 @@ say(`terrain ${(sizes.terrain / 1e6).toFixed(2)} MB, for the browser ${(sizes.gr
 // ---------------------------------------------------------------- search
 
 const streets = buildStreets(osm.lines, addressed, osm.places, osm.districts, inCity);
+const grounds = buildGrounds(osm.areas, buildings.filter((b) => b.tags.name), streets);
 pois.sort((a, b) => b.volume - a.volume);
 {
   const c = { count: [] as number[], tile: [] as number[], slot: [] as number[] };
@@ -307,13 +309,13 @@ pois.sort((a, b) => b.volume - a.volume);
   const table = streets.map((s) => [s.ru, s.kk === s.ru ? '' : s.kk, s.en, s.old.join(';'), Math.round(s.x), Math.round(s.y), s.place ? places.indexOf(s.place.join('|')) : -1, Number(s.outside), ...(s.also.length ? [s.also.join(';')] : [])]);
   save(
     'addresses',
-    encode('addresses', { streets: table, places: places.map((p) => p.split('|')), numbers: numbers.join('|'), pois: pois.map((p) => [...p.names, p.tile, p.slot]) }, {
+    encode('addresses', { streets: table, places: places.map((p) => p.split('|')), numbers: numbers.join('|'), pois: pois.map((p) => [...p.names, p.tile, p.slot]), grounds: grounds.map((g) => [g.ru, g.kk === g.ru ? '' : g.kk, g.en, Math.round(g.x), Math.round(g.y), g.id, Math.round(g.hectares * 10) / 10, g.old.join(';'), g.also.join(';')]) }, {
       count: { type: 'u16', values: c.count },
       tile: { type: 'i16', values: c.tile, delta: true },
       slot: { type: 'i16', values: c.slot, delta: true },
     }),
   );
-  say(`${streets.length} streets, ${numbers.length} addresses, ${pois.length} named buildings, ${(sizes.addresses / 1e3).toFixed(0)} KB`);
+  say(`${streets.length} streets, ${numbers.length} addresses, ${pois.length} named buildings, ${grounds.length} parks, estates and other areas, ${(sizes.addresses / 1e3).toFixed(0)} KB`);
 }
 
 // ---------------------------------------------------------------- numbers
@@ -339,6 +341,8 @@ const stats = {
     streets: streets.length,
     streetsWithFormerNames: streets.filter((s) => s.old.length).length,
     streetsWithOtherNames: streets.filter((s) => s.also.length).length,
+    namedBuildings: pois.length,
+    namedAreas: grounds.length,
   },
   guess: { ...estimator.check(samples), table: estimator.table() },
   roadKmByClass: Object.fromEntries(Object.entries(km).map(([k, v]) => [k, { map: round(v.all), city: round(v.city) }])),
