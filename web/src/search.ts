@@ -16,7 +16,9 @@ export interface Hit {
   names: Names;
   /** asked for a number this street does not have; `number` is then the nearest one */
   instead?: string;
+  /** found by a name it had before, or by another one it has today */
   former: string | null;
+  also: string | null;
   houses: number;
   score: number;
   /** settlement or district, set when another hit has the same name or the street is outside the city */
@@ -32,12 +34,17 @@ export interface Names {
   en: string;
 }
 
+interface Key {
+  name: StreetName;
+  former?: string;
+  also?: string;
+}
+
 interface Entry {
   names: Names;
-  former: string[];
   x: number;
   y: number;
-  keys: { name: StreetName; former: string | null }[];
+  keys: Key[];
   first: number;
   count: number;
   spot: Spot | null;
@@ -59,7 +66,7 @@ export class Search {
 
   constructor(bytes: Uint8Array) {
     const file = decode(bytes);
-    const meta = file.header as unknown as { streets: [string, string, string, string, number, number, number, number][]; places: [string, string, string][]; numbers: string; pois: [string, string, string, number, number][] };
+    const meta = file.header as unknown as { streets: [string, string, string, string, number, number, number, number, string?][]; places: [string, string, string][]; numbers: string; pois: [string, string, string, number, number][] };
     this.numbers = meta.numbers.split('|');
     this.size = this.numbers.length;
     this.tile = file.raw('tile');
@@ -67,26 +74,27 @@ export class Search {
     const count = file.raw('count');
     let first = 0;
     const places = meta.places.map(([ru, kk, en]) => ({ ru, kk, en }));
-    meta.streets.forEach(([ru, kk, en, old, x, y, place, outside], i) => {
+    meta.streets.forEach(([ru, kk, en, old, x, y, place, outside, also], i) => {
       // three streets on the map have a former name that begins with a capital "Улица"; it is read inside a sentence here
-      const former = old ? old.split(';').map((f) => f.replace(/^Улица /, 'улица ')) : [];
+      const split = (list?: string) => (list ? list.split(';').map((n) => n.replace(/^Улица /, 'улица ')) : []);
       const names = { ru, kk: kk || ru, en: en || ru };
-      const keys = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: streetName(n), former: null as string | null }));
-      for (const f of former) keys.push({ name: streetName(f), former: f });
-      this.entries.push({ names, former, x, y, keys, first, count: count[i], spot: null, place: places[place], outside: !!outside });
+      const keys: Key[] = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: streetName(n) }));
+      for (const former of split(old)) keys.push({ name: streetName(former), former });
+      for (const other of split(also)) keys.push({ name: streetName(other), also: other });
+      this.entries.push({ names, x, y, keys, first, count: count[i], spot: null, place: places[place], outside: !!outside });
       first += count[i];
     });
     meta.pois.forEach(([ru, kk, en, tile, slot], i) => {
-      const keys = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: { type: null, words: fold(n).split(' ') }, former: null }));
+      const keys = [...new Set([ru, kk, en])].filter(Boolean).map((n) => ({ name: { type: null, words: fold(n).split(' ') } }));
       // they come sorted by size, so a mall wins over the kiosk named after it
-      this.entries.push({ names: { ru, kk, en: en || ru }, former: [], x: 0, y: 0, keys, first, count: 0, spot: { tile, slot }, bonus: 0.6 * (1 - i / meta.pois.length) });
+      this.entries.push({ names: { ru, kk, en: en || ru }, x: 0, y: 0, keys, first, count: 0, spot: { tile, slot }, bonus: 0.6 * (1 - i / meta.pois.length) });
     });
   }
 
   /** A landmark or something else of ours, under all the names people may try. */
   add(mark: string, names: Names, aliases: string[], x: number, y: number): void {
-    const keys = [names.ru, names.kk, names.en, ...aliases].map((n) => ({ name: { type: null, words: fold(n).split(' ') }, former: null }));
-    this.entries.push({ names, former: [], x, y, keys, first: 0, count: 0, spot: null, bonus: 0.9, mark });
+    const keys = [names.ru, names.kk, names.en, ...aliases].map((n) => ({ name: { type: null, words: fold(n).split(' ') } }));
+    this.entries.push({ names, x, y, keys, first: 0, count: 0, spot: null, bonus: 0.9, mark });
   }
 
   /** The best houses, streets and named buildings for what was typed. */
@@ -109,7 +117,7 @@ export class Search {
   }
 
   /** The address of a building that was tapped on the map; null when OpenStreetMap has none. */
-  at(tile: number, slot: number): { names: Names; number: string | null; former: string | null } | null {
+  at(tile: number, slot: number): { names: Names; number: string | null } | null {
     let named: Entry | null = null;
     for (const e of this.entries) {
       if (e.spot) {
@@ -117,10 +125,10 @@ export class Search {
         continue;
       }
       for (let i = e.first; i < e.first + e.count; i++) {
-        if (this.slot[i] === slot && this.tile[i] === tile) return { names: e.names, number: this.numbers[i], former: null };
+        if (this.slot[i] === slot && this.tile[i] === tile) return { names: e.names, number: this.numbers[i] };
       }
     }
-    return named && { names: named.names, number: null, former: null };
+    return named && { names: named.names, number: null };
   }
 
   private collect(street: string, number: string | null, hits: Hit[], guess = false): void {
@@ -132,26 +140,26 @@ export class Search {
     for (const e of this.entries) {
       if (wanted !== null && !e.count) continue;
       let score = 0;
-      let former: string | null = null;
+      let by: Key | null = null;
       for (const k of e.keys) {
         let s = match(words, k.name.words);
         if (!s) continue;
         // "ул." is what people write in front of anything, the other words are meant
         const sure = query.type === 'street' ? 0.4 : 1;
         if (query.type && k.name.type) s += query.type === k.name.type ? 0.5 * sure : -0.4 * sure;
-        // a former name, or the name in another language: Druzhba lane is Dostyk in Kazakh
-        if (k.former) s -= 0.35;
+        // a former or second name, or the name in another language: Druzhba lane is Dostyk in Kazakh
+        if (k.former || k.also) s -= 0.35;
         else if (k !== e.keys[0]) s -= 0.3;
         if (s > score) {
           score = s;
-          former = k.former;
+          by = k;
         }
       }
       if (score <= 0) continue;
       if (guess) score += score < 3.6 ? -1.5 : 0.4;
       // long streets near the centre first, the villages after the city
       score += (e.bonus ?? 0) + Math.log10(e.count + 1) * 0.6 - Math.hypot(e.x, e.y) / 25000 - (e.outside ? 0.5 : 0);
-      const hit: Hit = { spot: e.spot, x: e.x, y: e.y, number: null, names: e.names, former, houses: e.count, score, place: e.place, outside: e.outside, mark: e.mark };
+      const hit: Hit = { spot: e.spot, x: e.x, y: e.y, number: null, names: e.names, former: by?.former ?? null, also: by?.also ?? null, houses: e.count, score, place: e.place, outside: e.outside, mark: e.mark };
       if (wanted === null) {
         hits.push(hit);
         continue;

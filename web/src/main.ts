@@ -155,14 +155,15 @@ function choose(hit: Hit): void {
   const { tile, slot } = hit.spot;
   void city.fetchTile(tile).then(() => {
     const h = city.house(tile, slot);
-    if (h) select(h, { names: hit.names, number: hit.number, former: hit.former, instead: hit.instead });
+    if (h) select(h, { names: hit.names, number: hit.number, former: hit.former, also: hit.also, instead: hit.instead });
   });
 }
 
 interface Address {
   names: NonNullable<Found['names']>;
   number: string | null;
-  former: string | null;
+  former?: string | null;
+  also?: string | null;
   instead?: string;
 }
 
@@ -180,7 +181,7 @@ function select(h: House, address: Address | null, fly = true): void {
     return {
       names: h.mark?.names ?? address?.names ?? null,
       number: h.mark ? null : (address?.number ?? null),
-      notes: [...(h.mark && address?.number ? [`${address.names[ui.tongue]}, ${address.number}`] : []), ...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), height],
+      notes: [...(h.mark && address?.number ? [`${address.names[ui.tongue]}, ${address.number}`] : []), ...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), ...(address?.also ? [t.also(address.also)] : []), height],
       link: h.mark ? null : `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
     };
   });

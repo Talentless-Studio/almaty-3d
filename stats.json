@@ -36,8 +36,9 @@
       "city": 128968
     },
     "searchable": 134674,
-    "streets": 4923,
-    "streetsWithFormerNames": 846
+    "streets": 4918,
+    "streetsWithFormerNames": 772,
+    "streetsWithOtherNames": 115
   },
   "guess": {
     "samples": 15290,
@@ -186,7 +187,7 @@
       "roads-main": 117746,
       "roads-street": 279764,
       "roads-service": 338174,
-      "addresses": 427340
+      "addresses": 427539
     },
     "blender": {
       "terrain": 2251968,

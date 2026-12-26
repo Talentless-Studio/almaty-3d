@@ -206,8 +206,9 @@ export class Ui {
         li.setAttribute('role', 'option');
         const left = document.createElement('span');
         left.append(Object.assign(document.createElement('b'), { textContent: nameIn(h.names, this.tongue) }));
-        const about = h.former ? this.text.former(h.former) : h.number === null && h.houses ? this.text.streetHouses(h.houses) : h.instead ? this.text.instead(h.instead) : '';
-        const second = [h.place && nameIn(h.place, this.tongue), about].filter(Boolean).join('. ');
+        const t = this.text;
+        const about = h.former ? t.former(h.former) : h.also ? t.also(h.also) : h.number === null && h.houses ? t.streetHouses(h.houses) : '';
+        const second = [h.place && nameIn(h.place, this.tongue), about, h.instead && t.instead(h.instead)].filter(Boolean).join('. ');
         if (second) left.append(Object.assign(document.createElement('small'), { textContent: second }));
         li.append(left);
         if (h.number) li.append(Object.assign(document.createElement('strong'), { textContent: h.number }));

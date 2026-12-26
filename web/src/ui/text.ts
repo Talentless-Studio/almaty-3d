@@ -32,6 +32,7 @@ export interface Text {
   /** a landmark with a model of its own */
   heightModel: (metres: string) => string;
   former: (name: string) => string;
+  also: (name: string) => string;
   instead: (asked: string) => string;
   noNumber: string;
   fix: string;
@@ -90,6 +91,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightGuess: (m) => `Около ${m} м. Высоты в OpenStreetMap нет, взята по похожим домам`,
     heightModel: (m) => `Высота ${m} м. Это отдельная модель, сделана по фотографиям`,
     former: (n) => `Раньше ${n}`,
+    also: (n) => `Другое название: ${n}`,
     instead: (n) => `Дома ${n} на карте нет, это ближайший`,
     noNumber: 'Дом без номера',
     fix: 'Исправить в OpenStreetMap',
@@ -135,6 +137,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightGuess: (m) => `Шамамен ${m} м. OpenStreetMap-та биіктігі жоқ, ұқсас үйлер бойынша алынды`,
     heightModel: (m) => `Биіктігі ${m} м. Бұл фотосуреттер бойынша жасалған бөлек модель`,
     former: (n) => `Бұрынғы атауы: ${n}`,
+    also: (n) => `Басқа атауы: ${n}`,
     instead: (n) => `Картада ${n} үй жоқ, бұл ең жақыны`,
     noNumber: 'Нөмірі жоқ үй',
     fix: 'OpenStreetMap-та түзету',
@@ -180,6 +183,7 @@ export const TEXT: Record<Tongue, Text> = {
     heightGuess: (m) => `About ${m} m. OpenStreetMap has no height here, this one comes from similar houses`,
     heightModel: (m) => `${m} m tall. This is a separate model, made from photos`,
     former: (n) => `Formerly ${n}`,
+    also: (n) => `Also called ${n}`,
     instead: (n) => `There is no number ${n} on the map, this is the nearest`,
     noNumber: 'House without a number',
     fix: 'Fix it in OpenStreetMap',

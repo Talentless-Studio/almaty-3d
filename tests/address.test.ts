@@ -73,6 +73,11 @@ for (const [query, answer] of [
 
 test('an old street name is explained', () => assert.match(search.find('фурманова 100')[0].former ?? '', /Фурманова/));
 
+test('a second name in use today is not called an old one', () => {
+  const [hit] = search.find('арбат');
+  assert.deepEqual([hit.names.ru, hit.former, hit.also], ['проспект Жибек Жолы', null, 'Арбат']);
+});
+
 test('streets with the same name say where they are', () => {
   const [avenue, ...rest] = search.find('Абая 10');
   assert.equal(avenue.place, undefined);
@@ -100,5 +105,5 @@ test('nonsense finds nothing', () => assert.deepEqual(search.find('щщщщщ'),
 
 test('a house on the map knows its address', () => {
   const [hit] = search.find('абая 10');
-  assert.deepEqual(search.at(hit.spot!.tile, hit.spot!.slot), { names: hit.names, number: '10', former: null });
+  assert.deepEqual(search.at(hit.spot!.tile, hit.spot!.slot), { names: hit.names, number: '10' });
 });

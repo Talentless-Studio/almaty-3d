@@ -304,7 +304,7 @@ pois.sort((a, b) => b.volume - a.volume);
     }
   }
   const places = [...new Set(streets.flatMap((s) => (s.place ? [s.place.join('|')] : [])))];
-  const table = streets.map((s) => [s.ru, s.kk === s.ru ? '' : s.kk, s.en, s.old.join(';'), Math.round(s.x), Math.round(s.y), s.place ? places.indexOf(s.place.join('|')) : -1, Number(s.outside)]);
+  const table = streets.map((s) => [s.ru, s.kk === s.ru ? '' : s.kk, s.en, s.old.join(';'), Math.round(s.x), Math.round(s.y), s.place ? places.indexOf(s.place.join('|')) : -1, Number(s.outside), ...(s.also.length ? [s.also.join(';')] : [])]);
   save(
     'addresses',
     encode('addresses', { streets: table, places: places.map((p) => p.split('|')), numbers: numbers.join('|'), pois: pois.map((p) => [...p.names, p.tile, p.slot]) }, {
@@ -338,6 +338,7 @@ const stats = {
     searchable: streets.reduce((s, g) => s + g.numbers.length, 0),
     streets: streets.length,
     streetsWithFormerNames: streets.filter((s) => s.old.length).length,
+    streetsWithOtherNames: streets.filter((s) => s.also.length).length,
   },
   guess: { ...estimator.check(samples), table: estimator.table() },
   roadKmByClass: Object.fromEntries(Object.entries(km).map(([k, v]) => [k, { map: round(v.all), city: round(v.city) }])),

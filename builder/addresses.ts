@@ -21,11 +21,14 @@ export interface Addressed {
 }
 
 export interface Street {
-  /** names to show: Russian, Kazakh, English, former */
+  /** names to show: Russian, Kazakh, English */
   ru: string;
   kk: string;
   en: string;
+  /** what it was called before */
   old: string[];
+  /** what else it is called today: Arbat, for one */
+  also: string[];
   x: number;
   y: number;
   /** the settlement or district it lies in, to tell apart the many streets called Abay: Russian, Kazakh, English */
@@ -47,6 +50,7 @@ interface Group {
   kk: Map<string, number>;
   en: Map<string, number>;
   old: Map<string, number>;
+  also: Map<string, number>;
   points: [number, number][];
   numbers: Map<string, { text: string; tile: number; slot: number }>;
   sum: [number, number, number];
@@ -65,7 +69,7 @@ export const keyOf = (name: string) => [...streetName(name).words].sort().join('
 const typeOf = (name: string): StreetType | null => streetName(name).type;
 const compatible = (a: StreetType | null, b: StreetType | null) => !a || !b || a === b || (a !== 'district' && b !== 'district' && (a === 'other' || b === 'other'));
 
-const empty = (): Group => ({ names: new Map(), ru: new Map(), kk: new Map(), en: new Map(), old: new Map(), points: [], numbers: new Map(), sum: [0, 0, 0] });
+const empty = (): Group => ({ names: new Map(), ru: new Map(), kk: new Map(), en: new Map(), old: new Map(), also: new Map(), points: [], numbers: new Map(), sum: [0, 0, 0] });
 
 export function buildStreets(roads: Line[], buildings: Addressed[], places: Place[], districts: District[], inCity: (x: number, y: number) => boolean): Street[] {
   // ---- pieces of streets with one name, close to each other, become one group
@@ -108,7 +112,8 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
       bump(g.ru, t['name:ru'] ?? (KAZAKH.test(t.name) ? undefined : t.name), length);
       bump(g.kk, t['name:kk'] ?? (KAZAKH.test(t.name) ? t.name : undefined), length);
       bump(g.en, t['name:en'] ?? t.int_name, length);
-      for (const v of values(t, /^(old_name|alt_name|loc_name|short_name)/)) bump(g.old, v, length);
+      for (const v of values(t, /^old_name/)) bump(g.old, v, length);
+      for (const v of values(t, /^(alt_name|loc_name|short_name)/)) bump(g.also, v, length);
       for (let k = 0; k < l.points.length; k += 2) {
         g.points.push([l.points[k], l.points[k + 1]]);
         if (k + 3 < l.points.length) {
@@ -143,7 +148,7 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
   for (const g of groups) {
     const current = new Set([...g.names.keys(), ...g.ru.keys(), ...g.kk.keys(), ...g.en.keys()]);
     for (const name of current) put(g, name, false, g.points);
-    for (const name of g.old.keys()) if (!current.has(name)) put(g, name, true, g.points);
+    for (const name of new Set([...g.old.keys(), ...g.also.keys()])) if (!current.has(name)) put(g, name, true, g.points);
   }
   const find = (name: string, x: number, y: number): Group | null => {
     const key = keyOf(name);
@@ -155,7 +160,7 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
       for (let j = -2; j <= 2; j++) {
         for (const s of spots.get(`${key}@${cx + i}:${cy + j}`) ?? []) {
           if (!compatible(type, s.type)) continue;
-          // a former name or another type of street only wins when nothing better is around
+          // a former or a second name and another type of street only win when nothing better is around
           const d = Math.hypot(s.x - x, s.y - y) + (s.old ? 3000 : 0) + (type && s.type && type !== s.type ? 1500 : 0);
           if (d < least && Math.hypot(s.x - x, s.y - y) < REACH) {
             least = d;
@@ -231,11 +236,14 @@ export function buildStreets(roads: Line[], buildings: Addressed[], places: Plac
     const ru = best(g.ru);
     const kk = best(g.kk);
     const shown = new Set([ru, kk, best(g.en)]);
+    const others = (names: Iterable<string>) => [...new Set(names)].filter((v) => !shown.has(v) && keyOf(v) !== keyOf(ru) && keyOf(v) !== keyOf(kk));
+    const old = others(g.old.keys()).slice(0, 4);
     return {
       ru: ru || kk,
       kk: kk || ru,
       en: best(g.en),
-      old: [...new Set([...g.old.keys(), ...g.names.keys(), ...g.ru.keys(), ...g.kk.keys()])].filter((v) => !shown.has(v) && keyOf(v) !== keyOf(ru) && keyOf(v) !== keyOf(kk)).slice(0, 4),
+      old,
+      also: others([...g.also.keys(), ...g.names.keys(), ...g.ru.keys(), ...g.kk.keys()]).filter((v) => !old.some((o) => keyOf(o) === keyOf(v))).slice(0, 4),
       x: x / n,
       y: y / n,
       place: placeOf(x / n, y / n),
