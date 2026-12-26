@@ -47,7 +47,7 @@ try {
   ui.message(ui.text.noWebgl);
   throw error;
 }
-const city = new City(view.renderer, data, { hidden: [], detail: phone ? 2 : 1.1, plan: phone ? 1024 : 2048, trees: phone ? [620, 8.5] : [1100, 7.5] });
+const city = new City(view.renderer, data, { detail: phone ? 2 : 1.1, plan: phone ? 1024 : 2048, trees: phone ? [620, 8.5] : [1100, 7.5] });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 
@@ -141,12 +141,15 @@ function select(h: House, address: Address | null, fly = true): void {
     const metres = String(Math.round(h.height));
     const height = h.source === 0 ? t.heightTag(String(Math.round(h.height * 10) / 10)) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
     return {
-      names: address?.names ?? null,
-      number: address?.number ?? null,
-      notes: [...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), height],
+      names: h.mark?.names ?? address?.names ?? null,
+      number: h.mark ? null : (address?.number ?? null),
+      notes: [...(h.mark && address?.number ? [`${address.names[ui.tongue]}, ${address.number}`] : []), ...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), height],
       link: `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
     };
   });
+  if (h.mark?.id === 'yurt') {
+    ui.show(() => ({ names: null, title: ui.text.yurt[0], number: null, notes: [ui.text.yurt[1]], link: null }));
+  }
   if (fly) void go(frameFor(h)).then(remember);
   else remember();
 }
@@ -175,7 +178,7 @@ rig.onTap = async (x, y) => {
   const h = city.pick(rig.camera, x, y);
   if (!h) return release();
   if (house && h.tile === house.tile && h.slot === house.slot) return;
-  select(h, (await index()).at(h.tile, h.slot), false);
+  select(h, h.tile < 0 ? null : (await index()).at(h.tile, h.slot), false);
 };
 
 // ------------------------------------------------------------ links
@@ -331,5 +334,5 @@ rig.set({});
 requestAnimationFrame(frame);
 canvas.classList.add('ready');
 void open(link);
-void city.addSmallRoads().then(() => index());
+void city.addMarks().then(() => city.addSmallRoads()).then(() => index());
 Object.assign(window, { app: { city, rig, view, ui, setDay, setSmog } });

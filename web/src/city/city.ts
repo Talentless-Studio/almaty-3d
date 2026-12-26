@@ -9,6 +9,7 @@ import {
   BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
 import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
+import { buildYurt, lightKind, MARK_FRAGMENT, MARK_VERTEX, type MarkMesh } from './marks.ts';
 import { noiseTexture } from './noise.ts';
 import type { StripBlock } from './strips.ts';
 import type { TileMesh } from './tiles.ts';
@@ -42,7 +43,24 @@ export interface House {
   radius: number;
   /** where the height comes from: 0 = height tag, 1 = number of floors, 2 = estimated */
   source: number;
+  mark?: Mark;
 }
+
+/** A building with a model of its own. */
+export interface Mark {
+  id: string;
+  names: { kk: string; ru: string; en: string };
+  x: number;
+  y: number;
+  height: number;
+  radius: number;
+  /** what it replaces in OpenStreetMap, relations negative */
+  ids: number[];
+  mesh?: Mesh;
+}
+
+/** On the ridge of Kok-Tobe, off the paths, with the whole city in front of the door. */
+const YURT: Mark = { id: 'yurt', names: { kk: '', ru: '', en: '' }, x: 2468, y: -742, height: 7.2, radius: 5, ids: [] };
 
 interface Tile {
   info: TileInfo;
@@ -52,8 +70,6 @@ interface Tile {
 }
 
 export interface Options {
-  /** OSM ids that are drawn by something better, relations negative */
-  hidden: number[];
   /** allowed error of the ground mesh in metres */
   detail: number;
   /** size of the sharp map around the camera, texels */
@@ -93,6 +109,7 @@ export class City {
   ground!: GroundData;
   index!: Index;
   readonly tiles: (Tile | undefined)[] = [];
+  marks: Mark[] = [YURT];
   /** buildings inside the city limits that have been built so far */
   built = 0;
   /** seconds a tile takes to rise; 0 = at once */
@@ -127,7 +144,7 @@ export class City {
     const firstVertex = provoking !== null;
     this.boxIndex = new BufferAttribute(Uint16Array.from(BOX_INDEX.flatMap(([a, b, c]) => (firstVertex ? [a, b, c] : [b, c, a]))), 1);
 
-    void this.crew.do({ kind: 'start', firstVertex, hidden: options.hidden, detail: options.detail, moon: this.uniforms.uMoon.value.toArray() as Vec3, sun: this.uniforms.uSun.value.toArray() as Vec3 });
+    void this.crew.do({ kind: 'start', firstVertex, detail: options.detail, moon: this.uniforms.uMoon.value.toArray() as Vec3, sun: this.uniforms.uSun.value.toArray() as Vec3 });
 
     const house = (vertex: string, fragment: string) => this.material(vertex, fragment, { uTile: { value: new Vector2() } });
     this.houseMaterials = [house(BOX_VERTEX, HOUSE_FRAGMENT), house(WALL_VERTEX, HOUSE_FRAGMENT)];
@@ -156,7 +173,8 @@ export class City {
   /** Marks one house: the shaders light it, its neighbours duck, a thread of light stands over it. */
   focus(h: House | null): void {
     if (h) {
-      this.uniforms.uPick.value.set(h.tile, h.slot);
+      this.uniforms.uPick.value.set(h.mark ? -1 : h.tile, h.slot);
+      for (const m of this.marks) if (m.mesh) (m.mesh.material as RawShaderMaterial).uniforms.uPlace.value.w = m === h.mark ? 1 : 0;
       this.uniforms.uFocus.value.set(h.x, h.y, h.z, Math.max(h.radius, 6));
     }
     this.onChange();
@@ -174,9 +192,12 @@ export class City {
   /** The ground and the main roads: enough for a first picture. */
   async start(): Promise<void> {
     const index = fetch(`${this.base}index.json`).then((r) => r.json() as Promise<Index>);
+    const marks = fetch(`${this.base}landmarks.json`).then((r) => r.json() as Promise<Mark[]>).catch(() => []);
     const ground = this.crew.do<{ ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }>({ kind: 'ground', url: `${this.base}ground.bin` });
     const main = this.crew.do<StripBlock[]>({ kind: 'strips', url: `${this.base}roads-main.bin` });
     const land = this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', url: `${this.base}land.bin` });
+    this.marks = [...(await marks), YURT];
+    void this.crew.do({ kind: 'hide', ids: this.marks.flatMap((m) => m.ids) });
     this.index = await index;
     this.addGround(await ground);
     this.addStrips(await main);
@@ -187,6 +208,37 @@ export class City {
       this.painter.whole();
       this.onChange();
     });
+  }
+
+  /** Models of the landmarks, the tallest first. */
+  async addMarks(): Promise<void> {
+    for (const m of this.marks) {
+      this.addMark(m, m === YURT ? buildYurt() : await this.crew.do<MarkMesh>({ kind: 'mark', url: `${this.base}landmarks/${m.id}.bin` }));
+      this.onChange();
+    }
+  }
+
+  private addMark(m: Mark, data: MarkMesh): void {
+    const g = new BufferGeometry();
+    g.setAttribute('aSpot', new BufferAttribute(data.spot, 4));
+    g.setAttribute('aNormal', new BufferAttribute(data.normal, 4));
+    g.setAttribute('aUv', new BufferAttribute(data.uv, 2, true));
+    g.setIndex(new BufferAttribute(data.index, 1));
+    const z = this.height(m.x, m.y);
+    g.boundingSphere = new Sphere(new Vector3(m.x, m.y, z + m.height / 2), Math.hypot(m.radius, m.height / 2) + 10);
+    const list = <T>(make: (s: MarkMesh['slots'][number]) => T, empty: T) => Array.from({ length: 24 }, (_, i) => (data.slots[i] ? make(data.slots[i]) : empty));
+    const own = {
+      uPlace: { value: new Vector4(m.x, m.y, z, 0) },
+      uColour: { value: list((s) => new Vector4(...(s.colour as Vec3), s.rough), new Vector4()) },
+      uGlow: { value: list((s) => new Vector4(...(s.glow as Vec3), lightKind(m.id, s.name)), new Vector4()) },
+    };
+    const material = Object.assign(this.material(MARK_VERTEX, MARK_FRAGMENT, own), { side: DoubleSide });
+    m.mesh = new Mesh(g, material);
+    m.mesh.renderOrder = SCREEN_ORDER.house;
+    m.mesh.matrixAutoUpdate = false;
+    m.mesh.userData.pick = this.material(MARK_VERTEX, 'uniform vec4 uCode; out vec4 fragColour; void main() { fragColour = uCode; }', { ...own, uCode: { value: new Vector4(1, 1, 0, this.marks.indexOf(m)).divideScalar(255).setX(1) } });
+    this.scene.add(m.mesh);
+    this.painter.addMark(g, own, m === YURT ? 30 : m.radius * 1.1 + 9);
   }
 
   /** The rest of the roads, once the buildings around the camera are there. */
@@ -308,7 +360,14 @@ export class City {
     const t = this.tiles[tile];
     if (!t || slot >= t.data.ids.length) return null;
     const [x, y, z, height, radius, info] = t.data.spots.subarray(slot * 6, slot * 6 + 6);
-    return { tile, slot, id: t.data.ids[slot], x, y, z, height, radius, source: info & 3 };
+    const id = t.data.ids[slot];
+    const mark = this.marks.find((m) => m.ids.includes(id));
+    return mark ? { ...this.markHouse(mark), tile, slot } : { tile, slot, id, x, y, z, height, radius, source: info & 3 };
+  }
+
+  markHouse(mark: Mark): House {
+    const { x, y, height, radius, ids } = mark;
+    return { tile: -1, slot: -1, id: ids[0] ?? 0, x, y, z: this.height(x, y), height, radius, source: 0, mark };
   }
 
   /** Finds a building by its OSM id near a point (from a shared link). */
@@ -473,7 +532,7 @@ export class City {
     const hidden: Mesh[] = [];
     for (const child of this.scene.children) {
       const m = child as Mesh;
-      const replacement = m.material === this.houseMaterials[0] ? this.pickMaterials[0] : m.material === this.houseMaterials[1] ? this.pickMaterials[1] : this.groundMeshes.includes(m) ? this.pickMaterials[2] : null;
+      const replacement = m.material === this.houseMaterials[0] ? this.pickMaterials[0] : m.material === this.houseMaterials[1] ? this.pickMaterials[1] : this.groundMeshes.includes(m) ? this.pickMaterials[2] : (m.userData.pick as RawShaderMaterial | undefined) ?? null;
       if (replacement) {
         kept.set(m, m.material);
         m.material = replacement;
@@ -494,6 +553,7 @@ export class City {
     for (const m of hidden) m.visible = true;
     camera.clearViewOffset();
     // tile + 1 and slot, 16 bits each
+    if (out[0] === 255) return this.markHouse(this.marks[out[3]]);
     const tile = out[0] * 256 + out[1] - 1;
     return tile < 0 ? null : this.house(tile, out[2] * 256 + out[3]);
   }
@@ -527,6 +587,8 @@ class Painter {
   /** only for the sharp map: trees along the streets, and what must stay clear of them */
   private garden: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
   private fine: Mesh[] = [];
+  private markFoot: (own: Record<string, { value: unknown }>) => RawShaderMaterial;
+  private clearing: RawShaderMaterial;
   private box = new Vector4(0, 0, 0, 0);
   private stale = true;
   private shade = { value: new Vector2() };
@@ -549,6 +611,8 @@ class Painter {
     // takes the green out of the red channel and leaves the rest alone
     const clear = (m: RawShaderMaterial) => Object.assign(paint(m), { blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: OneMinusSrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
     const hole = (vertex: string) => clear(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: { value: new Vector2() } }, { MAP: '', HOLE: '' }));
+    this.markFoot = (own) => paint(city.material(MARK_VERTEX, FOOTPRINT_FRAGMENT, { ...own, uShade: this.shade }, { MAP: '' }));
+    this.clearing = clear(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: `precision highp float;${LAND_VERTEX}`, fragmentShader: `#define HOLE\n${FOOTPRINT_FRAGMENT}` }));
     this.garden = [paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', KERB: '' })), clear(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', BED: '' })), hole(BOX_VERTEX), hole(WALL_VERTEX)];
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(0, 0, 9000);
@@ -588,6 +652,17 @@ class Painter {
         copy.matrixWorld.copy(m.matrix);
       }
     }
+  }
+
+  addMark(geometry: BufferGeometry, own: Record<string, { value: unknown }>, clear: number): void {
+    this.add(geometry, this.markFoot(own), 0);
+    // a clearing around it, otherwise the park hides the cathedral
+    const { x, y } = own.uPlace.value as Vector4;
+    const disc = new BufferGeometry();
+    disc.setAttribute('aPoint', new BufferAttribute(Float32Array.from([[0, 0], ...Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * 2 * Math.PI) * clear, Math.sin((i / 24) * 2 * Math.PI) * clear])].flatMap(([dx, dy]) => [x + dx, y + dy, 9])), 3));
+    disc.setIndex(Array.from({ length: 24 }, (_, i) => [0, i + 1, ((i + 1) % 24) + 1]).flat());
+    disc.boundingSphere = new Sphere(new Vector3(x, y, 0), clear);
+    this.fine.push(this.add(disc, this.clearing, 5));
   }
 
   private paint(target: WebGLRenderTarget, box: Vector4): void {

@@ -1,11 +1,14 @@
 /** Everything heavy happens here: downloading, unpacking, building geometry. */
 import { type GroundData, groundLight, groundMesh, readGround, type Vec3 } from './ground.ts';
 import { load } from './load.ts';
+import { readMark } from './marks.ts';
 import { buildLand, buildStrips } from './strips.ts';
 import { buildTile } from './tiles.ts';
 
 export type Job =
-  | { kind: 'start'; firstVertex: boolean; hidden: number[]; detail: number; moon: Vec3; sun: Vec3 }
+  | { kind: 'start'; firstVertex: boolean; detail: number; moon: Vec3; sun: Vec3 }
+  | { kind: 'hide'; ids: number[] }
+  | { kind: 'mark'; url: string }
   | { kind: 'ground'; url: string }
   | { kind: 'strips'; url: string }
   | { kind: 'land'; url: string }
@@ -13,14 +16,20 @@ export type Job =
 
 let ground: Promise<GroundData>;
 let setup: Extract<Job, { kind: 'start' }>;
-let hidden: Set<number>;
+let hidden = new Set<number>();
 
 async function run(job: Job): Promise<[unknown, Transferable[]]> {
   switch (job.kind) {
     case 'start':
       setup = job;
-      hidden = new Set(job.hidden);
       return [null, []];
+    case 'hide':
+      hidden = new Set(job.ids);
+      return [null, []];
+    case 'mark': {
+      const m = readMark(await load(job.url));
+      return [m, [m.spot.buffer, m.normal.buffer, m.uv.buffer, m.index.buffer]];
+    }
     case 'ground': {
       ground = load(job.url).then(readGround);
       const g = await ground;

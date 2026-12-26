@@ -663,8 +663,9 @@ void main() {
   // apple trees in the yards of small houses: OpenStreetMap does not know them, but Almaty is full of them
   float dense = textureLod(uMap, (foot - uMapBox.xy) * uMapBox.z, 1.5).g;
   float yard = smoothstep(0.03, 0.12, dense) * (1.0 - smoothstep(0.30, 0.50, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.26;
-  float green = max(max(land.r, wild), yard);
-  if (r > green * 1.25 - 0.08) return;
+  // woods are dense, parks and streets are not
+  float chance = max(max(land.r > 0.8 ? 0.80 : land.r > 0.57 ? 0.40 : land.r > 0.5 ? 0.70 : land.r * 0.8, wild), yard);
+  if (r > chance) return;
   bool spruce = z > 1250.0 ? r2 < 0.86 : land.r > 0.58 && r3 < 0.24;
   float size = (spruce ? 8.0 + 9.0 * r3 : land.r > 0.1 ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
   float wide = size * (spruce ? 0.19 : land.r > 0.1 ? 0.235 : 0.34) * (0.80 + 0.45 * r2);
@@ -695,15 +696,16 @@ void main() {
   vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
   bool trunk = vTree.x < 0.0;
   float r = fract(vTree.x * 7.7);
-  // bare crowns grey-brown with frost on the twigs, spruces dark with snow on the branches
-  vec3 bark = mix(vec3(0.150, 0.112, 0.086), vec3(0.235, 0.200, 0.170), r);
+  // after a snowfall: bare crowns full of snow, twigs showing through from below; spruces keep their green
+  vec3 bark = mix(vec3(0.120, 0.090, 0.072), vec3(0.190, 0.155, 0.130), r);
   vec3 crown = vTree.y > 0.5 ? mix(vec3(0.020, 0.050, 0.040), vec3(0.030, 0.070, 0.066), r) : bark;
-  float frost = trunk ? 0.0 : smoothstep(0.10, 0.90, n.z) * (vTree.y > 0.5 ? 0.80 : 0.50) * (0.5 + 0.8 * r);
-  crown *= 0.55 + 0.6 * vNormal.z; // light comes from above
-  vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.62, 0.69, 0.78), frost);
-  vec3 colour = base * daylight(n, 1.0, 1.0, 0.75);
+  float snow = trunk ? 0.0 : vTree.y > 0.5 ? smoothstep(0.10, 0.90, n.z) * (0.5 + 0.6 * r) : smoothstep(-0.55, 0.45, n.z + (vNormal.z - 0.5) * 0.9) * (0.62 + 0.38 * r);
+  crown *= 0.60 + 0.5 * vNormal.z; // light comes from above
+  vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.64, 0.70, 0.79), snow * 0.92);
+  // light goes through a crown, so its dark side is never quite dark
+  vec3 colour = base * (daylight(n, 1.0, 1.0, 0.80) * 0.72 + daylight(vec3(0.0, 0.0, 1.0), 1.0, 1.0, 0.8) * 0.28);
   float street = vTree.z * vTree.z * 0.55 + vTree.z * 0.12;
-  colour += (base * 0.8 + 0.035) * LAMP * street * 2.3 * (0.65 - 0.35 * n.z) * uNight * uDim;
+  colour += (base * 0.6 + 0.03) * LAMP * street * 1.9 * (0.65 - 0.35 * n.z) * uNight * uDim;
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
   fragColour = vec4(air(colour, vPos), 1.0);
 }

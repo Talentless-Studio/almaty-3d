@@ -6,6 +6,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 export interface Found {
   names: Names | null;
+  /** instead of names */
+  title?: string;
   number: string | null;
   notes: string[];
   /** page of the building on openstreetmap.org */
@@ -124,9 +126,9 @@ export class Ui {
   /** Shows an address on the plate; the function is called again when the language changes. */
   show(found: () => Found): void {
     this.found = found;
-    const { names, number: no, notes, link } = found();
+    const { names, title, number: no, notes, link } = found();
     const plate = $('address');
-    const [small, big] = names ? plateNames(names, this.tongue) : ['', this.text.noNumber];
+    const [small, big] = names ? plateNames(names, this.tongue) : ['', title ?? this.text.noNumber];
     const left = document.createElement('span');
     if (small && small !== big) left.append(Object.assign(document.createElement('small'), { textContent: small }));
     left.append(big);
@@ -150,7 +152,7 @@ export class Ui {
   address(): string {
     if (!this.found) return this.text.shareTitle;
     const f = this.found();
-    return f.names ? [nameIn(f.names, this.tongue), f.number].filter(Boolean).join(' ') : this.text.noNumber;
+    return f.names ? [nameIn(f.names, this.tongue), f.number].filter(Boolean).join(' ') : (f.title ?? this.text.noNumber);
   }
 
   async copied(): Promise<void> {

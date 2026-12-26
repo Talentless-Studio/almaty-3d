@@ -10,8 +10,9 @@
   },
   "scripts": {
     "data": "node builder/build.ts",
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "landmarks": "node builder/landmarks.ts",
+    "dev": "node builder/landmarks.ts && vite",
+    "build": "node builder/landmarks.ts && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test \"tests/*.test.ts\""
   },
