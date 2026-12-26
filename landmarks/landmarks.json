@@ -204,5 +204,39 @@
   ],
   "glb_hi": "landmarks/out/ascension_cathedral_hi.glb",
   "triangles_hi": 43353
+ },
+ {
+  "glb_hi": "landmarks/out/palace_republic_hi.glb",
+  "triangles_hi": 24214,
+  "id": "palace_republic",
+  "name_kk": "Республика сарайы",
+  "name_ru": "Дворец Республики",
+  "name_en": "Palace of the Republic",
+  "lon": 76.959397,
+  "lat": 43.2432332,
+  "rotation_deg": -83.9,
+  "height_m": 24.3,
+  "osm_ids": [
+   "way/53280121"
+  ],
+  "glb": "landmarks/out/palace_republic.glb",
+  "triangles": 15216,
+  "slots": [
+   "wall",
+   "wall2",
+   "trim",
+   "base",
+   "stone",
+   "glass",
+   "window_lit",
+   "gold",
+   "roof",
+   "metal",
+   "dark",
+   "white",
+   "door",
+   "frame",
+   "soffit"
+  ]
  }
 ]

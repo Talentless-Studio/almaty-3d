@@ -50,3 +50,20 @@ Not modelled: the low terraces and service blocks around the podium (OSM ways 14
 | East side with the altar gallery | not found, estimated: the plan is from OSM, windows repeat those of the other sides | |
 
 The published 41.4 m fits the measured ball if it is counted from the floor. 54 and 56 m do not fit any photo: the building is 54 m long and about 46.5 m high.
+
+## palace_republic: Palace of the Republic
+
+State after the reconstruction of 2010 and 2011 (before it the whole roof was golden).
+
+| What | Value | Source |
+|---|---|---|
+| Roof outline 88.3 × 119.3 m, position, rotation (front 6.1° off west) | OSM way 53280121 | OpenStreetMap |
+| Published dimensions | not found | |
+| Heights: lip of the visor 19.2 m, underside 14.0 m, glass box from 5.0 to 13.0 m, terrace 2.6 m | measured: three photos solved together with the OSM outline, residual 1.2 px | front: https://raspinovki.com/drawing/dvorets-respubliki-chertezh, oblique: https://alutech-group.com/ru-ru/arhitektor/proekty/almaty-dvorets-respubliki/, aerial: https://topgid.net/9806-dvorec-respubliki-v-almaty.html |
+| Visor: slats 0.41 m apart, 11 rows and 56 columns of golden blocks shifted by half a row | counted on the panel maker's photos | https://aluart.spb.ru/fasadnye-paneli-na-dvorec-respubliki-almaty |
+| Glass modules 2.03 m, paired piers, six doors, light wells, granite benches in the stairs | measured on the same photos | same |
+| Folds of the roof (ridges to 21.2 m), raised hall 61 × 68 m to 24.3 m, ventilation houses | measured on the aerial photo, about ±0.7 m | same aerial photo |
+| Side pier and stone tablet | position within about 2 m, estimated from two photos | https://alutech-group.com/cis-ru/arhitektor/proekty/almaty-dvorets-respubliki/ |
+| Side walls behind the pier, side entrance, whole rear side | not found, estimated: the visor at the rear is seen on one photo, its golden mat is not, so it has plain slats | |
+| Night light: visor, underside and piers in warm floodlight, cool white light inside | photo of the current lighting | https://almatycity.kz/republic-palace-almaty/ |
+| Colours | estimated from the photos | |

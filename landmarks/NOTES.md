@@ -30,3 +30,9 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - Front (-Y) = the west entrance under the bell tower; the altar with the low gallery is +Y.
 - The rhombic roofs are real polygons (`white`, `red`, `blue`, `green`), not a texture. In the web version the rhombi of the domes are 1.2 times larger than in life and the facets of the small domes that look at the central one are plainer; `_hi` has the true count, dentils, chains of the crosses, finer petals and window bars.
 - Night: walls, trim and gold glow weakly, as if floodlit from the ground.
+
+## palace_republic
+- Front (-Y) = west, the square and Dostyk avenue. The terrace and the stairs down to the square belong to the model: they reach 8.6 m in front of the roof outline, z = 0 is the paving of the square.
+- The ground rises to the south and east in life; the terrace walls go down to -2 m, the terrain may cover them.
+- Night: `trim`, `wall2`, `gold` and `soffit` = the floodlit visor, `wall` = floodlit piers, `window_lit` is cool white here (the hall inside), not amber.
+- `_hi` has relief on the underside, real recess of the glass, 17 steps and stone courses.
