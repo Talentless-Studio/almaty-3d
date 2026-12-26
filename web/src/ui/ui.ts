@@ -1,0 +1,288 @@
+/** The page around the picture. Knows the DOM and the words, not the scene. */
+import type { Hit, Names } from '../search.ts';
+import { nameIn, number, plateNames, TEXT, type Text, TONGUES, type Tongue } from './text.ts';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export interface Found {
+  names: Names | null;
+  number: string | null;
+  notes: string[];
+  /** page of the building on openstreetmap.org */
+  link: string | null;
+}
+
+export interface Actions {
+  find: (text: string) => Hit[];
+  choose: (hit: Hit) => void;
+  again: () => void;
+  smog: () => void;
+  light: () => void;
+  mountains: () => void;
+  share: () => void;
+  tongue: (t: Tongue) => void;
+  /** the search field was opened: a good moment to load the address index */
+  warm: () => void;
+}
+
+export class Ui {
+  tongue: Tongue;
+  private actions: Actions;
+  private root = $('ui');
+  private input = $<HTMLInputElement>('q');
+  private list = $('hits');
+  private nothing = $('nothing');
+  private hits: Hit[] = [];
+  private active = 0;
+  private found: (() => Found) | null = null;
+  private count = 0;
+  private smogged = false;
+  private isDay = false;
+  private aboutText: (t: Text, tongue: Tongue) => (string | HTMLElement)[] = () => [];
+  private words = [...document.querySelectorAll<HTMLElement>('#compass b')];
+  private disc = document.querySelector<HTMLElement>('#compass .disc')!;
+  private turned = NaN;
+
+  constructor(tongue: Tongue, actions: Actions) {
+    this.tongue = tongue;
+    this.actions = actions;
+    for (const t of TONGUES) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', lang: t, textContent: TEXT[t].own });
+      b.onclick = () => actions.tongue(t);
+      $('tongues').append(b);
+    }
+    this.listen();
+    this.speak(tongue);
+  }
+
+  get text(): Text {
+    return TEXT[this.tongue];
+  }
+
+  speak(tongue: Tongue): void {
+    this.tongue = tongue;
+    const t = this.text;
+    document.documentElement.lang = tongue;
+    document.title = `${t.shareTitle}: ${t.ask.toLowerCase()}`;
+    for (const e of document.querySelectorAll<HTMLElement>('[data-t]')) e.textContent = t[e.dataset.t as 'ask'];
+    for (const e of document.querySelectorAll<HTMLElement>('[data-label]')) e.setAttribute('aria-label', t[e.dataset.label as 'ask']);
+    this.input.placeholder = t.hint;
+    $('city').setAttribute('aria-label', t.canvas);
+    $('tongues').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.lang === tongue)));
+    this.words[0].textContent = t.up;
+    this.words[1].textContent = t.down;
+    this.turned = NaN;
+    this.switches(this.isDay, this.smogged);
+    this.counted(this.count);
+    if (this.found) this.show(this.found);
+    if (this.input.value) this.look();
+  }
+
+  switches(day: boolean, smog: boolean): void {
+    this.isDay = day;
+    this.smogged = smog;
+    document.documentElement.dataset.light = day ? 'day' : 'night';
+    document.querySelector('meta[name=theme-color]')!.setAttribute('content', day ? '#a9c4e6' : '#050b1c');
+    $('smog').textContent = smog ? this.text.smogOff : this.text.smogOn;
+    $('smog').setAttribute('aria-pressed', String(smog));
+    $('light').textContent = day ? this.text.night : this.text.day;
+  }
+
+  counted(n: number): void {
+    this.count = n;
+    $('count').textContent = n ? `${number(n)} ${this.text.buildings(n)}` : '';
+  }
+
+  /** The visitor has started: the big title steps back. */
+  seen(): void {
+    this.root.dataset.seen = '';
+  }
+
+  /** Turns the disc so that the word for "up" points at the mountains. */
+  heading(degrees: number): void {
+    const a = Math.round((180 - degrees) * 2) / 2;
+    if (a === this.turned) return;
+    this.turned = a;
+    this.disc.style.transform = `rotate(${a}deg)`;
+    // the words stay level
+    this.words[0].style.transform = `translate(-50%, -50%) translateY(-27px) rotate(${-a}deg)`;
+    this.words[1].style.transform = `translate(-50%, -50%) translateY(27px) rotate(${-a}deg)`;
+  }
+
+  message(text: string): void {
+    const p = Object.assign(document.createElement('p'), { id: 'message', textContent: text });
+    p.setAttribute('role', 'alert');
+    this.root.append(p);
+  }
+
+  about(content: (t: Text, tongue: Tongue) => (string | HTMLElement)[]): void {
+    this.aboutText = content;
+  }
+
+  // ------------------------------------------------------------ the plate
+
+  /** Shows an address on the plate; the function is called again when the language changes. */
+  show(found: () => Found): void {
+    this.found = found;
+    const { names, number: no, notes, link } = found();
+    const plate = $('address');
+    const [small, big] = names ? plateNames(names, this.tongue) : ['', this.text.noNumber];
+    const left = document.createElement('span');
+    if (small && small !== big) left.append(Object.assign(document.createElement('small'), { textContent: small }));
+    left.append(big);
+    plate.replaceChildren(left);
+    if (no) plate.append(Object.assign(document.createElement('strong'), { textContent: no, className: no.length > 4 ? 'long' : '' }));
+    $('note').replaceChildren(...notes.flatMap((n, i) => (i ? [document.createElement('br'), n] : [n])));
+    const fix = $<HTMLAnchorElement>('fix');
+    fix.hidden = !link;
+    if (link) fix.href = link;
+    this.state('found');
+    $('found').hidden = false;
+  }
+
+  hide(): void {
+    if (!this.found) return;
+    this.found = null;
+    $('found').hidden = true;
+    this.state('idle');
+  }
+
+  address(): string {
+    if (!this.found) return this.text.shareTitle;
+    const f = this.found();
+    return f.names ? [nameIn(f.names, this.tongue), f.number].filter(Boolean).join(' ') : this.text.noNumber;
+  }
+
+  async copied(): Promise<void> {
+    const b = $('share');
+    b.textContent = this.text.copied;
+    await new Promise((r) => setTimeout(r, 1800));
+    b.textContent = this.text.share;
+  }
+
+  focusSearch(): void {
+    this.hide();
+    this.input.focus();
+    this.input.select();
+  }
+
+  type(text: string): void {
+    this.input.value = text;
+    this.look();
+    this.input.focus();
+  }
+
+  private state(s: 'idle' | 'typing' | 'found'): void {
+    this.root.dataset.state = s;
+  }
+
+  // ------------------------------------------------------------ search
+
+  private look(): void {
+    const text = this.input.value;
+    this.hits = text.trim() ? this.actions.find(text) : [];
+    this.active = 0;
+    this.nothing.hidden = !!this.hits.length || text.trim().length < 3;
+    this.nothing.textContent = this.text.nothing;
+    this.list.replaceChildren(
+      ...this.hits.map((h, i) => {
+        const li = Object.assign(document.createElement('li'), { id: `hit${i}` });
+        li.setAttribute('role', 'option');
+        const left = document.createElement('span');
+        left.append(Object.assign(document.createElement('b'), { textContent: nameIn(h.names, this.tongue) }));
+        const second = h.former ? this.text.former(h.former) : h.number === null && h.houses ? this.text.streetHouses(h.houses) : h.instead ? this.text.instead(h.instead) : '';
+        if (second) left.append(Object.assign(document.createElement('small'), { textContent: second }));
+        li.append(left);
+        if (h.number) li.append(Object.assign(document.createElement('strong'), { textContent: h.number }));
+        li.onpointerenter = (e) => e.pointerType === 'mouse' && this.mark(i);
+        li.onclick = () => this.take(i);
+        return li;
+      }),
+    );
+    this.input.setAttribute('aria-expanded', String(this.hits.length > 0));
+    this.mark(0);
+  }
+
+  private mark(i: number): void {
+    this.active = i;
+    [...this.list.children].forEach((li, k) => li.setAttribute('aria-selected', String(k === i)));
+    if (this.hits.length) this.input.setAttribute('aria-activedescendant', `hit${i}`);
+    else this.input.removeAttribute('aria-activedescendant');
+    this.list.children[i]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private take(i: number): void {
+    const hit = this.hits[i];
+    if (!hit) return;
+    if (hit.spot) {
+      this.input.blur();
+      this.input.value = '';
+      this.look();
+    }
+    this.actions.choose(hit);
+  }
+
+  private listen(): void {
+    const { input, actions } = this;
+    const search = $<HTMLFormElement>('search');
+    input.onfocus = () => {
+      this.state('typing');
+      actions.warm();
+    };
+    input.onblur = () => {
+      if (!this.found && !input.value) this.state('idle');
+    };
+    input.oninput = () => this.look();
+    input.onkeydown = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (this.hits.length) this.mark((this.active + (e.key === 'ArrowDown' ? 1 : -1) + this.hits.length) % this.hits.length);
+      } else if (e.key === 'Escape') {
+        input.value = '';
+        this.look();
+        input.blur();
+      }
+    };
+    search.onsubmit = (e) => {
+      e.preventDefault();
+      this.take(this.active);
+    };
+    // a click on the plate next to the field is a click on the field; a click on a hit must not take the focus away
+    search.onpointerdown = (e) => {
+      if (e.target === input) return;
+      e.preventDefault();
+      if (!(e.target as HTMLElement).closest('li')) input.focus();
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement !== input) {
+        e.preventDefault();
+        this.focusSearch();
+      } else if (e.key === 'Escape' && this.found) actions.again();
+    });
+    $('address').onclick = $('again').onclick = () => {
+      actions.again();
+      this.focusSearch();
+    };
+    $('smog').onclick = actions.smog;
+    $('light').onclick = actions.light;
+    $('compass').onclick = actions.mountains;
+    $('share').onclick = actions.share;
+
+    const card = $<HTMLDialogElement>('card');
+    $('about').onclick = () => {
+      $('card-title').textContent = this.text.shareTitle;
+      $('card-text').replaceChildren(
+        ...this.aboutText(this.text, this.tongue).map((c) => {
+          const p = document.createElement('p');
+          p.append(c);
+          return p;
+        }),
+      );
+      card.showModal();
+    };
+    $('card-close').onclick = () => card.close();
+    card.onclick = (e) => {
+      if (e.target === card) card.close();
+    };
+  }
+}

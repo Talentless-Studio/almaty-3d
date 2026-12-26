@@ -1,12 +1,12 @@
 /** The scene: ground, buildings, roads, sky. Knows nothing about buttons and search. */
 import {
   AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, FrontSide, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
-  LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RGBAFormat, Scene, Sphere, Uint32BufferAttribute,
-  UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
+  FloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, MaxEquation, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, type PerspectiveCamera, RawShaderMaterial, RedFormat, RGBAFormat, Scene, Sphere, Uint32BufferAttribute,
+  UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 import { Crew } from './crew.ts';
 import {
-  BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, WALL_VERTEX,
+  BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
 import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
 import { noiseTexture } from './noise.ts';
@@ -40,8 +40,8 @@ export interface House {
   z: number;
   height: number;
   radius: number;
-  /** true when the height comes from OpenStreetMap and not from the estimate */
-  known: boolean;
+  /** where the height comes from: 0 = height tag, 1 = number of floors, 2 = estimated */
+  source: number;
 }
 
 interface Tile {
@@ -51,11 +51,22 @@ interface Tile {
   born: number;
 }
 
+export interface Options {
+  /** OSM ids that are drawn by something better, relations negative */
+  hidden: number[];
+  /** allowed error of the ground mesh in metres */
+  detail: number;
+  /** size of the sharp map around the camera, texels */
+  plan: number;
+  /** how far trees are drawn, metres, and their spacing */
+  trees: [number, number];
+}
+
 const unit = (v: Vec3): Vector3 => new Vector3(...v).normalize();
 export const MOON: Vec3 = [-0.66, 0.52, 0.30];
 /** Low in the south-west. In late December it would set here; the light of late February looks better. */
 export const SUN: Vec3 = [-0.80, -0.50, 0.33];
-const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3 };
+const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3, beam: 4 };
 
 export class City {
   readonly scene = new Scene();
@@ -73,13 +84,16 @@ export class City {
     uNearBox: { value: new Vector4() },
     uNoise: { value: noiseTexture() },
     uPick: { value: new Vector2(-1, -1) },
+    uFocus: { value: new Vector4(0, 0, 0, 1) },
+    uDuck: { value: 0 },
+    uReach: { value: 0 },
     uPixel: { value: 0.001 },
     uUnproject: { value: new Matrix4() },
   };
   ground!: GroundData;
   index!: Index;
   readonly tiles: (Tile | undefined)[] = [];
-  /** buildings on screen and downloaded so far */
+  /** buildings inside the city limits that have been built so far */
   built = 0;
   /** seconds a tile takes to rise; 0 = at once */
   rise = 1.4;
@@ -95,11 +109,15 @@ export class City {
   private boxIndex: BufferAttribute;
   private pickTarget = new WebGLRenderTarget(1, 1, { depthBuffer: true });
   private groundMeshes: Mesh[] = [];
+  private beam: Mesh;
+  private trees: Mesh | null = null;
+  private options: Options;
   private renderer: WebGLRenderer;
   private base: string;
 
-  constructor(renderer: WebGLRenderer, base: string, options: { hidden: number[]; detail: number }) {
+  constructor(renderer: WebGLRenderer, base: string, options: Options) {
     this.renderer = renderer;
+    this.options = options;
     this.base = base;
     const gl = renderer.getContext();
     // Metal and Direct3D take flat varyings from the first corner of a triangle, WebGL from the last one.
@@ -125,6 +143,28 @@ export class City {
     sky.frustumCulled = false;
     sky.renderOrder = SCREEN_ORDER.sky;
     this.scene.add(sky);
+
+    this.beam = new Mesh(new BufferGeometry(), Object.assign(this.material(BEAM_VERTEX, BEAM_FRAGMENT), { transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }));
+    this.beam.geometry.setAttribute('none', new BufferAttribute(new Float32Array(4), 1));
+    this.beam.geometry.setIndex([0, 1, 2, 2, 1, 3]);
+    this.beam.frustumCulled = false;
+    this.beam.renderOrder = SCREEN_ORDER.beam;
+    this.beam.visible = false;
+    this.scene.add(this.beam);
+  }
+
+  /** Marks one house: the shaders light it, its neighbours duck, a thread of light stands over it. */
+  focus(h: House | null): void {
+    if (h) {
+      this.uniforms.uPick.value.set(h.tile, h.slot);
+      this.uniforms.uFocus.value.set(h.x, h.y, h.z, Math.max(h.radius, 6));
+    }
+    this.onChange();
+  }
+
+  /** The light has changed from the moon to the sun or back: the shadows fall another way. */
+  relight(): void {
+    this.painter.spoil();
   }
 
   material(vertex: string, fragment: string, own: Record<string, { value: unknown }> = {}, defines: Record<string, string> = {}): RawShaderMaterial {
@@ -156,6 +196,10 @@ export class City {
       this.painter.whole();
       this.onChange();
     }
+  }
+
+  get plan(): number {
+    return this.options.plan;
   }
 
   height(x: number, y: number): number {
@@ -247,8 +291,11 @@ export class City {
       add(g, this.houseMaterials[1]);
     }
     this.tiles[i] = tile;
-    this.built += data.buildings;
+    this.built += data.inCity;
     this.painter.addTile(tile.meshes);
+    // the plan of the whole map is worth repainting only now and then
+    const done = this.tiles.reduce((n, t) => n + (t ? 1 : 0), 0);
+    if (done === 40 || done === 140 || done === this.index.tiles.length) this.painter.whole();
     this.onChange();
   }
 
@@ -261,7 +308,7 @@ export class City {
     const t = this.tiles[tile];
     if (!t || slot >= t.data.ids.length) return null;
     const [x, y, z, height, radius, info] = t.data.spots.subarray(slot * 6, slot * 6 + 6);
-    return { tile, slot, id: t.data.ids[slot], x, y, z, height, radius, known: (info & 3) !== 2 };
+    return { tile, slot, id: t.data.ids[slot], x, y, z, height, radius, source: info & 3 };
   }
 
   /** Finds a building by its OSM id near a point (from a shared link). */
@@ -292,6 +339,7 @@ export class City {
     const grid = { value: new Vector4(west, south, step, size) };
     this.pickMaterials[2].uniforms.uGrid = grid;
     const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture } });
+    this.plant(ground, grid);
     const nodes = new BufferAttribute(mesh.vertices, 4);
 
     // one vertex buffer, 64 index buffers: only the blocks in view are drawn
@@ -324,6 +372,44 @@ export class City {
       this.scene.add(m);
       this.groundMeshes.push(m);
     });
+  }
+
+  /** One tree, drawn many times; where and whether it stands is decided in its vertex shader. */
+  private plant(ground: GroundData, grid: { value: Vector4 }): void {
+    const [reach, cell] = this.options.trees;
+    if (!reach) return;
+    const { size } = ground;
+    const heights = new DataTexture(ground.z.slice(), size, size, RedFormat, FloatType);
+    heights.minFilter = heights.magFilter = NearestFilter;
+    heights.needsUpdate = true;
+    const SIDES = 6;
+    const ring: number[] = [];
+    const index: number[] = [];
+    const RINGS = 3;
+    for (let r = 0; r < RINGS; r++) for (let i = 0; i < SIDES; i++) ring.push((i + r / 2) / SIDES, r, 0);
+    ring.push(0, RINGS, 0);
+    for (let i = 0; i < SIDES; i++) {
+      const j = (i + 1) % SIDES;
+      for (let r = 0; r < RINGS - 1; r++) index.push(r * SIDES + i, r * SIDES + j, (r + 1) * SIDES + i, r * SIDES + j, (r + 1) * SIDES + j, (r + 1) * SIDES + i);
+      index.push((RINGS - 1) * SIDES + i, (RINGS - 1) * SIDES + j, RINGS * SIDES);
+    }
+    const trunk = ring.length / 3;
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) ring.push(i / 3, r, 1);
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3;
+      index.push(trunk + i, trunk + j, trunk + 3 + j, trunk + i, trunk + 3 + j, trunk + 3 + i);
+    }
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('aRing', new BufferAttribute(Float32Array.from(ring), 3));
+    g.setIndex(index);
+    const row = Math.ceil((reach * 1.25) / cell);
+    g.instanceCount = row * row;
+    const field = { value: new Vector4(0, 0, cell, row) };
+    this.trees = new Mesh(g, this.material(TREE_VERTEX, TREE_FRAGMENT, { uGrid: grid, uHeight: { value: heights }, uField: field }));
+    this.trees.frustumCulled = false;
+    this.trees.matrixAutoUpdate = false;
+    this.trees.renderOrder = SCREEN_ORDER.house;
+    this.scene.add(this.trees);
   }
 
   private addStrips(blocks: StripBlock[]): void {
@@ -360,7 +446,23 @@ export class City {
       e[4 * c + 1] -= p.y * e[4 * c + 3];
       e[4 * c + 2] -= p.z * e[4 * c + 3];
     }
+    this.beam.visible = u.uDuck.value > 0;
     this.painter.near(focus, reach);
+    if (this.trees) {
+      const [far] = this.options.trees;
+      const above = camera.position.z - this.height(camera.position.x, camera.position.y);
+      // from high up they would be smaller than a pixel
+      u.uReach.value = Math.sqrt(Math.max(far * far - above * above, 0));
+      this.trees.visible = u.uReach.value > 60;
+      const field = (this.trees.material as RawShaderMaterial).uniforms.uField.value as Vector4;
+      const e = camera.matrixWorld.elements;
+      const flat = Math.hypot(e[8], e[9]) || 1;
+      // the grid lies in front of the eye and moves by whole cells
+      const middle = field.w * field.z * 0.42;
+      const at = (p: number, d: number) => Math.round((p - (d / flat) * middle) / field.z - field.w / 2);
+      field.x = at(camera.position.x, e[8]);
+      field.y = at(camera.position.y, e[9]);
+    }
   }
 
   /** What is under a point of the screen (0..1 from the top left)? */
@@ -422,6 +524,9 @@ class Painter {
   private strip: RawShaderMaterial;
   private land: RawShaderMaterial;
   private feet: [RawShaderMaterial, RawShaderMaterial];
+  /** only for the sharp map: trees along the streets, and what must stay clear of them */
+  private garden: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
+  private fine: Mesh[] = [];
   private box = new Vector4(0, 0, 0, 0);
   private stale = true;
   private shade = { value: new Vector2() };
@@ -434,13 +539,17 @@ class Painter {
     const target = (size: number, mips: boolean) =>
       new WebGLRenderTarget(size, size, { samples: 4, depthBuffer: false, format: RGBAFormat, type: UnsignedByteType, minFilter: mips ? LinearMipmapLinearFilter : LinearFilter, magFilter: LinearFilter, generateMipmaps: mips });
     this.all = target(2048, true);
-    this.close = target(1024, false);
+    this.close = target(city.plan, false);
     const paint = (m: RawShaderMaterial) => Object.assign(m, { depthTest: false, depthWrite: false, side: DoubleSide, transparent: true, blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor });
     // light adds up where streets meet, everything else keeps the larger value
     this.strip = Object.assign(paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '' })), { blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor });
     this.land = paint(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: `precision highp float;${LAND_VERTEX}`, fragmentShader: LAND_FRAGMENT }));
     const foot = (vertex: string) => paint(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: this.shade }, { MAP: '' }));
     this.feet = [foot(BOX_VERTEX), foot(WALL_VERTEX)];
+    // takes the green out of the red channel and leaves the rest alone
+    const clear = (m: RawShaderMaterial) => Object.assign(paint(m), { blendEquation: AddEquation, blendSrc: ZeroFactor, blendDst: OneMinusSrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+    const hole = (vertex: string) => clear(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: { value: new Vector2() } }, { MAP: '', HOLE: '' }));
+    this.garden = [paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', KERB: '' })), clear(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '', BED: '' })), hole(BOX_VERTEX), hole(WALL_VERTEX)];
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(0, 0, 9000);
     this.camera.updateMatrixWorld();
@@ -458,6 +567,7 @@ class Painter {
 
   addStrips(geometry: BufferGeometry): void {
     this.add(geometry, this.strip, 2);
+    this.fine.push(this.add(geometry, this.garden[0], 3), this.add(geometry, this.garden[1], 4));
   }
 
   addLand({ points, index }: { points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }): void {
@@ -470,9 +580,13 @@ class Painter {
 
   addTile(meshes: Mesh[]): void {
     for (const m of meshes) {
-      const copy = this.add(m.geometry, (m.geometry as InstancedBufferGeometry).isInstancedBufferGeometry ? this.feet[0] : this.feet[1], 0);
-      copy.matrix.copy(m.matrix);
-      copy.matrixWorld.copy(m.matrix);
+      const kind = (m.geometry as InstancedBufferGeometry).isInstancedBufferGeometry ? 0 : 1;
+      const hole = this.add(m.geometry, this.garden[2 + kind], 5);
+      this.fine.push(hole);
+      for (const copy of [this.add(m.geometry, this.feet[kind], 0), hole]) {
+        copy.matrix.copy(m.matrix);
+        copy.matrixWorld.copy(m.matrix);
+      }
     }
   }
 
@@ -489,6 +603,7 @@ class Painter {
     const [night, near] = [this.city.uniforms.uNear.value, this.city.uniforms.uMap.value];
     pixel.value = Math.max(42, (width / target.width) * 1.6); // how far a lamp reaches, metres
     this.city.uniforms.uNear.value = this.city.uniforms.uMap.value = null; // never read what is being painted
+    for (const m of this.fine) m.visible = target === this.close;
     this.renderer.setRenderTarget(target);
     this.renderer.setClearColor(0, 0);
     this.renderer.clear();
@@ -505,6 +620,10 @@ class Painter {
     const box = this.city.uniforms.uMapBox.value.set(g.west, g.south, 1 / ((g.size - 1) * g.step), 0);
     this.paint(this.all, box);
     this.city.uniforms.uMap.value = this.all.texture;
+    this.stale = true;
+  }
+
+  spoil(): void {
     this.stale = true;
   }
 

@@ -120,6 +120,7 @@ in vec3 vPos;
 in float vOpen;
 uniform sampler2D uLight;
 uniform vec4 uGrid;
+uniform float uReach;
 out vec4 fragColour;
 
 void main() {
@@ -145,7 +146,9 @@ void main() {
   // spruce: where the map says wood, and on the slopes between 1500 and 2800 m that nobody has mapped yet
   float belt = smoothstep(1330.0, 1700.0, height) * (1.0 - smoothstep(2450.0, 2820.0, height)) * smoothstep(-0.10, 0.34, -slope.y + (mid.z - 0.5) * 0.7);
   float wood = max(land.r, belt * step(1200.0, vPos.z)) * smoothstep(0.30, 0.55, fine.w * 0.6 + mid.w * 0.4 + land.r * 0.22);
-  body = mix(body, vec3(0.022, 0.034, 0.036), wood * 0.90);
+  float trees = smoothstep(uReach, uReach * 0.6, distance(vPos.xy, uEye.xy));
+  float litter = (0.35 + 0.45 * fine.z) * smoothstep(0.1, 0.6, land.r);
+  body = mix(body, vec3(0.022, 0.034, 0.036), mix(wood * mix(0.78, 0.90, uNight), litter * 0.55, trees));
   // trampled snow, cars, bare trees: the city floor is darker than the fields
   float dense = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 2.5).g;
   float town = smoothstep(0.03, 0.42, dense + land.a * 0.8) * (1.0 - land.r * 0.7);
@@ -191,6 +194,27 @@ ${HOUSE_VARYINGS('out')}
 #ifdef MAP
 uniform vec2 uShade;      // where the shadow of a point one metre up falls
 #endif
+uniform vec4 uFocus;      // the chosen house: x, y, foot, radius
+uniform float uDuck;      // how far the houses in front of it have ducked, 0..1
+
+/** Height of a house, lowered if it stands between the eye and the chosen one. */
+float duck(vec2 p, float base, float height) {
+#ifndef MAP
+  if (uDuck > 0.0 && vWho.z < 0.5) {
+    vec2 way = uFocus.xy - uEye.xy;
+    float len = max(length(way), 1.0);
+    vec2 dir = way / len;
+    vec2 d = p - uEye.xy;
+    float t = dot(d, dir) / len;
+    float off = abs(d.x * dir.y - d.y * dir.x);
+    float need = uFocus.w * 1.05 * clamp(t, 0.0, 1.0) + 4.0;
+    float amount = (1.0 - smoothstep(need, need + 14.0, off)) * step(0.0, t) * (1.0 - smoothstep(1.0 - (uFocus.w * 0.5 + 6.0) / len, 1.0, t));
+    float sight = mix(uEye.z, uFocus.z + 2.0, t) - base;
+    height = mix(height, min(height, max(sight, 2.2)), amount * uDuck);
+  }
+#endif
+  return height;
+}
 void who(float look, float slot) {
   float l = look < 0.0 ? look + 65536.0 : look;
   float kind = mod(l, 16.0);
@@ -211,8 +235,8 @@ void main() {
   bool pitched = mod(floor(l / 16.0), 4.0) == 1.0;
   float base = (aBody.x < 0.0 ? aBody.x + 65536.0 : aBody.x) * 0.1;
   float grow = uTile.y;
-  float height = aBody.y * 0.1 * grow;
   vec2 c0 = corner(0), c1 = corner(1), c2 = corner(2), c3 = corner(3);
+  float height = duck(modelMatrix[3].xy + 0.25 * (c0 + c1 + c2 + c3), modelMatrix[3].z + base, aBody.y * 0.1 * grow);
   float across = 0.5 * (distance(c1, c2) + distance(c3, c0));
   float along = 0.5 * (distance(c0, c1) + distance(c2, c3));
   // the height counts to the ridge
@@ -266,13 +290,15 @@ void main() {
   who(aBody.y, aBody.z);
   float l = aBody.y < 0.0 ? aBody.y + 65536.0 : aBody.y;
   bool roof = mod(floor(l / 16.0), 4.0) >= 2.0;
-  float height = aBody.x * 0.1;
+  float full = aBody.x * 0.1;
   float z = (aPoint.z < 0.0 ? aPoint.z + 65536.0 : aPoint.z) * 0.1;
-  if (roof) z -= height * (1.0 - uTile.y);
+  float foot = roof ? z - full : z + 3.0;
+  float height = duck(modelMatrix[3].xy + aPoint.xy * 0.1, modelMatrix[3].z + foot, full * uTile.y);
+  if (roof) z = foot + height;
   vPos = modelMatrix[3].xyz + vec3(aPoint.xy * 0.1, z);
   float turn = aBody.w / 65536.0 * 6.283185307;
   vFace = roof ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(cos(turn), sin(turn), 0.0, max(aPoint.w * 0.1, 0.01));
-  vWall = vec4(vPos.xy, vPos.z + 3.0, height * uTile.y);
+  vWall = vec4(vPos.xy, vPos.z + 3.0, height);
 #ifdef MAP
   if (roof) vPos.xy += uShade * height;
 #endif
@@ -434,6 +460,12 @@ void main() {
 #ifdef MAP
   // a lamp throws its light some 35 m to both sides
   float wide = vLook.x > 9.5 ? vLook.w : vLook.w + uPixel;
+#ifdef KERB
+  wide = vLook.w + 6.0;
+#endif
+#ifdef BED
+  wide = vLook.w + 1.0;
+#endif
   p.xy += side * wide;
   vRoad = vec3(left, aRun.y, wide);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -460,6 +492,18 @@ out vec4 fragColour;
 #ifdef MAP
 void main() {
   float kind = vLook.x;
+#ifdef KERB
+  // where the trees along the streets stand
+  float out_ = abs(vRoad.x) * vRoad.z - vLook.w;
+  if (kind < 1.5 || kind > 5.5 || vLook.z > 0.5 || out_ < 1.0 || out_ > 5.2) discard;
+  fragColour = vec4(0.56, 0.0, 0.0, 0.0);
+  return;
+#endif
+#ifdef BED
+  if (kind > 8.5 && kind < 9.5) discard;
+  fragColour = vec4(1.0, 0.0, 0.0, 0.0);
+  return;
+#endif
   if (kind > 9.5) { fragColour = vec4(0.0, 0.0, 1.0, 0.0); return; }
   if (kind > 7.5) { fragColour = vec4(0.0); return; }
   float power = kind < 2.5 ? 0.85 : kind < 3.5 ? 0.70 : kind < 4.5 ? 0.55 : kind < 5.5 ? 0.30 : kind < 6.5 ? 0.10 : 0.40;
@@ -571,7 +615,129 @@ void main() {
 export const FOOTPRINT_FRAGMENT = /* glsl */ `
 precision highp float;
 out vec4 fragColour;
+#ifdef HOLE
+void main() { fragColour = vec4(1.0, 0.0, 0.0, 0.0); } // nothing grows inside a house
+#else
 void main() { fragColour = vec4(0.0, 1.0, 0.0, 0.0); }
+#endif
+`;
+
+/**
+ * Trees. There is no list of them: a grid of trees lies around the camera, each looks up the
+ * painted map under its feet and appears only if something green is there.
+ */
+export const TREE_VERTEX = /* glsl */ `
+in vec3 aRing;            // angle (turns), ring 0..4, 1 for the trunk
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec4 uField;      // corner of the grid (cells), size of a cell, trees in a row
+uniform float uReach;     // how far from the eye trees are drawn
+uniform highp sampler2D uHeight;
+uniform vec4 uGrid;       // of the ground: west, south, step, nodes
+out vec3 vPos;
+out vec3 vNormal;
+flat out vec3 vTree;      // random, spruce, light of the street
+float groundAt(vec2 p) {
+  vec2 q = clamp((p - uGrid.xy) / uGrid.z, vec2(0.0), vec2(uGrid.w - 1.001));
+  ivec2 i = ivec2(q);
+  vec2 t = q - vec2(i);
+  vec2 a = vec2(texelFetch(uHeight, i, 0).r, texelFetch(uHeight, i + ivec2(1, 0), 0).r);
+  vec2 b = vec2(texelFetch(uHeight, i + ivec2(0, 1), 0).r, texelFetch(uHeight, i + ivec2(1, 1), 0).r);
+  vec2 c = mix(a, b, t.y);
+  return mix(c.x, c.y, t.x);
+}
+void main() {
+  int row = int(uField.w);
+  vec2 cell = uField.xy + vec2(float(gl_InstanceID % row), float(gl_InstanceID / row));
+  float r = hash(cell), r2 = hash(cell + 51.0), r3 = hash(cell.yx + 173.0);
+  vec2 foot = (cell + 0.12 + 0.76 * vec2(r2, r3)) * uField.z;
+  vec2 q = (foot - uNearBox.xy) * uNearBox.z;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vPos = vNormal = vTree = vec3(0.0);
+  float away = distance(vec3(foot, uEye.z), vec3(uEye.xy, uEye.z));
+  if (away > uReach || min(q.x, q.y) < 0.0 || max(q.x, q.y) > 1.0) return;
+  vec4 land = textureLod(uNear, q, 0.0);
+  float z = groundAt(foot);
+  // woods that nobody has mapped yet cover the slopes between 1500 and 2800 m
+  float wild = smoothstep(1350.0, 1650.0, z) * (1.0 - smoothstep(2500.0, 2800.0, z)) * 0.55 * (1.0 - land.a);
+  // apple trees in the yards of small houses: OpenStreetMap does not know them, but Almaty is full of them
+  float dense = textureLod(uMap, (foot - uMapBox.xy) * uMapBox.z, 1.5).g;
+  float yard = smoothstep(0.03, 0.12, dense) * (1.0 - smoothstep(0.30, 0.50, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.26;
+  float green = max(max(land.r, wild), yard);
+  if (r > green * 1.25 - 0.08) return;
+  bool spruce = z > 1250.0 ? r2 < 0.86 : land.r > 0.58 && r3 < 0.24;
+  float size = (spruce ? 8.0 + 9.0 * r3 : land.r > 0.1 ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
+  float wide = size * (spruce ? 0.19 : land.r > 0.1 ? 0.235 : 0.34) * (0.80 + 0.45 * r2);
+  float ring = aRing.y;
+  vec2 round_ = vec2(cos((aRing.x + r) * 6.2831853), sin((aRing.x + r) * 6.2831853));
+  vec2 shape; // radius, height
+  if (aRing.z > 0.5) shape = vec2(0.09, ring < 0.5 ? -0.10 : 0.45);
+  else if (spruce) shape = ring < 0.5 ? vec2(1.0, 0.08) : ring < 1.5 ? vec2(0.74, 0.34) : ring < 2.5 ? vec2(0.36, 0.68) : vec2(0.0, 1.0);
+  else shape = ring < 0.5 ? vec2(0.42, 0.26) : ring < 1.5 ? vec2(1.0, 0.50) : ring < 2.5 ? vec2(0.78, 0.80) : vec2(0.12, 1.0);
+  // no two crowns alike, no corner where the neighbour has it
+  float b1 = hash(vec2(aRing.x * 6.0 + ring * 7.0, r * 997.0)), b2 = hash(vec2(aRing.x * 6.0 + ring * 13.0, r2 * 991.0));
+  float bump = aRing.z > 0.5 ? 1.0 : spruce ? 0.82 + 0.36 * b1 : 0.62 + 0.72 * b1;
+  float lift = aRing.z > 0.5 || spruce ? 0.0 : (b2 - 0.5) * 0.20;
+  vPos = vec3(foot + round_ * shape.x * wide * bump, z + (shape.y + lift) * size);
+  vNormal = vec3(round_, shape.y);
+  vTree = vec3(aRing.z > 0.5 ? -1.0 : r2, spruce ? 1.0 : 0.0, land.a);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
+}
+`;
+
+export const TREE_FRAGMENT = /* glsl */ `
+in vec3 vPos;
+in vec3 vNormal;
+flat in vec3 vTree;
+out vec4 fragColour;
+void main() {
+  // flat faces, like the houses
+  vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+  bool trunk = vTree.x < 0.0;
+  float r = fract(vTree.x * 7.7);
+  // bare crowns grey-brown with frost on the twigs, spruces dark with snow on the branches
+  vec3 bark = mix(vec3(0.150, 0.112, 0.086), vec3(0.235, 0.200, 0.170), r);
+  vec3 crown = vTree.y > 0.5 ? mix(vec3(0.020, 0.050, 0.040), vec3(0.030, 0.070, 0.066), r) : bark;
+  float frost = trunk ? 0.0 : smoothstep(0.10, 0.90, n.z) * (vTree.y > 0.5 ? 0.80 : 0.50) * (0.5 + 0.8 * r);
+  crown *= 0.55 + 0.6 * vNormal.z; // light comes from above
+  vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.62, 0.69, 0.78), frost);
+  vec3 colour = base * daylight(n, 1.0, 1.0, 0.75);
+  float street = vTree.z * vTree.z * 0.55 + vTree.z * 0.12;
+  colour += (base * 0.8 + 0.035) * LAMP * street * 2.3 * (0.65 - 0.35 * n.z) * uNight * uDim;
+  colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
+  fragColour = vec4(air(colour, vPos), 1.0);
+}
+`;
+
+/** A thread of light over the chosen house, to find it again from far away. */
+export const BEAM_VERTEX = /* glsl */ `
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec4 uFocus;
+uniform float uPixel;
+out vec2 vAt;
+void main() {
+  vAt = vec2(float(gl_VertexID & 1) * 2.0 - 1.0, float(gl_VertexID >> 1));
+  vec2 way = normalize(uFocus.xy - uEye.xy + 1e-3);
+  float far = distance(uFocus.xyz, uEye);
+  float wide = max(uFocus.w * 0.16, far * uPixel * 1.6);
+  float tall = 260.0 + far * 0.10;
+  vec3 p = vec3(uFocus.xy + vec2(-way.y, way.x) * vAt.x * wide * 3.0, uFocus.z + vAt.y * tall);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}
+`;
+
+export const BEAM_FRAGMENT = /* glsl */ `
+in vec2 vAt;
+uniform vec4 uFocus;
+uniform float uDuck;
+out vec4 fragColour;
+void main() {
+  float far = distance(uFocus.xyz, uEye);
+  float strength = uDuck * smoothstep(900.0, 3200.0, far);
+  float light = exp(-vAt.x * vAt.x * 9.0) * pow(1.0 - vAt.y, 1.6);
+  fragColour = vec4(vec3(1.0, 0.72, 0.38) * light * strength * mix(2.4, 0.9, uNight), light * strength * (1.0 - uNight) * 0.6);
+}
 `;
 
 export const SKY_VERTEX = /* glsl */ `

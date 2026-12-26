@@ -1,33 +1,335 @@
-import { City } from './city/city.ts';
-import { Rig } from './city/rig.ts';
+import { City, type House } from './city/city.ts';
+import { load } from './city/load.ts';
+import { type Pose, Rig } from './city/rig.ts';
 import { View } from './city/view.ts';
+import { readLink, writeLink } from './link.ts';
+import { type Hit, Search } from './search.ts';
+import { Slide } from './slide.ts';
+import { browserTongue, date, number, type Tongue, TONGUES } from './ui/text.ts';
+import { type Found, Ui } from './ui/ui.ts';
+
+const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
+const TERRAIN = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
+const data = new URL('./data/', document.baseURI).href;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
-const view = new View(canvas);
-const city = new City(view.renderer, new URL('./data/', document.baseURI).href, { hidden: [], detail: 1.1 });
-const rig = new Rig(canvas, (x, y) => city.height(x, y));
-rig.set({ x: 300, y: -1500, distance: 7000, heading: 176, tilt: 13 });
 
-const size = () => {
-  const ratio = Math.min(devicePixelRatio, 2);
+const remembered = (() => {
+  try {
+    return localStorage.getItem('tongue') as Tongue | null;
+  } catch {
+    return null; // storage is closed in some in-app browsers
+  }
+})();
+const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : browserTongue(navigator.languages), {
+  find: (text) => search?.find(text) ?? [],
+  choose,
+  again: release,
+  smog: () => setSmog(!smogOn),
+  light: () => setDay(!day),
+  mountains: () => void go({ heading: 180, tilt: Math.min(rig.pose.tilt, 24) }, 1.1),
+  share,
+  tongue: (t) => {
+    ui.speak(t);
+    try {
+      localStorage.setItem('tongue', t);
+    } catch {}
+  },
+  warm: () => void index(),
+});
+
+let view: View;
+try {
+  view = new View(canvas);
+} catch (error) {
+  ui.message(ui.text.noWebgl);
+  throw error;
+}
+const city = new City(view.renderer, data, { hidden: [], detail: phone ? 2 : 1.1, plan: phone ? 1024 : 2048, trees: phone ? [620, 8.5] : [1100, 7.5] });
+const rig = new Rig(canvas, (x, y) => city.height(x, y));
+if (calm.matches) city.rise = 0;
+
+// ------------------------------------------------------------ what the visitor has chosen
+
+const link = readLink(location.hash);
+let day = link.day;
+let smogOn = link.smog;
+let house: House | null = null;
+const night = new Slide(day ? 0 : 1);
+const dim = new Slide(1);
+const smog = new Slide(smogOn ? 1 : 0);
+const wind = new Slide(-20000);
+/** nobody has touched anything yet: the camera drifts by itself */
+let drifting = !calm.matches && !link.pose;
+
+const HOME: Pose = { x: 300, y: -1500, distance: 7000, heading: 176, tilt: 13 };
+rig.set({ ...HOME, ...link.pose });
+ui.switches(day, smogOn);
+
+function setDay(on: boolean): void {
+  day = on;
+  night.go(on ? 0 : 1, calm.matches ? 0 : 1.6);
+  ui.switches(day, smogOn);
+  remember();
+}
+
+function setSmog(on: boolean): void {
+  smogOn = on;
+  if (on) {
+    // it gathers by itself over the whole lower city…
+    wind.go(-20000, 0);
+    smog.go(1, calm.matches ? 0 : 3.2);
+  } else if (calm.matches) smog.go(0, 0);
+  // …and only the wind from the mountains takes it away
+  else wind.go(32000, 6.5, -13000);
+  ui.switches(day, smogOn);
+  remember();
+}
+
+function go(to: Partial<Pose>, seconds?: number): Promise<void> {
+  drifting = false;
+  const pose = { ...rig.pose, ...to };
+  wake();
+  if (calm.matches) {
+    rig.set(pose);
+    return Promise.resolve();
+  }
+  return rig.fly(pose, seconds);
+}
+
+// ------------------------------------------------------------ search
+
+let search: Search | null = null;
+let indexing: Promise<Search> | null = null;
+function index(): Promise<Search> {
+  indexing ??= load(`${data}addresses.bin`).then((bytes) => (search = new Search(bytes)));
+  return indexing;
+}
+
+function choose(hit: Hit): void {
+  ui.seen();
+  if (!hit.spot) {
+    // only a street so far: go there and wait for the number
+    ui.type(`${hit.names[ui.tongue] || hit.names.ru} `);
+    void go({ x: hit.x, y: hit.y, distance: Math.min(900 + hit.houses * 4, 3200), tilt: 24 });
+    return;
+  }
+  const { tile, slot } = hit.spot;
+  void city.fetchTile(tile).then(() => {
+    const h = city.house(tile, slot);
+    if (h) select(h, { names: hit.names, number: hit.number, former: hit.former, instead: hit.instead });
+  });
+}
+
+interface Address {
+  names: NonNullable<Found['names']>;
+  number: string | null;
+  former: string | null;
+  instead?: string;
+}
+
+function select(h: House, address: Address | null, fly = true): void {
+  house = h;
+  drifting = false;
+  ui.seen();
+  city.focus(h);
+  dim.go(0, calm.matches ? 0 : fly ? 1.6 : 0.7);
+  ui.show(() => {
+    const t = ui.text;
+    const metres = String(Math.round(h.height));
+    const height = h.source === 0 ? t.heightTag(String(Math.round(h.height * 10) / 10)) : h.source === 1 ? t.heightFloors(Math.max(Math.round((h.height - 1) / 3), 1), metres) : t.heightGuess(metres);
+    return {
+      names: address?.names ?? null,
+      number: address?.number ?? null,
+      notes: [...(address?.instead ? [t.instead(address.instead)] : []), ...(address?.former ? [t.former(address.former)] : []), height],
+      link: `https://www.openstreetmap.org/${h.id < 0 ? 'relation' : 'way'}/${Math.abs(h.id)}`,
+    };
+  });
+  if (fly) void go(frameFor(h)).then(remember);
+  else remember();
+}
+
+/** Close enough to see the windows, low enough to have the mountains behind. */
+function frameFor(h: House): Pose {
+  const distance = Math.min(Math.max(h.radius * 7, h.height * 7, 330), 1400);
+  return { x: h.x, y: h.y, distance, heading: 180, tilt: innerWidth < innerHeight ? 15 : 13 };
+}
+
+function release(): void {
+  if (!house) return;
+  house = null;
+  dim.go(1, calm.matches ? 0 : 0.8);
+  city.focus(null);
+  ui.hide();
+  remember();
+}
+
+rig.onInput = () => {
+  drifting = false;
+  ui.seen();
+  wake();
+};
+rig.onTap = async (x, y) => {
+  const h = city.pick(rig.camera, x, y);
+  if (!h) return release();
+  if (house && h.tile === house.tile && h.slot === house.slot) return;
+  select(h, (await index()).at(h.tile, h.slot), false);
+};
+
+// ------------------------------------------------------------ links
+
+let writing = 0;
+function remember(): void {
+  wake();
+  clearTimeout(writing);
+  writing = window.setTimeout(() => {
+    if (!drifting) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn }));
+  }, 350);
+}
+
+async function share(): Promise<void> {
+  const url = location.href.split('#')[0] + writeLink(rig.pose, { house: house?.id ?? null, day, smog: smogOn });
+  const text = ui.text.shareText(ui.address());
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ title: ui.text.shareTitle, text, url });
+      return;
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    // in-app browsers often refuse the clipboard, the old way still works there
+    const field = Object.assign(document.createElement('textarea'), { value: url });
+    document.body.append(field);
+    field.select();
+    document.execCommand('copy');
+    field.remove();
+  }
+  void ui.copied();
+}
+
+async function open(l: typeof link): Promise<void> {
+  if (l.pose) rig.set(l.pose);
+  if (l.house === null || !l.pose) return;
+  const h = await city.byId(l.house, rig.pose.x, rig.pose.y);
+  if (!h) return;
+  const address = (await index()).at(h.tile, h.slot);
+  if (!calm.matches) rig.set({ ...frameFor(h), distance: 6000, tilt: 30 });
+  select(h, address);
+  if (l.pose.distance) void go({ ...frameFor(h), ...l.pose });
+}
+addEventListener('hashchange', () => {
+  const l = readLink(location.hash);
+  if (l.day !== day) setDay(l.day);
+  if (l.smog !== smogOn) setSmog(l.smog);
+  void open(l);
+});
+
+// ------------------------------------------------------------ drawing
+
+let ratio = Math.min(devicePixelRatio, 2);
+function resize(): void {
   view.resize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio));
   rig.resize(innerWidth / innerHeight);
-};
-addEventListener('resize', size);
-size();
+  wake();
+}
+addEventListener('resize', resize);
 
-let last = performance.now();
-const frame = (now: number) => {
+let awake = 0;
+/** Something changes: draw at full speed for a while. */
+function wake(): void {
+  awake = performance.now();
+}
+
+/** Slow device: fewer pixels rather than fewer frames. If that does not help, the pixels come back: a phone that saves its battery also draws 30 frames. */
+const pace = { frames: 0, since: 0, before: 0, ratio: 0, done: false };
+function measure(now: number, full: boolean): void {
+  if (!full || !city.complete || pace.done) {
+    pace.frames = 0;
+    return;
+  }
+  if (!pace.frames++) pace.since = now;
+  if (pace.frames < 50) return;
+  const mean = (now - pace.since) / 49;
+  pace.frames = 0;
+  const helped = !pace.before || mean < pace.before * 0.88;
+  if (!helped) {
+    ratio = pace.ratio;
+    pace.done = true;
+    resize();
+  } else if (mean > 24 && ratio > 0.8) {
+    pace.before = mean;
+    pace.ratio = ratio;
+    ratio = Math.max(ratio * (mean > 40 ? 0.7 : 0.8), 0.8);
+    resize();
+  }
+}
+
+let last = 0;
+let resting = true;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const busy = rig.moving || drifting || city.growing || night.running || dim.running || smog.running || wind.running || now - awake < 700;
+  // cars and windows go on living at 30 frames a second, or stand still for those who asked for calm
+  if (!busy && (calm.matches || now - last < 30)) return;
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  rig.step(now / 1000, dt);
-  const focus = rig.ground(0.5, 0.6);
+  measure(now, busy);
+  const seconds = now / 1000;
+
+  const wasNight = city.uniforms.uNight.value > 0.5;
+  city.uniforms.uNight.value = view.night = night.step(seconds);
+  if (wasNight !== view.night > 0.5) city.relight();
+  city.uniforms.uDuck.value = 1 - dim.step(seconds);
+  city.uniforms.uDim.value = 1 - 0.9 * city.uniforms.uDuck.value;
+  city.uniforms.uSmog.value.set(smog.step(seconds), wind.step(seconds));
+  if (!smogOn && smog.value && !wind.running) smog.go(0, 0);
+
+  if (drifting) rig.pose.heading += dt * 0.5;
+  rig.step(seconds, dt);
+  ui.heading(rig.pose.heading);
   city.pull((t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y), 6);
-  city.update(rig.camera, now / 1000, canvas.height, focus, rig.pose.distance);
+  city.update(rig.camera, calm.matches ? 0 : seconds, canvas.height, rig.ground(0.5, 0.6), rig.pose.distance);
   view.render(city.scene, rig.camera);
-  requestAnimationFrame(frame);
+
+  const still = !rig.moving;
+  if (still && !resting && !drifting) remember();
+  resting = still;
+}
+
+resize();
+let counted = 0;
+city.onChange = () => {
+  wake();
+  if (counted !== city.built) ui.counted((counted = city.built));
 };
-await city.start();
+
+ui.about((t, tongue) => {
+  const { city: inside, map, timestamp } = city.index;
+  const links = document.createElement('span');
+  const a = (text: string, href: string) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
+  links.append(a(t.code, REPO), '. ', a('© OpenStreetMap contributors, ODbL', 'https://www.openstreetmap.org/copyright'), '. ', a(`${t.sources}: Mapzen Terrain Tiles`, TERRAIN), '. Talentless Studio.');
+  return [
+    ...t.aboutText({ city: `${number(inside.buildings)} ${t.buildings(inside.buildings)}`, around: number(map.buildings - inside.buildings), known: number(inside.buildings - inside.guessed), date: date(timestamp, tongue) }),
+    t.controls,
+    links,
+  ];
+});
+
+try {
+  await city.start();
+} catch (error) {
+  ui.message(ui.text.offline);
+  throw error;
+}
+rig.set({});
 requestAnimationFrame(frame);
-void city.addSmallRoads();
-Object.assign(window, { app: { city, rig, view } });
+canvas.classList.add('ready');
+void open(link);
+void city.addSmallRoads().then(() => index());
+Object.assign(window, { app: { city, rig, view, ui, setDay, setSmog } });

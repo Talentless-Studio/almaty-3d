@@ -21,7 +21,8 @@ export interface TileMesh {
   wallIndex: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   low: number;
   high: number;
-  buildings: number;
+  /** buildings inside the city limits */
+  inCity: number;
   /** per slot: centre x, y, base, height, footprint radius (metres), info byte */
   spots: Float32Array<ArrayBuffer>;
   ids: Float64Array<ArrayBuffer>;
@@ -145,7 +146,7 @@ export function buildTile(bytes: Uint8Array, ground: GroundData, hidden: Set<num
     wallIndex: vertices < 65536 ? Uint16Array.from(index) : Uint32Array.from(index),
     low,
     high,
-    buildings: info.reduce((sum, i) => sum + (i & 8 ? 0 : 1), 0), // a building of several parts counts once
+    inCity: info.reduce((sum, i) => sum + ((i & 12) === 4 ? 1 : 0), 0), // a building of several parts counts once
     spots,
     ids: Float64Array.from(id),
   };

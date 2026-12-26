@@ -1,8 +1,60 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-light="night">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Алматы в 3D</title>
-<style>html,body{margin:0;height:100%;background:#070c18;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content">
+<title>Алматы в 3D: найди свой дом</title>
+<meta name="description" content="Весь Алматы в 3D в браузере: 183 814 зданий, улицы и горы по данным OpenStreetMap. Введи адрес и найди свой дом.">
+<meta name="theme-color" content="#050b1c">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
 <canvas id="city" tabindex="0"></canvas>
+
+<main id="ui" data-state="idle">
+  <div class="top">
+    <form class="plate" id="search" role="search" autocomplete="off">
+      <label for="q" data-t="ask">Найди свой дом</label>
+      <input id="q" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits" placeholder="Улица и номер дома" data-hint="hint">
+      <ul id="hits" role="listbox" data-label="search"></ul>
+      <p id="nothing" hidden></p>
+    </form>
+
+    <section id="found" hidden aria-live="polite">
+      <button class="plate" id="address" type="button" data-label="clear"></button>
+      <p id="note"></p>
+      <p class="row">
+        <button class="plate white" id="share" type="button" data-t="share">Отправить</button>
+        <button class="word" id="again" type="button" data-t="clear">Искать другой дом</button>
+      </p>
+      <p class="row small"><a id="fix" target="_blank" rel="noopener" data-t="fix">Исправить в OpenStreetMap</a></p>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <h1><span data-t="city">Алматы</span> <small id="count"></small></h1>
+    <p class="row">
+      <button class="word" id="smog" type="button" aria-pressed="false">Напустить смог</button>
+      <button class="word" id="light" type="button">День</button>
+    </p>
+    <p class="row small">
+      <span id="tongues"></span>
+      <button class="word" id="about" type="button" data-t="about">О карте</button>
+      <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    </p>
+  </div>
+
+  <button id="compass" type="button" data-label="compass"><span class="disc"><b></b><i></i><b></b></span></button>
+</main>
+
+<dialog id="card" aria-labelledby="card-title">
+  <h2 id="card-title"></h2>
+  <div id="card-text"></div>
+  <p><button class="plate white" id="card-close" type="button" data-t="close">Закрыть</button></p>
+</dialog>
+
 <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

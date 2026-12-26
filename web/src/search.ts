@@ -89,6 +89,21 @@ export class Search {
       .slice(0, limit);
   }
 
+  /** The address of a building that was tapped on the map; null when OpenStreetMap has none. */
+  at(tile: number, slot: number): { names: Names; number: string | null; former: string | null } | null {
+    let named: Entry | null = null;
+    for (const e of this.entries) {
+      if (e.spot) {
+        if (e.spot.tile === tile && e.spot.slot === slot) named ??= e;
+        continue;
+      }
+      for (let i = e.first; i < e.first + e.count; i++) {
+        if (this.slot[i] === slot && this.tile[i] === tile) return { names: e.names, number: this.numbers[i], former: null };
+      }
+    }
+    return named && { names: named.names, number: null, former: null };
+  }
+
   private collect(street: string, number: string | null, hits: Hit[], bonus = 0): void {
     const query = streetName(street);
     const { words } = query;
