@@ -5,7 +5,7 @@ Updated 2026-12-27 (Almaty time). A working note for the team, delete it before 
 ## Done
 
 - Data and the Blender importer.
-- The page: night, day, smog, search in three languages, compass, shared links, the yurt, landmarks.
+- The page: night, day, smog, search in three languages, compass, shared links, the yurt, nine landmarks.
 - The repository: README in three languages, licences, tests, Pages workflow, link previews.
 
 Nothing has been published or pushed.
@@ -54,7 +54,18 @@ city["buildings"], city["terrain"], city["roads"], city["rails"], city["rivers"]
 
 ## Before publishing
 
-- Create the repository Talentless-Studio/almaty-3d, push `main`, choose "GitHub Actions" as the source in Settings, Pages. The workflow tests, builds and deploys; it has not run yet.
+Only after the owner's yes. The first two lines of `gh` go one right after the other: the build takes longer than turning Pages on, so the first run can already deploy.
+
+```
+git rm STATUS.md && git commit -m "Remove the working note"
+gh repo create Talentless-Studio/almaty-3d --public --source . --push --homepage https://talentless-studio.github.io/almaty-3d/ --description "A 3D map of Almaty that runs in a browser, built from OpenStreetMap"
+gh api -X POST repos/Talentless-Studio/almaty-3d/pages -f build_type=workflow
+gh run watch -R Talentless-Studio/almaty-3d
+gh workflow run pages.yml -R Talentless-Studio/almaty-3d      # only if that run was red at "deploy"
+curl -sI https://talentless-studio.github.io/almaty-3d/ | head -1
+```
+
+- The workflow tests, builds and deploys; it has never run. The page of the runs shows the name of the GitHub account that pushed, the commits are signed Talentless Studio.
 - The address https://talentless-studio.github.io/almaty-3d/ stands in the READMEs, in the link previews of `web/index.html` and in `package.json`. The code link in the "About" card goes to the repository.
 - Open the page on a real iPhone, on an Android phone and inside TikTok and Instagram. None of that has been done.
 - Somebody who grew up with Kazakh should read `web/src/ui/text.ts` and README.kk.md.
