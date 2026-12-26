@@ -35,6 +35,17 @@ def join(mid, tmp):
     print(out, sh.size, out.stat().st_size // 1024, 'KB')
 
 
+def terrain(meta, span=1500, step=20):
+    """Ground of the map round a model that stands in the mountains: the repository's elevation grid in the frame of the model."""
+    import numpy as np
+    sys.path.insert(0, str(HERE.parent / 'blender'))
+    from import_almaty import Ground, project
+    n = 2 * span // step + 1; a = np.linspace(-span, span, n); x, y = np.meshgrid(a, a); t = math.radians(meta['rotation_deg']); x0, y0 = project(meta['lon'], meta['lat'])
+    g = Ground(); z = g.at(x0 + x * math.cos(t) - y * math.sin(t), y0 + x * math.sin(t) + y * math.cos(t)) - float(g.at(np.array(x0), np.array(y0)))
+    quads = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(n - 1) for i in range(n - 1)]
+    return np.stack([x, y, z], -1).reshape(-1, 3).tolist(), quads
+
+
 def render(mid, tmp, want):
     import bpy
     from mathutils import Vector
@@ -46,7 +57,7 @@ def render(mid, tmp, want):
     bpy.ops.import_scene.gltf(filepath=str(HERE / 'out' / f'{mid}.glb'))
     obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     pts = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]
-    pts = [v for v in pts if v.z >= -.01]
+    pts = [v for v in pts if v.z >= -.01]                    # foundations do not count
     lo = Vector([min(v[i] for v in pts) for i in range(3)]); hi = Vector([max(v[i] for v in pts) for i in range(3)])
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE'
@@ -57,11 +68,15 @@ def render(mid, tmp, want):
     sc.view_settings.view_transform = 'Standard'
     sc.render.image_settings.file_format = 'PNG'
     # ground
-    size = (hi - lo).length * 12
-    me = bpy.data.meshes.new('ground'); me.from_pydata([(-size, -size, 0), (size, -size, 0), (size, size, 0), (-size, size, 0)], [], [(0, 1, 2, 3)])
+    size = (hi - lo).length * 12; hills = getattr(mod, 'TERRAIN', False)
+    me = bpy.data.meshes.new('ground'); v, f = terrain(mod.META) if hills else ([(-size, -size, 0), (size, -size, 0), (size, size, 0), (-size, size, 0)], [(0, 1, 2, 3)])
+    me.from_pydata(v, [], f); me.shade_smooth()
     gr = bpy.data.objects.new('ground', me); sc.collection.objects.link(gr)
     gm = bpy.data.materials.new('ground'); gb = next(n for n in gm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    gb.inputs['Roughness'].default_value = 1; me.materials.append(gm)
+    gb.inputs['Roughness'].default_value = 1; me.materials.append(gm); soil = (.33, .36, .30, 1)
+    if hills:                                                # the hillside goes on in the colour of the model's own ground
+        from kit import srgb
+        soil = tuple(srgb(mod.COLOURS['ground'][0]))[:3] + (1,)
     w = bpy.data.worlds.new('w'); sc.world = w
     bg = next((n for n in w.node_tree.nodes if n.type == 'BACKGROUND'), None)
     if bg is None:
@@ -96,7 +111,7 @@ def render(mid, tmp, want):
             corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
             dist = max(max(abs((c - tgt).dot(right)) / fx, abs((c - tgt).dot(up)) / fy) - (c - tgt).dot(fwd) for c in corners) * 1.05 * s.get('zoom', 1)
         co.location = tgt + d * dist
-        if co.location.z < 1.6 and s['el'] < 20:
+        if co.location.z < 1.6 and s['el'] < 20 and not hills:
             co.location.z = 1.6
         if 'z' in s:                                         # eye level of a photographer
             co.location.z = s['z']
@@ -114,7 +129,7 @@ def render(mid, tmp, want):
             gb.inputs['Base Color'].default_value = (.05, .06, .08, 1)
         else:
             sun.energy, sun.color = 3.1, (1, .955, .88); bg.inputs[0].default_value = (.62, .69, .80, 1); bg.inputs[1].default_value = .85
-            gb.inputs['Base Color'].default_value = (.33, .36, .30, 1)
+            gb.inputs['Base Color'].default_value = soil
         for m, (n, p) in emits.items():
             n.inputs['Emission Strength'].default_value = p if night else 0
         sc.render.filepath = str(pathlib.Path(tmp) / f'{mid}_{name}.png')

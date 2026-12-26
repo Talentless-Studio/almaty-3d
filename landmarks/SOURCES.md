@@ -122,3 +122,25 @@ State after the fire of January 2022 and the restoration of 2023.
 | Courtyard fronts, hall between the wings, stair towers | plan from OSM, heights as tagged there (16 and 21 m), windows not found, estimated | |
 | East side entrance | not found, taken as a mirror of the west one | |
 | Colours | estimated from the photos | |
+
+## medeu: Medeu ice rink
+
+State of 2022 to 2025. The rink has been closed for a reconstruction since the end of 2025 (https://www.zakon.kz/stati/6502171-tishina-na-vysote-1691-metra-kak-idet-rekonstruktsiya-vysokogornogo-katka-medeu--fotoreportazh.html).
+
+| What | Value | Source |
+|---|---|---|
+| Altitude 1691 m, 10,500 m² of ice, artificial ice since 1972, 8,500 seats | as published | https://en.wikipedia.org/wiki/Medeu |
+| Plan, position, rotation, outline of the ice | OSM ways 171504550 (stadium) and 1453886186 (ice). The ice of the model is 10,650 m² | OpenStreetMap |
+| Published heights of the pylon, slab, stands | not found | |
+| Heights used, above the ice: pylon 44.4 m (54 m from its foot), slab with the skaters 4.4 to 14.6 m, upper stand to 17.3 m, curved building 7.2 m, gallery of the left stand 13.4 m, back wall 9.5 m, street -13.5 m | measured: seven photos solved together with the OSM plan (358 measurements, most within 4 px); an error of about 0.5 m, up to 1 m on the river side | «Медеу, Алматы, 2023 жылғы қаңтар (1).jpg» and «(2).jpg», «Каток "Медеу". 2017-07.jpg» (Wikimedia Commons), http://www.iapn.kz/articles/architecture/pomenyaetsya_li_oblik_katka_medeu_posle_restavratsii_/, https://sxodim.com/almaty/place/vysokogornyj-katok-medeu, https://www.kt.kz/rus/state/v_2025_godu_v_almaty_planiruyut_nachat_rekonstruktsiyu_katka_1377973707.html, https://orda.kz/kak-izmenitsja-katok-medeu-posle-rekonstrukcii-397472/ |
+| Slab: 26 panels, two skaters, three tracks and a snowflake | outline traced on the photo of January 2023, turned to the plane of the slab | same |
+| Pylon: three-sided, panels 1.57 m high, «Мұз айдыны / Ледовый стадион / Медеу» | counted and measured on the photo of July 2017 and on drone photos | same |
+| Bowl with wedge relief, 19 flagpoles, stairs of 3 flights on both sides | counted on the same photos and on «Барельеф на входе катка Медео.jpg» (Wikimedia Commons) | same |
+| Seven lattice masts with 40 lamps each | positions and heights from 3 or 4 photos each; the lamps counted on the photo of 2017 | same |
+| River side: 22 bays of 5.5 m, shelf with folded underside, openings in a leaning wall | photo of July 2017 | same |
+| Terrace building over the street, kiosk | OSM and the drone photos | same |
+| Night light: cold white floodlights, white light on the slab and on the bowl | photos | «Высокогорный спортивный комплекс Медеу. Вид с парковки.jpg», «... Вид с подножья плотины.jpg» (Wikimedia Commons), https://depositphotos.com/ru/photo/medeo-medeu-rink-in-almaty-58190783.html |
+| Rows of seats (10 + 10 on the right, 11 on the left, 12 in the bend) | counted where visible, the rest estimated | |
+| Rear of the right stand, ground floor on the river side, windows of the curved building | estimated | |
+| Colours | estimated from the photos | |
+| The dam above the rink | not modelled: it is a rock-fill slope and already part of the elevation grid | |

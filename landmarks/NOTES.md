@@ -59,3 +59,12 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - Night: `floodlit` = fins and piers of the front, UV v = height 0..1, so a shader can fade the light upwards; `soffit` and `trim` are lit from below.
 - The state emblem is simplified on purpose.
 - `_hi` has flutes and cornice ribs at the true spacing.
+
+## medeu
+- Front (-Y) = north-west, down the gorge to the city; +X is the hill, -X the river. `height_m` 54 is the pylon from its foot.
+- **The ground.** The elevation grid of the map runs evenly through the rink (18 m lower in front, 12 m higher at the back), so the ice lies 9 m above the ground at the origin (`LIFT` in the script) and nothing of the terrain shows through it. The model brings its own hillside: slot `ground`, the slope under the street and the bank with the masts on the right; give it the colour of the terrain. Checked against the 30 m and the 64 m grid. If the terrain gets flattened here one day, set `LIFT` to 0 and drop `embankment()`.
+- The service road in front (way 171504572) and the road behind the bend (way 171504570) stay free. Footways and steps that OSM draws inside the stadium end up under the model: drop them if they show.
+- The kiosk on the terrace (way 771898164) and the houses 171504552, 171504561, 1513478931 are not part of the model.
+- `ice` glows a little at night, as under the floodlights; `floodlit` = slab and bowl; `floodlight` = lamps of the masts; `red` = the letters, weakly lit.
+- The half-moon at the back is snow, the one in front is dark (a cafe in winter).
+- The sheet of this model is rendered on the elevation grid of the repository (`TERRAIN = True`, see `sheet.py`).

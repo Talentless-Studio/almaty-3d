@@ -377,5 +377,46 @@
    "floodlit",
    "cornice"
   ]
+ },
+ {
+  "glb_hi": "landmarks/out/medeu_hi.glb",
+  "triangles_hi": 24660,
+  "id": "medeu",
+  "name_kk": "Медеу мұз айдыны",
+  "name_ru": "Каток Медеу",
+  "name_en": "Medeu ice rink",
+  "lon": 77.05906575,
+  "lat": 43.157472025,
+  "rotation_deg": 219.409,
+  "height_m": 54.0,
+  "osm_ids": [
+   "way/171504550",
+   "way/1453886186"
+  ],
+  "glb": "landmarks/out/medeu.glb",
+  "triangles": 19369,
+  "slots": [
+   "wall",
+   "stone",
+   "concrete",
+   "glass",
+   "window_lit",
+   "gold",
+   "roof",
+   "metal",
+   "dark",
+   "red",
+   "white",
+   "blue",
+   "snow",
+   "ice",
+   "floodlit",
+   "floodlight",
+   "bench",
+   "bronze",
+   "ground",
+   "steps",
+   "wood"
+  ]
  }
 ]
