@@ -301,6 +301,8 @@ export class Ui {
         }),
       );
       card.showModal();
+      // the browser goes to the first link, which is at the end of the text
+      $('card-text').scrollTop = 0;
     };
     $('card-close').onclick = () => card.close();
     card.onclick = (e) => {

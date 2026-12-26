@@ -61,7 +61,8 @@ export const decimal = (n: number, tongue: Tongue) => String(Math.round(n * 10) 
 export const date = (iso: string, tongue: Tongue) => {
   const d = new Date(iso);
   if (tongue === 'kk') return `${d.getUTCFullYear()} жылғы ${d.getUTCDate()} ${KAZAKH_MONTHS[d.getUTCMonth()]}`;
-  return d.toLocaleDateString(tongue === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // Russian dates end in "г.", which looks odd before a full stop
+  return d.toLocaleDateString(tongue === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/\s*г\.$/, ' года');
 };
 
 /** 1 здание, 2 здания, 5 зданий */
