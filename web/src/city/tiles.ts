@@ -145,7 +145,7 @@ export function buildTile(bytes: Uint8Array, ground: GroundData, hidden: Set<num
     wallIndex: vertices < 65536 ? Uint16Array.from(index) : Uint32Array.from(index),
     low,
     high,
-    buildings: n,
+    buildings: info.reduce((sum, i) => sum + (i & 8 ? 0 : 1), 0), // a building of several parts counts once
     spots,
     ids: Float64Array.from(id),
   };

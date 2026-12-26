@@ -12,7 +12,7 @@ uniform vec2 uSmog;       // amount, how far north the wind has pushed its edge 
 uniform float uDim;       // 1 = everything as usual, near 0 = only the chosen house is lit
 uniform vec3 uMoon;
 uniform vec3 uSun;
-uniform sampler2D uMap;   // painted from the roads and the land use: green, built up, water, street light
+uniform sampler2D uMap;   // painted from above: green, shadows of the buildings, water, street light
 uniform vec4 uMapBox;     // west, south, 1 / width
 uniform sampler2D uNear;  // the same for the neighbourhood of the camera, sharper
 uniform vec4 uNearBox;
@@ -45,9 +45,9 @@ vec3 skyColour(vec3 d) {
   night += vec3(0.034, 0.013, 0.014) * west * west * west * exp(-h * 9.0);
 
   float toSun = max(dot(d, uSun), 0.0);
-  vec3 day = mix(vec3(0.105, 0.235, 0.52), vec3(0.42, 0.58, 0.80), exp(-h * 3.0));
-  day = mix(day, vec3(0.86, 0.87, 0.88), exp(-h * 9.0));
-  day += vec3(1.0, 0.62, 0.32) * (pow(toSun, 6.0) * 0.16 + pow(toSun, 60.0) * 0.45) * (0.35 + exp(-h * 5.0));
+  vec3 day = mix(vec3(0.085, 0.215, 0.56), vec3(0.34, 0.55, 0.88), exp(-h * 3.0));
+  day = mix(day, vec3(0.80, 0.88, 0.98), exp(-h * 9.0));
+  day += vec3(1.0, 0.66, 0.36) * (pow(toSun, 5.0) * 0.30 + pow(toSun, 60.0) * 0.55) * (0.30 + exp(-h * 5.0));
   return mix(day, night, uNight);
 }
 
@@ -65,7 +65,7 @@ vec3 air(vec3 colour, vec3 p) {
   vec3 way = p - uEye;
   float len = length(way);
   vec3 dir = way / max(len, 1e-3);
-  float clean = mix(3.1e-5, 2.5e-5, uNight);
+  float clean = mix(2.1e-5, 2.5e-5, uNight);
   float depth = len * clean * thin(uEye.z - 650.0, p.z - 650.0, 900.0);
   vec3 haze = skyColour(vec3(dir.xy, 0.012));
   haze += LAMP * textureLod(uMap, (p.xy - uMapBox.xy) * uMapBox.z, 6.0).a * 0.050 * uNight * uDim;
@@ -96,7 +96,7 @@ vec3 air(vec3 colour, vec3 p) {
 vec3 daylight(vec3 n, float moonShade, float sunShade, float open) {
   float up = 0.5 + 0.5 * n.z;
   vec3 night = vec3(0.082, 0.122, 0.232) * max(dot(n, uMoon), 0.0) * moonShade + vec3(0.0052, 0.0084, 0.0190) * up * open;
-  vec3 day = vec3(1.95, 1.52, 1.12) * max(dot(n, uSun), 0.0) * sunShade + vec3(0.26, 0.36, 0.55) * up * open + vec3(0.12, 0.10, 0.09) * (1.0 - up);
+  vec3 day = vec3(4.10, 3.42, 2.62) * max(dot(n, uSun), 0.0) * sunShade + vec3(0.30, 0.44, 0.74) * up * open + vec3(0.26, 0.24, 0.23) * (1.0 - up);
   return mix(day, night, uNight);
 }
 `;
@@ -147,12 +147,13 @@ void main() {
   float wood = max(land.r, belt * step(1200.0, vPos.z)) * smoothstep(0.30, 0.55, fine.w * 0.6 + mid.w * 0.4 + land.r * 0.22);
   body = mix(body, vec3(0.022, 0.034, 0.036), wood * 0.90);
   // trampled snow, cars, bare trees: the city floor is darker than the fields
-  float town = smoothstep(0.03, 0.42, land.g + land.a * 0.8) * (1.0 - land.r * 0.7);
-  body = mix(body, vec3(0.185, 0.190, 0.215) * (0.75 + 0.5 * fine.w), town * 0.88);
+  float dense = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 2.5).g;
+  float town = smoothstep(0.03, 0.42, dense + land.a * 0.8) * (1.0 - land.r * 0.7);
+  body = mix(body, mix(vec3(0.50, 0.52, 0.55), vec3(0.185, 0.190, 0.215), uNight) * (0.75 + 0.5 * fine.w), town * 0.88);
   body = mix(body, vec3(0.055, 0.085, 0.115), land.b);
 
-  float open = vOpen * (1.0 - 0.45 * smoothstep(0.25, 1.0, land.g));
-  vec3 colour = body * daylight(n, light.z, light.w, open);
+  float open = vOpen * (1.0 - 0.35 * land.g - 0.25 * dense);
+  vec3 colour = body * daylight(n, light.z * (1.0 - land.g), light.w * (1.0 - land.g), open);
   // street light lying on the snow
   float street = land.a * land.a * 0.55 + land.a * 0.10;
   colour += body * LAMP * street * 1.55 * uNight * uDim;
@@ -187,6 +188,9 @@ uniform mat4 projectionMatrix;
 uniform vec2 uTile;       // number of this tile, how far its houses have grown (0..1)
 uniform vec2 uPick;       // tile and slot of the chosen house, -1 when there is none
 ${HOUSE_VARYINGS('out')}
+#ifdef MAP
+uniform vec2 uShade;      // where the shadow of a point one metre up falls
+#endif
 void who(float look, float slot) {
   float l = look < 0.0 ? look + 65536.0 : look;
   float kind = mod(l, 16.0);
@@ -241,6 +245,9 @@ void main() {
     vFace = vec4(normalize(vec3(vec2(d.y, -d.x) * rise, run)), 0.0);
   }
   vPos = modelMatrix[3].xyz + p;
+#ifdef MAP
+  vPos.xy += uShade * max(p.z - base, 0.0);
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
 }
 `;
@@ -266,6 +273,9 @@ void main() {
   float turn = aBody.w / 65536.0 * 6.283185307;
   vFace = roof ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(cos(turn), sin(turn), 0.0, max(aPoint.w * 0.1, 0.01));
   vWall = vec4(vPos.xy, vPos.z + 3.0, height * uTile.y);
+#ifdef MAP
+  if (roof) vPos.xy += uShade * height;
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
 }
 `;
@@ -278,11 +288,11 @@ const float HOUSE = 0.0, FLATS = 1.0, SHOP = 2.0, OFFICE = 3.0, INDUSTRY = 4.0, 
 
 vec3 paint(float kind, float r) {
   float q = fract(r * 7.31);
-  if (kind == FLATS) return q < 0.30 ? vec3(0.55, 0.50, 0.42) : q < 0.52 ? vec3(0.62, 0.60, 0.56) : q < 0.72 ? vec3(0.56, 0.44, 0.34) : q < 0.88 ? vec3(0.44, 0.46, 0.49) : vec3(0.60, 0.47, 0.42);
+  if (kind == FLATS) return q < 0.28 ? vec3(0.60, 0.50, 0.34) : q < 0.48 ? vec3(0.62, 0.60, 0.56) : q < 0.68 ? vec3(0.58, 0.40, 0.27) : q < 0.82 ? vec3(0.40, 0.45, 0.50) : q < 0.92 ? vec3(0.62, 0.41, 0.35) : vec3(0.45, 0.53, 0.47);
   if (kind == SHOP || kind == OFFICE) return q < 0.5 ? vec3(0.36, 0.41, 0.46) : q < 0.8 ? vec3(0.60, 0.60, 0.60) : vec3(0.46, 0.38, 0.32);
   if (kind == SCHOOL || kind == HEALTH) return q < 0.5 ? vec3(0.64, 0.58, 0.46) : vec3(0.64, 0.63, 0.60);
   if (kind == INDUSTRY) return vec3(0.46, 0.47, 0.49);
-  return q < 0.3 ? vec3(0.60, 0.56, 0.48) : q < 0.55 ? vec3(0.50, 0.33, 0.25) : q < 0.8 ? vec3(0.62, 0.61, 0.59) : vec3(0.42, 0.44, 0.40);
+  return q < 0.3 ? vec3(0.62, 0.54, 0.40) : q < 0.55 ? vec3(0.50, 0.29, 0.20) : q < 0.8 ? vec3(0.62, 0.61, 0.59) : vec3(0.40, 0.45, 0.40);
 }
 
 /** Colour of a lit window. Almaty glows warm, with some cold kitchens and the odd plant lamp. */
@@ -373,7 +383,8 @@ void main() {
     float seam = kind == FLATS ? (1.0 - 0.10 * (1.0 - blur) * step(f.y, 0.045)) : 1.0;
     vec3 pane = mix(vec3(0.055, 0.070, 0.090), skyColour(reflect(normalize(vPos - uEye), n)) * 0.75, 0.55);
     float share2 = mix(glass, 4.0 * half_.x * half_.y * (1.0 - blind) * (body ? 1.0 : 0.0), blur);
-    colour = base * seam * daylight(n, 1.0, 1.0, 0.85);
+    float shade = 1.0 - around.g * smoothstep(13.0, 3.0, v);
+    colour = base * seam * daylight(n, shade, shade, 0.85);
     colour = mix(colour, pane, share2 * mix(0.80, 0.45, uNight));
     colour += base * LAMP * street * 1.25 * exp(-max(v, 0.0) / 9.0) * uNight * uDim;
     glow = windows * uNight;
@@ -386,7 +397,7 @@ void main() {
   } else {
     // snow on the roof, sheet metal showing through on the steep ones
     float q = fract(r * 11.3);
-    vec3 metal = q < 0.35 ? vec3(0.20, 0.105, 0.085) : q < 0.55 ? vec3(0.095, 0.145, 0.120) : q < 0.75 ? vec3(0.13, 0.15, 0.19) : vec3(0.23, 0.22, 0.22);
+    vec3 metal = q < 0.38 ? vec3(0.26, 0.095, 0.065) : q < 0.58 ? vec3(0.070, 0.150, 0.105) : q < 0.75 ? vec3(0.085, 0.125, 0.22) : vec3(0.23, 0.22, 0.22);
     float bare = smoothstep(0.985, 0.90, n.z) * (0.30 + 0.5 * fract(r * 23.9));
     vec3 snow = mix(vec3(0.30, 0.33, 0.38), vec3(0.62, 0.68, 0.77), fract(r * 5.17)) * mix(1.0, 0.72, uNight);
     vec3 base = mix(snow, metal, bare);
@@ -556,7 +567,7 @@ void main() {
 }
 `;
 
-/** Footprints painted into the map: where it is built up. */
+/** Buildings painted into the map, flattened along the light: their footprint and their shadow. */
 export const FOOTPRINT_FRAGMENT = /* glsl */ `
 precision highp float;
 out vec4 fragColour;

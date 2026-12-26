@@ -53,7 +53,8 @@ interface Tile {
 
 const unit = (v: Vec3): Vector3 => new Vector3(...v).normalize();
 export const MOON: Vec3 = [-0.66, 0.52, 0.30];
-export const SUN: Vec3 = [-0.86, -0.12, 0.42];
+/** Low in the south-west. In late December it would set here; the light of late February looks better. */
+export const SUN: Vec3 = [-0.80, -0.50, 0.33];
 const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3 };
 
 export class City {
@@ -423,6 +424,7 @@ class Painter {
   private feet: [RawShaderMaterial, RawShaderMaterial];
   private box = new Vector4(0, 0, 0, 0);
   private stale = true;
+  private shade = { value: new Vector2() };
   private renderer: WebGLRenderer;
   private city: City;
 
@@ -437,7 +439,7 @@ class Painter {
     // light adds up where streets meet, everything else keeps the larger value
     this.strip = Object.assign(paint(city.material(STRIP_VERTEX, STRIP_FRAGMENT, {}, { MAP: '' })), { blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor });
     this.land = paint(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: `precision highp float;${LAND_VERTEX}`, fragmentShader: LAND_FRAGMENT }));
-    const foot = (vertex: string) => paint(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) } }));
+    const foot = (vertex: string) => paint(city.material(vertex, FOOTPRINT_FRAGMENT, { uTile: { value: new Vector2(0, 1) }, uShade: this.shade }, { MAP: '' }));
     this.feet = [foot(BOX_VERTEX), foot(WALL_VERTEX)];
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(0, 0, 9000);
@@ -475,6 +477,9 @@ class Painter {
   }
 
   private paint(target: WebGLRenderTarget, box: Vector4): void {
+    const { uNight, uMoon, uSun } = this.city.uniforms;
+    const light = uNight.value > 0.5 ? uMoon.value : uSun.value;
+    this.shade.value.set(-light.x / light.z, -light.y / light.z);
     const width = 1 / box.z;
     const c = this.camera;
     [c.left, c.right, c.bottom, c.top] = [box.x, box.x + width, box.y, box.y + width];

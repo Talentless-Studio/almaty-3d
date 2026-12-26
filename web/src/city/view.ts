@@ -71,8 +71,8 @@ vec3 agx(vec3 c) {
   c = 15.5 * c4 * c2 - 40.14 * c4 * c + 31.96 * c4 - 6.868 * c2 * c + 0.4298 * c2 + 0.1191 * c - 0.00232;
   // a little more contrast and colour than the neutral curve
   float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = pow(max(c, 0.0), vec3(mix(1.16, 1.36, uNight)));
-  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.22, 1.38, uNight));
+  c = pow(max(c, 0.0), vec3(mix(1.72, 1.36, uNight)));
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.42, 1.38, uNight));
   return clamp(AGX_OUT * c, 0.0, 1.0); // display values already
 }
 
@@ -172,7 +172,7 @@ export class View {
     const f = shaders.final.uniforms;
     f.uScene.value = this.target.texture;
     f.uGlow.value = from;
-    f.uExposure.value = Math.exp(Math.log(0.92) + (Math.log(3.0) - Math.log(0.92)) * this.night);
+    f.uExposure.value = Math.exp(Math.log(1.75) + (Math.log(3.0) - Math.log(1.75)) * this.night);
     f.uStrength.value = 0.05 + 0.15 * this.night;
     f.uNight.value = this.night;
     this.pass(shaders.final, null);
