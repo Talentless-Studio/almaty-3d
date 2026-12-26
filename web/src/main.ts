@@ -45,12 +45,13 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
 
 let view: View;
 try {
+  if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
   view = new View(canvas);
 } catch (error) {
   ui.message(ui.text.noWebgl);
   throw error;
 }
-const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 2, plan: 1024, trees: [620, 8.5] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 2, plan: 1024, trees: [820, 9] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 
@@ -210,6 +211,14 @@ rig.onTap = async (x, y) => {
 };
 
 // ------------------------------------------------------------ links
+
+// a phone may take the graphics away from a page in the background; everything worth keeping is in the address
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  const again = () => performance.now() > 15000 && location.reload();
+  if (document.hidden) addEventListener('visibilitychange', again, { once: true });
+  else setTimeout(again, 1000);
+});
 
 let writing = 0;
 function remember(): void {

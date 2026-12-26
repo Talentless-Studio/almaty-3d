@@ -16,6 +16,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./src/style.css">
+<script>
+  // the first files set out before the program does
+  window.early = {};
+  for (const name of ['index.json', 'landmarks.json', 'ground.bin', 'roads-main.bin', 'land.bin'])
+    early[name] = fetch('./data/' + name).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+</script>
 </head>
 <body>
 <canvas id="city" tabindex="0"></canvas>

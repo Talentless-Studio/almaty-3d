@@ -1,6 +1,6 @@
 /** From the scene to the screen: an HDR picture, the glow around bright windows, tone mapping. */
 import {
-  BufferAttribute, BufferGeometry, Camera, GLSL3, HalfFloatType, LinearFilter, Mesh, type PerspectiveCamera, RawShaderMaterial, RGBAFormat, Scene, type Texture, Vector2, WebGLRenderer, WebGLRenderTarget,
+  BufferAttribute, BufferGeometry, Camera, GLSL3, HalfFloatType, LinearFilter, Mesh, type PerspectiveCamera, RawShaderMaterial, RGBAFormat, Scene, type Texture, UnsignedByteType, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 
 const FULL = /* glsl */ `
@@ -112,9 +112,12 @@ export class View {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
-    this.target = new WebGLRenderTarget(4, 4, { samples: 4, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter });
+    const gl = this.renderer.getContext();
+    // light brighter than white needs these; without them the picture is plainer, but it is there
+    const type = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? HalfFloatType : UnsignedByteType;
+    this.target = new WebGLRenderTarget(4, 4, { samples: 4, type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter });
     for (let i = 0; i < LEVELS; i++) {
-      const make = () => new WebGLRenderTarget(4, 4, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+      const make = () => new WebGLRenderTarget(4, 4, { type, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
       this.down.push(make());
       if (i < LEVELS - 1) this.up.push(make());
     }

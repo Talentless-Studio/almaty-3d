@@ -9,6 +9,7 @@ import {
   BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
 import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
+import type { Source } from './load.ts';
 import { buildYurt, lightKind, MARK_FRAGMENT, MARK_VERTEX, type MarkMesh } from './marks.ts';
 import { noiseTexture } from './noise.ts';
 import type { StripBlock } from './strips.ts';
@@ -82,6 +83,13 @@ const unit = (v: Vec3): Vector3 => new Vector3(...v).normalize();
 export const MOON: Vec3 = [-0.66, 0.52, 0.30];
 /** Low in the south-west. In late December it would set here; the light of late February looks better. */
 export const SUN: Vec3 = [-0.80, -0.50, 0.33];
+declare global {
+  interface Window {
+    /** downloads that index.html has started */
+    early?: Record<string, Promise<ArrayBuffer | null>>;
+  }
+}
+
 const SCREEN_ORDER = { house: 0, ground: 1, sky: 2, road: 3, beam: 4 };
 
 export class City {
@@ -191,11 +199,17 @@ export class City {
 
   /** The ground and the main roads: enough for a first picture. */
   async start(): Promise<void> {
-    const index = fetch(`${this.base}index.json`).then((r) => r.json() as Promise<Index>);
-    const marks = fetch(`${this.base}landmarks.json`).then((r) => r.json() as Promise<Mark[]>).catch(() => []);
-    const ground = this.crew.do<{ ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }>({ kind: 'ground', url: `${this.base}ground.bin` });
-    const main = this.crew.do<StripBlock[]>({ kind: 'strips', url: `${this.base}roads-main.bin` });
-    const land = this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', url: `${this.base}land.bin` });
+    // index.html asks for these files before the program has arrived
+    const early = async (name: string): Promise<Source> => (await window.early?.[name]) ?? `${this.base}${name}`;
+    const json = async <T>(name: string): Promise<T> => {
+      const file = await early(name);
+      return typeof file === 'string' ? (await fetch(file)).json() : JSON.parse(new TextDecoder().decode(file));
+    };
+    const index = json<Index>('index.json');
+    const marks = json<Mark[]>('landmarks.json').catch(() => []);
+    const ground = early('ground.bin').then((from) => this.crew.do<{ ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }>({ kind: 'ground', from }));
+    const main = early('roads-main.bin').then((from) => this.crew.do<StripBlock[]>({ kind: 'strips', from }));
+    const land = early('land.bin').then((from) => this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', from }));
     this.marks = [...(await marks), YURT];
     void this.crew.do({ kind: 'hide', ids: this.marks.flatMap((m) => m.ids) });
     this.index = await index;
@@ -213,7 +227,7 @@ export class City {
   /** Models of the landmarks, the tallest first. */
   async addMarks(): Promise<void> {
     for (const m of this.marks) {
-      this.addMark(m, m === YURT ? buildYurt() : await this.crew.do<MarkMesh>({ kind: 'mark', url: `${this.base}landmarks/${m.id}.bin` }));
+      this.addMark(m, m === YURT ? buildYurt() : await this.crew.do<MarkMesh>({ kind: 'mark', from: `${this.base}landmarks/${m.id}.bin` }));
       this.onChange();
     }
   }
@@ -244,7 +258,7 @@ export class City {
   /** The rest of the roads, once the buildings around the camera are there. */
   async addSmallRoads(): Promise<void> {
     for (const name of ['roads-street', 'roads-service']) {
-      this.addStrips(await this.crew.do<StripBlock[]>({ kind: 'strips', url: `${this.base}${name}.bin` }));
+      this.addStrips(await this.crew.do<StripBlock[]>({ kind: 'strips', from: `${this.base}${name}.bin` }));
       this.painter.whole();
       this.onChange();
     }
@@ -291,7 +305,7 @@ export class City {
     if (!job) {
       this.loading.add(i);
       job = this.crew
-        .do<TileMesh>({ kind: 'tile', url: `${this.base}buildings/${this.index.tiles[i].key}.bin` })
+        .do<TileMesh>({ kind: 'tile', from: `${this.base}buildings/${this.index.tiles[i].key}.bin` })
         .then((data) => this.addTile(i, data))
         .finally(() => {
           this.loading.delete(i);

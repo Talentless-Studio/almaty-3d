@@ -23,7 +23,7 @@ export class Crew {
     const id = this.next++;
     return new Promise<T>((resolve, reject) => {
       this.waiting.set(id, { resolve: resolve as (v: never) => void, reject });
-      this.worker.postMessage({ id, job });
+      this.worker.postMessage({ id, job }, 'from' in job && typeof job.from !== 'string' ? [job.from] : []);
     });
   }
 }
