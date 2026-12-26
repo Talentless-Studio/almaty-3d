@@ -130,6 +130,7 @@ button {
   top: calc(12px + env(safe-area-inset-top));
   left: var(--edge);
   right: var(--edge);
+  z-index: 1;
   max-width: 410px;
 }
 
@@ -487,6 +488,13 @@ dialog p {
   }
 }
 @media (max-height: 520px) {
+  /* a phone on its side: the list needs the whole height */
+  [data-state='typing'] .bottom {
+    visibility: hidden;
+  }
+  #hits {
+    max-height: calc(100dvh - 118px);
+  }
   h1 {
     font-size: 25px;
   }
