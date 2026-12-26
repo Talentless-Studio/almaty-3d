@@ -11,6 +11,9 @@ import { type Found, Ui } from './ui/ui.ts';
 const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
 const TERRAIN = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
 const data = new URL('./data/', document.baseURI).href;
+const asked = new URLSearchParams(location.search);
+/** a camera move for recording instead of the page, see shot.ts */
+const shot = asked.get('shot');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 
@@ -47,7 +50,7 @@ try {
   ui.message(ui.text.noWebgl);
   throw error;
 }
-const city = new City(view.renderer, data, { detail: phone ? 2 : 1.1, plan: phone ? 1024 : 2048, trees: phone ? [620, 8.5] : [1100, 7.5] });
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 2, plan: 1024, trees: [620, 8.5] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 
@@ -267,7 +270,7 @@ function resize(): void {
   rig.resize(innerWidth / innerHeight);
   wake();
 }
-addEventListener('resize', resize);
+if (!shot) addEventListener('resize', resize);
 
 let awake = 0;
 /** Something changes: draw at full speed for a while. */
@@ -356,9 +359,12 @@ try {
   ui.message(ui.text.offline);
   throw error;
 }
-rig.set({});
-requestAnimationFrame(frame);
-canvas.classList.add('ready');
-void open(link);
-void city.addMarks().then(() => city.addSmallRoads()).then(() => index());
 Object.assign(window, { app: { city, rig, view, ui, setDay, setSmog } });
+if (shot) await import('./shot.ts').then(({ shoot }) => shoot(shot, asked.get('size'), { city, rig, view }));
+else {
+  rig.set({});
+  requestAnimationFrame(frame);
+  canvas.classList.add('ready');
+  void open(link);
+  void city.addMarks().then(() => city.addSmallRoads()).then(() => index());
+}

@@ -327,7 +327,7 @@ vec3 paint(float kind, float r) {
 vec3 lampOf(float r) {
   if (r < 0.62) return mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.64, 0.30), r / 0.62);
   if (r < 0.86) return vec3(1.0, 0.80, 0.55);
-  if (r < 0.975) return vec3(0.78, 0.90, 1.0);
+  if (r < 0.987) return vec3(0.78, 0.90, 1.0);
   return vec3(1.0, 0.30, 0.80);
 }
 
@@ -667,7 +667,7 @@ void main() {
   float yard = smoothstep(0.03, 0.12, dense) * (1.0 - smoothstep(0.30, 0.50, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.26;
   // woods are dense, parks and streets are not
   float chance = max(max(land.r > 0.8 ? 0.80 : land.r > 0.57 ? 0.40 : land.r > 0.5 ? 0.70 : land.r * 0.8, wild), yard);
-  if (r > chance) return;
+  if (r > chance || land.b > 0.1) return;
   bool spruce = z > 1250.0 ? r2 < 0.86 : land.r > 0.58 && r3 < 0.24;
   float size = (spruce ? 8.0 + 9.0 * r3 : land.r > 0.1 ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
   float wide = size * (spruce ? 0.19 : land.r > 0.1 ? 0.235 : 0.34) * (0.80 + 0.45 * r2);

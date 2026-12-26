@@ -111,6 +111,13 @@ export class Rig {
     this.place(dt);
   }
 
+  /** Exactly this view over ground of this height, for a camera that is led from outside. */
+  look(pose: Pose, z: number): void {
+    Object.assign(this.pose, pose);
+    this.z = z;
+    this.aim();
+  }
+
   private fit(): void {
     const p = this.pose;
     p.x = clamp(p.x, LIMIT.x);
@@ -121,11 +128,15 @@ export class Rig {
   }
 
   private place(dt = 1): void {
-    const { x, y, distance, heading, tilt } = this.pose;
-    const ground = this.height(x, y);
+    const ground = this.height(this.pose.x, this.pose.y);
     // the point the camera turns around follows the ground softly
     this.z += (ground - this.z) * (1 - Math.exp(-dt * 6));
     if (Math.abs(ground - this.z) > 400) this.z = ground;
+    this.aim();
+  }
+
+  private aim(): void {
+    const { x, y, distance, heading, tilt } = this.pose;
     const [h, t] = [heading * RAD, tilt * RAD];
     const c = this.camera;
     c.position.set(x - Math.sin(h) * Math.cos(t) * distance, y - Math.cos(h) * Math.cos(t) * distance, this.z + Math.sin(t) * distance);
