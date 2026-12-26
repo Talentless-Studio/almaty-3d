@@ -84,3 +84,22 @@ State after the reconstruction of 2010 and 2011 (before it the whole roof was go
 | Light line along the seam at night | seen on one photo | https://www.facebook.com/ritzcarltonalmaty/posts/the-esentai-tower-reflecting-all-the-beauty-of-never-sleeping-city-hosting-the-b/1229207030584067/ |
 | North-west end, foot of the white blade, outline of the south canopy, plant on the roof, masts | not found, estimated | |
 | Colours | estimated: the glass mirrors the sky, so every photo shows another blue | |
+
+## independence_monument: Independence Monument, Republic Square
+
+| What | Value | Source |
+|---|---|---|
+| Height of the stele | 28 m | https://liter.kz/vysota-svobody-1765435800/ |
+| Length of the whole memorial | 180 m (only the round square in the middle is modelled) | same |
+| Height of the figure on top | not found | |
+| Heights used | stele to 27.9 m, tip of the headdress 33.5 m: measured on a frontal photo, slab 26.4 to 26.8 ± 0.6 m and tip 32.0 to 32.4 ± 0.8 m above the plinth, plinth foot at 1.5 m. The camera comes from the OSM plan of the two residential towers behind (ways 1457790014 and 1457790015, the plan fits within 0.7 m) | «Площадь Республики в Алматы. Июль, 2015 года.JPG», https://commons.wikimedia.org/wiki/File:Площадь_Республики_в_Алматы._Июль,_2015_года.JPG |
+| Position, rotation 4.7°, round square of about 22 m radius | OSM way 334078355 and ways 1457552927 to 1457552931 (the plinth is drawn there as 3.45 × 3.8 m, on the photo it is 2.8 m wide) | OpenStreetMap |
+| Stele in the shape of a kulpytas; the Sage (sky), the Mother (earth), two children on foals; ten relief panels | as described | https://en.wikipedia.org/wiki/Golden_Warrior_Monument, https://welcome.kz/en/info-cities/almaty/independence-monument |
+| Places of the four statues, rings of steps, walls on a 19.4 m radius with pillars every 12.4° | measured on a drone photo and on the frontal photo | https://depositphotos.com/ru/photos/монумент-независимости-алматы.html |
+| Warrior and winged leopard from the side | drone photo | https://experience.tripster.ru/articles/almaty/ |
+| Warrior from the front, from below | photos | https://almaty.zagranitsa.com/place/18549/monument-nezavisimosti, «20141012 Kazakhstan 1376 Almaty.jpg», «Kazakhstan P9190563 423» (Wikimedia Commons) |
+| Relief walls, rider | «Kazakhstan P9190566 096», «Монумент Независимости, проспект Республики, Алма-Ата.jpg» | Wikimedia Commons |
+| Night light: warm orange floodlight | photo | https://kaganmedia.org/kz/Nomad/tauelsizdik-monumenti-qazaqstannyn-egemendigi-men-birliginin-simvoly-3450 |
+| Scenes in the panels, ornament of the shaft, medallions | estimated: free silhouettes in the spirit of the real ones, not copies | |
+| Heights of the steps | not found, estimated from the photos, about ±0.1 m each | |
+| Colours | estimated from the photos | |

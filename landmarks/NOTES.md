@@ -44,3 +44,10 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - `trim` = fins between the glass panes: from far away they only make the facade paler, so they can be dropped in a low-detail version. `base` and `metal2` = louvres of the service floors (brown on the city side, silver on the avenue side).
 - Night: `led` = the white line along the leaning seam, `window_lit` = rooms, `green` = the lobby wall lit from inside.
 - Sharp edges matter here (creases of 10 to 18 degrees): do not recompute normals with a wide smoothing angle.
+
+## independence_monument
+- Front (-Y) = south, Satpaev street and the old Government House. The warrior looks there too.
+- The round square with its steps, the four statues and the two walls of relief panels belong to the model (44 m across). z = 0 is the pavement on the south side; on the north side the outer steps go down to -0.33 m, so leave the terrain about 0.4 m lower there or let it cover them.
+- `metal` = dark bronze, `brass` = pale feathers of the wings, `gold` = plates of the headdress and the belt, `door` = granite of the pillars, `base` = polished granite.
+- Night: `wall`, `wall2` and `trim` glow orange, as under the real floodlights; the bronze only a little.
+- `_hi` has rounder figures and rings.

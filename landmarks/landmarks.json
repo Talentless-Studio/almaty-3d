@@ -281,5 +281,40 @@
   ],
   "glb_hi": "landmarks/out/esentai_tower_hi.glb",
   "triangles_hi": 18551
+ },
+ {
+  "id": "independence_monument",
+  "name_kk": "Тәуелсіздік монументі",
+  "name_ru": "Монумент Независимости",
+  "name_en": "Independence Monument",
+  "lon": 76.9454177,
+  "lat": 43.2385565,
+  "rotation_deg": 4.7,
+  "height_m": 33.5,
+  "osm_ids": [
+   "way/334078355",
+   "way/1457552927",
+   "way/1457552928",
+   "way/1457552929",
+   "way/1457552930",
+   "way/1457552931"
+  ],
+  "glb": "landmarks/out/independence_monument.glb",
+  "triangles": 26040,
+  "slots": [
+   "wall",
+   "wall2",
+   "trim",
+   "base",
+   "stone",
+   "concrete",
+   "gold",
+   "metal",
+   "dark",
+   "door",
+   "brass"
+  ],
+  "glb_hi": "landmarks/out/independence_monument_hi.glb",
+  "triangles_hi": 31296
  }
 ]
