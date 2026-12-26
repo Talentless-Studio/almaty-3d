@@ -144,3 +144,20 @@ State of 2022 to 2025. The rink has been closed for a reconstruction since the e
 | Rear of the right stand, ground floor on the river side, windows of the curved building | estimated | |
 | Colours | estimated from the photos | |
 | The dam above the rink | not modelled: it is a rock-fill slope and already part of the elevation grid | |
+
+## central_museum: Central State Museum of Kazakhstan
+
+| What | Value | Source |
+|---|---|---|
+| Built 1978 to 1985; three storeys on a base formed by the slope; eight outer pylons carry the frame | as described | https://en.wikipedia.org/wiki/Central_State_Museum_of_Kazakhstan |
+| Plan, position, rotation, places of the eight towers and of the dome | OSM way 444574821 and building parts 1368115110 to 1368115118 | OpenStreetMap |
+| Published height of the walls or of the dome | not found | |
+| Heights used, above the terrace in front of the doors: attic 14.2 to 18.0 m, towers 22.9 m, big dome 18.8 to 28.9 m, its ring 29.9 m, glass lantern 33.1 m, flagpole 38.8 m; terrace 1.98 m above the square | measured: three photos solved together with the OSM plan (344 measurements, mostly within 3 px on the drone photos and 10 px on the 4240 px front photo), an error of about 0.3 m on the walls and 0.5 m on the dome | drone photos https://www.nur.kz/society/2142313-akimat-almaty-fontan-u-gosudarstvennogo-muzeya-budet-vosstanovlen-do-konca-goda/ and https://tour-dagestan.ru/gallery/natsionalnyj-muzej-almaty, front https://tengrinews.kz/guide-map_object/18/ |
+| Axes of the towers: 35.8 m and 36.4 m apart along the front, 36.6 m in depth | the photos give 35.7, 36.8 and 36.8 m, OSM draws 35.5, 36.5 and 38.2 m | same photos, OpenStreetMap |
+| Bays of 6 m; wedge-shaped piers, stepped arches, slots of windows with their transoms | counted and measured on the front photo | same |
+| Entrance: portal, pattern of its glazing, golden doors, two flights of steps | measured on the same photos | same |
+| North side and the corner tower | two photos from the corner; the far half of the side is hidden by trees, five piers taken from the distance between the towers | https://eurasia.travel/kazakhstan/almaty/central-state-museum-of-kazakhstan/, https://www.alamy.com/ (picture 2A4JPTN) |
+| Night light: warm walls, blue domes, a bright line on the roof edge, dark window slots | photo. Another one shows cold white walls: the light changes | https://kazahstan.net/excursions/muzey-respubliki-kazahstan/, https://topgid.net/9795-centralnyj-gosudarstvennyj-muzej-rk.html |
+| Back (east) and south side | no photo found: they repeat the front wing and the north side | |
+| Height of the terrace above the terrain of the map (1.3 m), grass bank round the building | estimated: the terrace and the square are fitted to the elevation grid, the bank follows the corner photos | |
+| Colours | estimated from the photos | |

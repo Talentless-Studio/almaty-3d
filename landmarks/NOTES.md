@@ -68,3 +68,24 @@ One mesh, one primitive per slot, the same slot names in every file: `wall`, `wa
 - `ice` glows a little at night, as under the floodlights; `floodlit` = slab and bowl; `floodlight` = lamps of the masts; `red` = the letters, weakly lit.
 - The half-moon at the back is snow, the one in front is dark (a cafe in winter).
 - The sheet of this model is rendered on the elevation grid of the repository (`TERRAIN = True`, see `sheet.py`).
+
+## central_museum
+- Front (-Y) = west, the square and Nazarbayev avenue (Furmanov street on older maps). `height_m` 34.4 is the glass lantern on the dome above the ground at the origin; the flagpole ends at 40.2 m.
+- **The ground.** The site was levelled in life, the terrain of the map falls about 4.7 m from the south end of the model to the north end. The terrace lies 1.3 m above the ground at the origin (`LIFT` in the script) and a grass bank, slot `ground`, closes the gap at the north end; give it the colour of the terrain. At the south end the terrain covers the granite plinth and up to 1 m of the wall.
+- The terrace and both flights of steps belong to the model and reach 40 m in front of the origin.
+- The back and the south side are not photographed anywhere I could find: they repeat the known sides. Do not show them close.
+- `roof` = domes and handrails, `blue` = the flat roof, `trim` = marble piers, `wall` = attic and towers, `wall2` = soffits and the depth of the arches.
+- Night: walls glow warm, `roof` blue, `led` = the white line on the roof edge and under the domes of the towers. Only the portal and a few slots have `window_lit`.
+- `_hi` has finer seams, joints on the towers, handrails, carved doors.
+
+## Not done, weak spots
+- Not modelled: Almaty-2 station; the Medeu dam (it is part of the terrain); the rest of the 180 m memorial round the Independence Monument (only the round square is there); the low terraces round the podium of Hotel Kazakhstan (they stay in the extruded city).
+- Not found on any photo, so estimated. Keep the camera away from these sides or show them small:
+  - `ascension_cathedral`: the altar side (east);
+  - `palace_republic`: the rear and the side walls behind the side pier;
+  - `esentai_tower`: the north-west end, the plant on the roof;
+  - `old_government_house`: the courtyards and the east entrance;
+  - `medeu`: the rear of the right stand, the river-side ground floor, the windows of the curved building;
+  - `central_museum`: the back (east) and the south side.
+- Heights without a published source, measured on photos: the cathedral, the palace, the bronze figure of the monument, the old Government House, Medeu, the museum. For the cathedral Wikipedia prints 54 and 56 m, the photos give 46.5 m (see SOURCES.md).
+- Colours of every model are judged by eye from photos taken in different light.

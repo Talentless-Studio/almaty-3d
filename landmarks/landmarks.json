@@ -418,5 +418,52 @@
    "steps",
    "wood"
   ]
+ },
+ {
+  "id": "central_museum",
+  "name_kk": "Қазақстан Республикасының Мемлекеттік орталық музейі",
+  "name_ru": "Центральный государственный музей Казахстана",
+  "name_en": "Central State Museum of Kazakhstan",
+  "lon": 76.950724,
+  "lat": 43.23588,
+  "rotation_deg": -85.1,
+  "height_m": 34.4,
+  "osm_ids": [
+   "way/444574821",
+   "way/1368115110",
+   "way/1368115111",
+   "way/1368115112",
+   "way/1368115113",
+   "way/1368115114",
+   "way/1368115115",
+   "way/1368115116",
+   "way/1368115117",
+   "way/1368115118"
+  ],
+  "glb": "landmarks/out/central_museum.glb",
+  "triangles": 19247,
+  "slots": [
+   "wall",
+   "wall2",
+   "trim",
+   "base",
+   "stone",
+   "concrete",
+   "glass",
+   "window_lit",
+   "gold",
+   "roof",
+   "metal",
+   "dark",
+   "white",
+   "blue",
+   "frame",
+   "led",
+   "flag",
+   "ground",
+   "paving"
+  ],
+  "glb_hi": "landmarks/out/central_museum_hi.glb",
+  "triangles_hi": 24883
  }
 ]
