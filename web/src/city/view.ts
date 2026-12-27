@@ -13,6 +13,36 @@ void main() {
 }
 `;
 
+/**
+ * The same, and how bright the picture is on the whole. From above the light is what it is;
+ * somebody who steps into the shade of a house stops seeing it as dark after a moment.
+ */
+const FULL_LIGHT = /* glsl */ `
+precision highp float;
+uniform sampler2D uSmall;
+uniform float uWalk;
+out vec2 vUv;
+flat out float vOpen;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  vUv = p * 0.5 + 0.5;
+  vOpen = 1.0;
+  if (uWalk > 0.0) {
+    float sum = 0.0, all = 0.0;
+    for (int y = 0; y < 5; y++) for (int x = 0; x < 7; x++) {
+      vec2 q = (vec2(float(x), float(y)) + 0.5) / vec2(7.0, 5.0);
+      // what lies in the middle and below counts more than the sky
+      float w = exp(-dot(q - vec2(0.5, 0.42), q - vec2(0.5, 0.42)) * 5.0);
+      sum += w * log2(max(dot(textureLod(uSmall, q, 0.0).rgb, vec3(0.25, 0.60, 0.15)), 1e-4));
+      all += w;
+    }
+    float bright = exp2(sum / all);
+    vOpen = mix(1.0, clamp(pow(0.42 / bright, 0.45), 0.72, 1.9), uWalk);
+  }
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
 /** Downsampling with 13 taps (Jimenez, "Next generation post processing in Call of Duty", 2014). */
 const DOWN = /* glsl */ `
 precision highp float;
@@ -63,8 +93,9 @@ uniform sampler2D uGlow;
 uniform float uExposure;
 uniform float uStrength;
 uniform float uNight;
-uniform float uFrame;
+uniform float uWalk;
 in vec2 vUv;
+flat in float vOpen;
 out vec4 fragColour;
 
 // AgX by Troy Sobotka, in the short form by Benjamin Wrensch (MIT), as used in Blender 4 and three.js
@@ -75,9 +106,8 @@ vec3 agx(vec3 c) {
   vec3 c2 = c * c, c4 = c2 * c2;
   c = 15.5 * c4 * c2 - 40.14 * c4 * c + 31.96 * c4 - 6.868 * c2 * c + 0.4298 * c2 + 0.1191 * c - 0.00232;
   // a little more contrast and colour than the neutral curve
-  float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = pow(max(c, 0.0), vec3(mix(1.72, 1.36, uNight)));
-  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.42, 1.38, uNight));
+  c = pow(max(c, 0.0), vec3(mix(mix(1.72, 1.50, uWalk), 1.36, uNight)));
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(mix(1.42, 1.22, uWalk), 1.38, uNight));
   return clamp(AGX_OUT * c, 0.0, 1.0); // display values already
 }
 
@@ -88,7 +118,7 @@ void main() {
   c = mix(c, texture(uGlow, vUv).rgb, uStrength);
   vec2 q = vUv - 0.5;
   c *= 1.0 - dot(q, q) * 0.42;
-  c = agx(c * uExposure);
+  c = agx(c * uExposure * vOpen);
   // one level of dithering, so that the dark sky does not band
   fragColour = vec4(c + (grain(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }
@@ -100,6 +130,9 @@ export class View {
   readonly renderer: WebGLRenderer;
   /** night 1, day 0 */
   night = 1;
+  exposure = 3;
+  /** 0 = seen from above, 1 = by somebody down in the street */
+  walk = 0;
   private scene = new Scene();
   private camera = new Camera();
   private quad: Mesh;
@@ -122,11 +155,11 @@ export class View {
       this.down.push(make());
       if (i < LEVELS - 1) this.up.push(make());
     }
-    const shader = (fragmentShader: string, uniforms: Record<string, { value: unknown }>) => new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+    const shader = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, vertexShader = FULL) => new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
     this.shaders = {
       down: shader(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } }),
       up: shader(UP, { uFrom: { value: null }, uOver: { value: null }, uTexel: { value: new Vector2() }, uMix: { value: 0.6 } }),
-      final: shader(FINAL, { uScene: { value: null }, uGlow: { value: null }, uExposure: { value: 1 }, uStrength: { value: 0.1 }, uNight: { value: 1 }, uFrame: { value: 0 } }),
+      final: shader(FINAL, { uScene: { value: null }, uGlow: { value: null }, uExposure: { value: 1 }, uStrength: { value: 0.1 }, uNight: { value: 1 }, uSmall: { value: null }, uWalk: { value: 0 } }, FULL_LIGHT),
     };
     const g = new BufferGeometry();
     g.setAttribute('none', new BufferAttribute(new Float32Array(3), 1));
@@ -181,9 +214,11 @@ export class View {
     const f = shaders.final.uniforms;
     f.uScene.value = this.target.texture;
     f.uGlow.value = from;
-    f.uExposure.value = Math.exp(Math.log(1.75) + (Math.log(3.0) - Math.log(1.75)) * this.night);
+    f.uExposure.value = this.exposure;
     f.uStrength.value = 0.05 + 0.15 * this.night;
     f.uNight.value = this.night;
+    f.uSmall.value = down[LEVELS - 1].texture;
+    f.uWalk.value = this.walk * (1 - 0.75 * this.night);
     this.pass(shaders.final, null);
   }
 }

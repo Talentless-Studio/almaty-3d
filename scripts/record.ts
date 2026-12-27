@@ -5,6 +5,8 @@
  *   node scripts/record.ts out.mp4 "43.2572,76.928,9000,176,13@0;43.238,76.9455,900,180,22@6" --size 1080x1920 --fps 60
  *   node scripts/record.ts night.jpg "43.2246,76.9492,7000,176,13" --size 1600x900 --over 2
  *
+ *   node scripts/record.ts walk.mp4 "43.2433,76.9575,900,180,22,t16,summer@0;43.2433,76.9575,2,100,4,walk,t16,summer@4;43.2433,76.9581,2,130,6,walk,t21,summer@9"
+ *
  * The keys are described in web/src/shot.ts. --over 2 draws twice as large and scales down.
  *
  * Somebody asks for their house or street in a comment: the text of the comment is enough, the page finds the place.

@@ -1,5 +1,6 @@
 /** Everything heavy happens here: downloading, unpacking, building geometry. */
-import { type GroundData, groundLight, groundMesh, readGround, type Vec3 } from './ground.ts';
+import { serve } from './crew.ts';
+import { type GroundData, groundLight, groundMesh, meshOver, readGround, sunShade, type Vec3 } from './ground.ts';
 import { load, type Source } from './load.ts';
 import { readMark } from './marks.ts';
 import { buildLand, buildStrips } from './strips.ts';
@@ -10,6 +11,7 @@ export type Job =
   | { kind: 'hide'; ids: number[] }
   | { kind: 'mark'; from: Source }
   | { kind: 'ground'; from: Source }
+  | { kind: 'shade'; sun: Vec3 }
   | { kind: 'strips'; from: Source }
   | { kind: 'land'; from: Source }
   | { kind: 'tile'; from: Source };
@@ -38,9 +40,15 @@ async function run(job: Job): Promise<[unknown, Transferable[]]> {
       // fine where people live, coarser towards the far ridges; the roads know the same factor (glsl.ts)
       const allowed = (x: number, y: number) => setup.detail * Math.min(1 + Math.hypot(Math.max(-17000 - x, x - 17000, 0), Math.max(-9000 - y, y - 19000, 0)) / 900, 14);
       const mesh = groundMesh(g, allowed);
-      const light = groundLight(g, setup.moon, setup.sun);
-      const copy = { ...g, z: g.z.slice() };
-      return [{ ground: copy, mesh, light }, [copy.z.buffer, mesh.vertices.buffer, mesh.index.buffer, light.buffer]];
+      const light = groundLight(g, setup.moon);
+      const shade = sunShade(g, setup.sun);
+      const over = meshOver(g, mesh);
+      const copy = { ...g, z: g.z.slice(), over };
+      return [{ ground: copy, mesh, light, shade }, [copy.z.buffer, over.buffer, mesh.vertices.buffer, mesh.index.buffer, light.buffer, shade.buffer]];
+    }
+    case 'shade': {
+      const shade = sunShade(await ground, job.sun);
+      return [shade, [shade.buffer]];
     }
     case 'strips': {
       const [bytes, g] = await Promise.all([load(job.from), ground]);
@@ -59,12 +67,4 @@ async function run(job: Job): Promise<[unknown, Transferable[]]> {
   }
 }
 
-self.onmessage = async (e: MessageEvent<{ id: number; job: Job }>) => {
-  const { id, job } = e.data;
-  try {
-    const [result, transfer] = await run(job);
-    self.postMessage({ id, result }, { transfer });
-  } catch (error) {
-    self.postMessage({ id, error: String(error) });
-  }
-};
+serve(run);

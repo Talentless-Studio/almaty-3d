@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Outside, type Surroundings } from '../web/src/outside.ts';
+
+const WAYS = ['walk', 'fly', 'ride', 'drive', 'ski'] as const;
+type Said = 'slow' | 'lost' | null;
+
+Object.assign(globalThis, { innerWidth: 1, innerHeight: 1, document: { getElementById: () => ({ dataset: {} }) } });
+
+const mover = () => ({ at: { x: 0, y: 0, heading: 0, pitch: 0 }, place() {}, start() {}, stand(to: object) { Object.assign(this.at, to); } });
+
+/** Somebody in a street, with everything that draws left out. Blocks are there for whoever they were last asked for. */
+function world(how: (typeof WAYS)[number], calm: boolean) {
+  let middle = { x: 0, y: 0 };
+  const movers = { walk: mover(), fly: mover(), ride: mover(), drive: mover(), ski: mover() };
+  const down = {
+    how, ...movers, wings: movers.fly, over: 2, moving: false, lifts: null,
+    get mover(): ReturnType<typeof mover> { return movers[this.how]; },
+    street: {
+      cold: false, open: true, life: { sky() {}, visitor: null },
+      settle: async () => {}, arrive() {}, leave() {},
+      update: (x: number, y: number) => void (middle = { x, y }),
+      ready: (x: number, y: number) => Math.hypot(x - middle.x, y - middle.y) < 100,
+    },
+    apples: { update() {}, hide() {} },
+    begin() {}, end() {}, settle() {}, step: () => null,
+  };
+  const said: Said[] = [];
+  const outside = new Outside({
+    city: { height: () => 0 },
+    rig: { camera: { position: { x: 0, y: 0 } }, pose: {}, set() {}, fly: async () => {}, resize() {} },
+    calm: () => calm, leave() {}, wake() {}, remember() {}, say: (what: Said) => void said.push(what),
+  } as unknown as Surroundings);
+  return { outside, down, said };
+}
+type Inside = { loading: Promise<unknown>; module: unknown; down: unknown; stage: string; wish: number; fall: { go(to: number, s: number): void }; travel(to: object): Promise<void> };
+
+/** Pictures until a promise is kept, or none is left. */
+async function run(outside: Outside, until: Promise<unknown>): Promise<boolean> {
+  let done = false;
+  void until.then(() => (done = true));
+  for (let i = 1; i < 60 && !done; i++) {
+    outside.step(i, 1, {} as never);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  // one who still waits is let go, or the test would never end
+  (outside as unknown as Inside).wish++;
+  return done;
+}
+
+for (const how of WAYS) {
+  test(`from the list one gets to the other end of the city, also from: ${how}`, async () => {
+    for (const calm of [true, false]) {
+      const { outside, down, said } = world(how, calm);
+      const inside = outside as unknown as Inside;
+      Object.assign(inside, { loading: Promise.resolve(down), module: { sightOf: () => ({}), between() {} }, down, stage: 'out' });
+      inside.fall.go(1, 0);
+      assert.ok(await run(outside, inside.travel({ x: 9000, y: 4000, heading: 90, pitch: 0 })), 'never arrives');
+      assert.equal(outside.stage, 'out');
+      assert.equal(down.how, 'walk');
+      assert.deepEqual([down.mover.at.x, down.mover.at.y], [9000, 4000]);
+      assert.equal(said.at(-1), null);
+    }
+  });
+}
+
+test('streets that cannot be loaded leave the map as it was, and somebody is told', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { outside, said } = world('walk', false);
+  (outside as unknown as Inside).loading = Promise.reject(new Error('404'));
+  assert.equal(await outside.go({ x: 1, y: 2, heading: 0, pitch: 0 }), false);
+  assert.equal(outside.stage, 'map');
+  assert.deepEqual(said, [null, 'lost']);
+});

@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { buildNotes } from '../builder/notes.ts';
+import { groundAt } from '../web/src/city/ground.ts';
+import { BLOCK } from '../web/src/street/plan.ts';
+import { sightsOf, type Stop } from '../web/src/street/sights.ts';
+import { blockAt, ground, index, json, marks } from './streets.ts';
+
+const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '..', 'content', name), 'utf8'));
+const [notes, tour, stands] = [read('notes.json'), read('tour.json'), read('stands.json')];
+type Words = [string, string];
+interface Written {
+  id: string;
+  kind?: string;
+  ru: Words;
+  kk: Words;
+  en: Words;
+  source: [string, string] | string;
+}
+const all: Written[] = [...notes, ...tour];
+
+test('the page gets the notes that are in content/', () => {
+  assert.deepEqual(json('notes.json'), JSON.parse(JSON.stringify(buildNotes(notes, tour, stands))));
+});
+
+test('every note is there in three languages, short enough for a phone', () => {
+  for (const n of all) {
+    for (const t of ['ru', 'kk', 'en'] as const) {
+      const [title, text] = n[t];
+      assert.ok(title.trim() && title.length <= 60, `${n.id} ${t}: title "${title}"`);
+      assert.ok(text.trim().length > 30 && text.length <= 420, `${n.id} ${t}: ${text.length} characters`);
+      assert.ok(!/  |\s$|^\s|\bundefined\b/.test(text), `${n.id} ${t}: "${text}"`);
+    }
+    // the Kazakh text is Kazakh, the English one is English
+    assert.match(n.kk[1], /[әғқңөұүһі]/i, n.id);
+    assert.doesNotMatch(n.en[1].replace(/[«"“][^»"”]*[»"”]/g, ''), /[а-яё]{4,}/i, n.id);
+  }
+});
+
+test('whatever says that something is true says where it is written', () => {
+  for (const n of all) {
+    if (n.kind === 'joke') continue;
+    assert.ok(Array.isArray(n.source), n.id);
+    const [page, quote] = n.source;
+    assert.match(page, /^https:\/\/|^http:\/\//, n.id);
+    assert.ok(quote.length > 10, n.id);
+  }
+});
+
+test('notes lie on the map, no two at one place', () => {
+  const { notes: placed, stops } = json('notes.json') as { notes: { id: string; x: number; y: number }[]; stops: { id: string; x: number; y: number; heading: number; pitch: number }[] };
+  assert.equal(new Set(placed.map((n) => n.id)).size, placed.length);
+  assert.equal(new Set(stops.map((n) => n.id)).size, stops.length);
+  for (const [i, n] of placed.entries()) {
+    // the farthest one hangs at the space station, over 3300 m
+    assert.ok(Math.abs(n.x) < 24000 && Math.abs(n.y) < 24000, n.id);
+    for (const o of placed.slice(i + 1)) assert.ok(Math.hypot(n.x - o.x, n.y - o.y) > 6, `${n.id} and ${o.id}`);
+    assert.ok(groundAt(ground, n.x, n.y) > 500, n.id);
+  }
+  // somebody can walk at most of them
+  const known = new Set(index.streets);
+  const walkable = placed.filter((n) => known.has(`${Math.floor(n.x / 2000)}_${Math.floor(n.y / 2000)}`));
+  assert.ok(walkable.length > placed.length * 0.9, `${walkable.length} of ${placed.length}`);
+  for (const s of stops) assert.ok(known.has(`${Math.floor(s.x / 2000)}_${Math.floor(s.y / 2000)}`) && Math.abs(s.pitch) < 40, s.id);
+});
+
+test('the tour leads beside the roads and not onto them', () => {
+  const { stops } = json('notes.json') as { stops: (Stop & { id: string })[] };
+  const sights = sightsOf(marks, stops);
+  for (const { id, x, y } of stops) {
+    const b = blockAt(x, y, sights);
+    const at = (side: number) => Math.floor(((y - b.y) / BLOCK) * side) * side + Math.floor(((x - b.x) / BLOCK) * side);
+    const k = 4 * at(Math.sqrt(b.near.length / 4));
+    assert.ok(b.near[k] < 127, `${id} is on a road`);
+    // the ice of Medeu lies inside of a landmark, only its model knows what stands there
+    if (b.near[k + 2]) assert.ok(b.solid[at(Math.sqrt(b.solid.length))] > 0.5 * 64, `${id} is in a wall or a tree`);
+  }
+});

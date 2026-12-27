@@ -74,6 +74,8 @@ export class Search {
   private tile: Int32Array;
   private slot: Int32Array;
   readonly size: number;
+  /** addresses by house, written down when the first one is asked for */
+  private homes: Map<number, { names: Names; number: string | null }> | null = null;
 
   constructor(bytes: Uint8Array) {
     const file = decode(bytes);
@@ -145,17 +147,18 @@ export class Search {
 
   /** The address of a building that was tapped on the map; null when OpenStreetMap has none. */
   at(tile: number, slot: number): { names: Names; number: string | null } | null {
-    let named: Entry | null = null;
-    for (const e of this.entries) {
-      if (e.spot) {
-        if (e.spot.tile === tile && e.spot.slot === slot) named ??= e;
-        continue;
-      }
-      for (let i = e.first; i < e.first + e.count; i++) {
-        if (this.slot[i] === slot && this.tile[i] === tile) return { names: e.names, number: this.numbers[i] };
-      }
+    if (!this.homes) {
+      this.homes = new Map();
+      for (const e of this.entries) if (!e.spot) for (let i = e.first; i < e.first + e.count; i++) this.keep(this.tile[i], this.slot[i], { names: e.names, number: this.numbers[i] });
+      for (const e of this.entries) if (e.spot) this.keep(e.spot.tile, e.spot.slot, { names: e.names, number: null });
     }
-    return named && { names: named.names, number: null };
+    return this.homes.get(tile * 65536 + slot) ?? null;
+  }
+
+  /** The first who comes wins: a number before a name, a large house before a small one. */
+  private keep(tile: number, slot: number, address: { names: Names; number: string | null }): void {
+    const key = tile * 65536 + slot;
+    if (!this.homes!.has(key)) this.homes!.set(key, address);
   }
 
   private collect(street: string, number: string | null, hits: Hit[], guess = false): void {

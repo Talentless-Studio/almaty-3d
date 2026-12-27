@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content">
-<title>Алматы в 3D: найди свой дом</title>
-<meta name="description" content="Весь Алматы в 3D в браузере: 183 814 зданий, улицы и горы по данным OpenStreetMap. Введи адрес и найди свой дом.">
+<title>Алматы в 3D: найди свой дом и выйди на улицу</title>
+<meta name="description" content="Весь Алматы в 3D в браузере: 183 814 зданий, горы, канатки и улицы, по которым можно гулять. Введи адрес, найди свой дом и выйди на улицу. По данным OpenStreetMap.">
 <meta name="theme-color" content="#050b1c">
 <link rel="canonical" href="https://almaty.talentless.studio/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Алматы в 3D: найди свой дом">
-<meta property="og:description" content="Введи адрес, и камера прилетит к твоему дому. 183 814 зданий, улицы и горы по данным OpenStreetMap.">
+<meta property="og:title" content="Алматы в 3D: найди свой дом и выйди на улицу">
+<meta property="og:description" content="Введи адрес, и камера прилетит к твоему дому. Дальше гуляй пешком, катайся на канатке или взлетай беркутом. 183 814 зданий по данным OpenStreetMap.">
 <meta property="og:url" content="https://almaty.talentless.studio/">
 <meta property="og:image" content="https://almaty.talentless.studio/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
   // the first files set out before the program does
   window.early = {};
   for (const name of ['index.json', 'landmarks.json', 'ground.bin', 'roads-main.bin', 'land.bin'])
-    early[name] = fetch('./data/' + name).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+    early[name] = fetch('./data/' + name + '?%DATA%').then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
 </script>
 </head>
 <body>
@@ -37,11 +37,14 @@
       <p id="nothing" role="status" hidden></p>
     </form>
 
+    <button class="plate white" id="out-now" type="button" data-t="goOut">Выйти на улицу</button>
+
     <section id="found" hidden aria-live="polite">
       <button class="plate" id="address" type="button" data-label="clear"></button>
       <p id="note"></p>
       <p class="row">
-        <button class="plate white" id="share" type="button" data-t="share">Отправить</button>
+        <button class="plate white" id="out-there" type="button"></button>
+        <button class="word" id="share" type="button" data-t="share">Отправить</button>
         <button class="word" id="again" type="button" data-t="clear">Искать другой дом</button>
       </p>
       <p class="row small"><a id="fix" target="_blank" rel="noopener" data-t="fix">Исправить в OpenStreetMap</a></p>
@@ -53,6 +56,7 @@
     <p class="row">
       <button class="word" id="smog" type="button" aria-pressed="false">Напустить смог</button>
       <button class="word" id="light" type="button">День</button>
+      <button class="word" id="weather" type="button" data-t="weather" aria-expanded="false" aria-controls="sky">Погода</button>
     </p>
     <p class="row small">
       <span id="tongues"></span>
@@ -61,6 +65,14 @@
       <a class="osm" href="https://talentless.studio/" target="_blank" rel="noopener">Talentless Studio</a>
     </p>
   </div>
+
+  <section class="plate white" id="sky" hidden data-label="weather">
+    <p><label for="hour" data-t="hour"></label> <output id="clock" for="hour"></output></p>
+    <input id="hour" type="range" min="0" max="24" step="0.25">
+    <p class="row" id="seasons"></p>
+    <p class="row" id="weathers"></p>
+    <p class="row"><button class="word" id="sky-smog" type="button"></button> <button class="word" id="as-now" type="button" data-t="asNow"></button> <button class="word" id="sky-close" type="button" data-t="close"></button></p>
+  </section>
 
   <button id="compass" type="button" data-label="compass"><span class="disc"><b></b><i></i><b></b></span></button>
 </main>

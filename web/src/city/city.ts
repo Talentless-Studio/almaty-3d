@@ -6,14 +6,16 @@ import {
 } from 'three';
 import { Crew } from './crew.ts';
 import {
-  BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
+  BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, NEAR_BOX_INDEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
 import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
-import type { Source } from './load.ts';
+import { type Growth, type Light, MOON } from './light.ts';
+import { json, type Source } from './load.ts';
 import { buildYurt, lightKind, MARK_FRAGMENT, MARK_VERTEX, type MarkMesh } from './marks.ts';
 import { noiseTexture } from './noise.ts';
 import type { StripBlock } from './strips.ts';
-import type { TileMesh } from './tiles.ts';
+import { BOX_SIZE, type TileMesh, WALL_SIZE } from './tiles.ts';
+import type { Job } from './worker.ts';
 
 export interface TileInfo {
   key: string;
@@ -31,6 +33,8 @@ export interface Index {
   city: { buildings: number; guessed: number };
   map: { buildings: number; guessed: number };
   tiles: TileInfo[];
+  /** where streets, courts and everything small has been mapped */
+  streets: string[];
 }
 
 export interface House {
@@ -79,17 +83,23 @@ export interface Options {
   plan: number;
   /** how far trees are drawn, metres, and their spacing */
   trees: [number, number];
+  light: Light;
+  growth: Growth;
 }
 
 const unit = (v: Vec3): Vector3 => new Vector3(...v).normalize();
-export const MOON: Vec3 = [-0.66, 0.52, 0.30];
-/** Low in the south-west. In late December it would set here; the light of late February looks better. */
-export const SUN: Vec3 = [-0.80, -0.50, 0.33];
 declare global {
   interface Window {
     /** downloads that index.html has started */
     early?: Record<string, Promise<ArrayBuffer | null>>;
   }
+}
+
+interface Ground {
+  ground: GroundData;
+  mesh: GroundMesh;
+  light: Uint8Array<ArrayBuffer>;
+  shade: Uint8Array<ArrayBuffer>;
 }
 
 /** Tiles on their way at one time: enough to fill a line with a delay of 100 ms, few enough to turn quickly to a house somebody has just asked for. */
@@ -105,7 +115,22 @@ export class City {
     uSmog: { value: new Vector2(0, -20000) },
     uDim: { value: 1 },
     uMoon: { value: unit(MOON) },
-    uSun: { value: unit(SUN) },
+    uSun: { value: new Vector3(0, 0, 1) },
+    uMoonLight: { value: new Vector3() },
+    uSunLight: { value: new Vector3() },
+    uSky: { value: Array.from({ length: 5 }, () => new Vector3()) },
+    uDusk: { value: new Vector2(-0.94, -0.34) },
+    uUp: { value: new Vector3() },
+    uDown: { value: new Vector3() },
+    uCloud: { value: new Vector4() },
+    uCloudLit: { value: new Vector3() },
+    uCloudDark: { value: new Vector3() },
+    uAir: { value: new Vector4(1, 0, 1080, 0) },
+    uLeaf: { value: new Vector4() },
+    uLeaf2: { value: new Vector4() },
+    uGrass: { value: new Vector4() },
+    uMeadow: { value: new Vector4() },
+    uWindow: { value: new Vector4() },
     uMap: { value: null as unknown },
     uMapBox: { value: new Vector4() },
     uNear: { value: null as unknown },
@@ -134,16 +159,28 @@ export class City {
   rise = 1.4;
   /** called when something new can be seen */
   onChange = () => {};
+  /** the brighter of sun and moon: shadows fall away from it */
+  readonly key = unit(MOON);
+  private shade: DataTexture | null = null;
+  /** the sun for which the shadows of the mountains were worked out */
+  private shaded = new Vector3();
+  /** the shadows of the mountains are on their way */
+  shading = false;
 
-  private crew = new Crew();
+  private crew = new Crew<Job>(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
   private loading = new Set<number>();
   private painter: Painter;
   private houseMaterials: [RawShaderMaterial, RawShaderMaterial];
   private pickMaterials: [RawShaderMaterial, RawShaderMaterial, RawShaderMaterial];
   private stripMaterial: RawShaderMaterial;
-  /** cable cars: the same, but not bound to the ground */
-  private wireMaterial: RawShaderMaterial;
+  /** cable cars: the same, but not bound to the ground. Somebody in the street sees real ropes instead. */
+  readonly wires: RawShaderMaterial;
   private boxIndex: BufferAttribute;
+  private nearIndex: BufferAttribute;
+  /** how the houses look to somebody who stands in front of them, set by street/street.ts */
+  nearHouses: [RawShaderMaterial, RawShaderMaterial] | null = null;
+  /** while this is a list, every new material is written into it: somebody wants to compile them all at once, see warm.ts */
+  made: RawShaderMaterial[] | null = null;
   private pickTarget = new WebGLRenderTarget(1, 1, { depthBuffer: true });
   private groundMeshes: Mesh[] = [];
   private beam: Mesh;
@@ -162,9 +199,13 @@ export class City {
     const provoking = gl.getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null;
     provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
     const firstVertex = provoking !== null;
-    this.boxIndex = new BufferAttribute(Uint16Array.from(BOX_INDEX.flatMap(([a, b, c]) => (firstVertex ? [a, b, c] : [b, c, a]))), 1);
+    const triangles = (list: number[][]) => new BufferAttribute(Uint16Array.from(list.flatMap(([a, b, c]) => (firstVertex ? [a, b, c] : [b, c, a]))), 1);
+    this.boxIndex = triangles(BOX_INDEX);
+    this.nearIndex = triangles(NEAR_BOX_INDEX);
 
-    void this.crew.do({ kind: 'start', firstVertex, detail: options.detail, moon: this.uniforms.uMoon.value.toArray() as Vec3, sun: this.uniforms.uSun.value.toArray() as Vec3 });
+    this.light(options.light, options.growth);
+    this.shaded.copy(this.uniforms.uSun.value);
+    void this.crew.do({ kind: 'start', firstVertex, detail: options.detail, moon: this.uniforms.uMoon.value.toArray() as Vec3, sun: options.light.sun });
 
     const house = (vertex: string, fragment: string) => this.material(vertex, fragment, { uTile: { value: new Vector2() } });
     this.houseMaterials = [house(BOX_VERTEX, HOUSE_FRAGMENT), house(WALL_VERTEX, HOUSE_FRAGMENT)];
@@ -174,7 +215,7 @@ export class City {
     const strips = () => Object.assign(this.material(STRIP_VERTEX, STRIP_FRAGMENT), { transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     // roads lie on the ground: only on pixels where the ground is what one sees
     this.stripMaterial = Object.assign(strips(), { stencilWrite: true, stencilFunc: EqualStencilFunc, stencilRef: 1 });
-    this.wireMaterial = strips();
+    this.wires = strips();
     this.painter = new Painter(renderer, this);
 
     const sky = new Mesh(new BufferGeometry(), this.material(SKY_VERTEX, SKY_FRAGMENT));
@@ -205,26 +246,69 @@ export class City {
     this.onChange();
   }
 
-  /** The light has changed from the moon to the sun or back: the shadows fall another way. */
-  relight(): void {
-    this.painter.spoil();
+  /** Another hour, another season, another weather; `walk` = 1 for somebody in the street. */
+  light(l: Light, g: Growth, walk = 0): void {
+    const u = this.uniforms;
+    u.uNight.value = l.lamps;
+    u.uSun.value.set(...l.sun);
+    u.uSunLight.value.set(...l.sunLight);
+    u.uMoonLight.value.set(...l.moonLight);
+    [l.top, l.low, l.rim, l.glow, l.dusk].forEach((c, i) => u.uSky.value[i].set(...c));
+    // deep in the night the sun stands in the north; the last light stays where it went
+    const flat = Math.hypot(l.sun[0], l.sun[1]) || 1;
+    const late = Math.min(Math.max((-0.19 - l.sun[2]) / 0.1, 0), 1);
+    u.uDusk.value.set((l.sun[0] / flat) * (1 - late) - 0.94 * late, (l.sun[1] / flat) * (1 - late) - 0.34 * late).normalize();
+    // between houses more light comes from the sky and from the walls around than on a mountain
+    u.uUp.value.set(...l.up).multiplyScalar(1 + 0.4 * walk);
+    u.uDown.value.set(...l.down);
+    u.uCloud.value.x = l.cover;
+    u.uCloud.value.w = l.stars;
+    u.uCloudLit.value.set(...l.cloudLit);
+    u.uCloudDark.value.set(...l.cloudDark);
+    u.uAir.value.set(l.haze, l.fog, 1080, l.wet);
+    u.uLeaf.value.set(...g.leaf, g.leaves);
+    u.uLeaf2.value.set(...g.leaf2, g.bloom);
+    u.uGrass.value.set(...g.grass, g.snowLine);
+    u.uMeadow.value.set(...g.meadow, g.litter);
+    const key = l.sunLight[0] > l.moonLight[0] ? u.uSun.value : u.uMoon.value;
+    if (this.key.angleTo(key) > 0.03) {
+      this.key.copy(key);
+      this.painter?.spoil();
+    }
+    this.reshade();
+    this.onChange();
   }
 
+  /** The shadows of the mountains follow the sun, one picture at a time. */
+  private reshade(): void {
+    const sun = this.uniforms.uSun.value;
+    if (!this.shade || this.shading || this.uniforms.uSunLight.value.x < 0.01 || sun.angleTo(this.shaded) < 0.012) return;
+    this.shading = true;
+    this.shaded.copy(sun);
+    void this.crew.do<Uint8Array<ArrayBuffer>>({ kind: 'shade', sun: sun.toArray() as Vec3 }).then((data) => {
+      const t = this.shade!;
+      t.image.data = data;
+      t.needsUpdate = true;
+      this.shading = false;
+      this.reshade();
+      this.onChange();
+    });
+  }
+
+  /** A material that knows the light, the air and the season. */
   material(vertex: string, fragment: string, own: Record<string, { value: unknown }> = {}, defines: Record<string, string> = {}): RawShaderMaterial {
-    return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: HEAD + vertex, fragmentShader: HEAD + fragment, uniforms: { ...this.uniforms, ...own }, defines, side: FrontSide });
+    const m = new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: HEAD + vertex, fragmentShader: HEAD + fragment, uniforms: { ...this.uniforms, ...own }, defines, side: FrontSide });
+    this.made?.push(m);
+    return m;
   }
 
   /** The ground and the main roads: enough for a first picture. */
   async start(): Promise<void> {
     // index.html asks for these files before the program has arrived
     const early = async (name: string): Promise<Source> => (await window.early?.[name]) ?? `${this.base}${name}`;
-    const json = async <T>(name: string): Promise<T> => {
-      const file = await early(name);
-      return typeof file === 'string' ? (await fetch(file)).json() : JSON.parse(new TextDecoder().decode(file));
-    };
-    const index = json<Index>('index.json');
-    const marks = json<Mark[]>('landmarks.json').catch(() => []);
-    const ground = early('ground.bin').then((from) => this.crew.do<{ ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }>({ kind: 'ground', from }));
+    const index = early('index.json').then(json<Index>);
+    const marks = early('landmarks.json').then(json<Mark[]>).catch(() => []);
+    const ground = early('ground.bin').then((from) => this.crew.do<Ground>({ kind: 'ground', from }));
     const main = early('roads-main.bin').then((from) => this.crew.do<StripBlock[]>({ kind: 'strips', from }));
     const land = early('land.bin').then((from) => this.crew.do<{ points: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer> }>({ kind: 'land', from }));
     this.marks = [...(await marks), YURT];
@@ -356,9 +440,10 @@ export class City {
     const middle = new Vector3(size / 2, size / 2, (high - low) / 2);
     const sphere = new Sphere(middle, Math.hypot(size * 0.75, size * 0.75, (high - low) / 2));
     const grown = () => (this.rise ? ease(Math.min((this.uniforms.uTime.value - tile.born) / this.rise, 1)) : 1);
-    const add = (geometry: BufferGeometry, material: RawShaderMaterial) => {
+    const add = (geometry: BufferGeometry, form: 0 | 1) => {
       geometry.boundingSphere = sphere;
-      const mesh = new Mesh(geometry, material);
+      const mesh = new Mesh(geometry, this.houseMaterials[form]);
+      mesh.userData.house = form;
       mesh.position.set(info.x, info.y, low);
       mesh.renderOrder = SCREEN_ORDER.house;
       mesh.matrixAutoUpdate = false;
@@ -373,21 +458,23 @@ export class City {
     };
     if (data.boxes.length) {
       const g = new InstancedBufferGeometry();
-      const buffer = handOver(new InstancedInterleavedBuffer(data.boxes, 12));
+      const buffer = handOver(new InstancedInterleavedBuffer(data.boxes, BOX_SIZE));
       g.setIndex(this.boxIndex);
       g.setAttribute('aNear', new InterleavedBufferAttribute(buffer, 4, 0));
       g.setAttribute('aFar', new InterleavedBufferAttribute(buffer, 4, 4));
       g.setAttribute('aBody', new InterleavedBufferAttribute(buffer, 4, 8));
-      g.instanceCount = data.boxes.length / 12;
-      add(g, this.houseMaterials[0]);
+      g.setAttribute('aPaint', new InterleavedBufferAttribute(buffer, 4, 12));
+      g.instanceCount = data.boxes.length / BOX_SIZE;
+      add(g, 0);
     }
     if (data.walls.length) {
       const g = new BufferGeometry();
-      const buffer = handOver(new InterleavedBuffer(data.walls, 8));
+      const buffer = handOver(new InterleavedBuffer(data.walls, WALL_SIZE));
       g.setIndex(handOver(new BufferAttribute(data.wallIndex, 1)));
       g.setAttribute('aPoint', new InterleavedBufferAttribute(buffer, 4, 0));
       g.setAttribute('aBody', new InterleavedBufferAttribute(buffer, 4, 4));
-      add(g, this.houseMaterials[1]);
+      g.setAttribute('aPaint', new InterleavedBufferAttribute(buffer, 4, 8));
+      add(g, 1);
     }
     this.tiles[i] = tile;
     this.built += data.inCity;
@@ -396,6 +483,17 @@ export class City {
     const done = this.tiles.reduce((n, t) => n + (t ? 1 : 0), 0);
     if (done === 40 || done === 140 || done === this.index.tiles.length) this.painter.whole();
     this.onChange();
+  }
+
+  /** Dresses the houses of a tile for somebody who walks past them, or undresses them again. */
+  dress(t: Tile, near: boolean): void {
+    for (const m of t.meshes) {
+      const form = m.userData.house as 0 | 1;
+      const material = near && this.nearHouses ? this.nearHouses[form] : this.houseMaterials[form];
+      if (m.material === material) continue;
+      m.material = material;
+      if (form === 0) m.geometry.setIndex(near ? this.nearIndex : this.boxIndex);
+    }
   }
 
   /** True while new tiles are still rising. */
@@ -435,7 +533,7 @@ export class City {
 
   // ------------------------------------------------------------ ground and roads
 
-  private addGround({ ground, mesh, light }: { ground: GroundData; mesh: GroundMesh; light: Uint8Array<ArrayBuffer> }): void {
+  private addGround({ ground, mesh, light, shade }: Ground): void {
     this.ground = ground;
     const { size, west, south, step } = ground;
     const texture = new DataTexture(light, size, size, RGBAFormat, UnsignedByteType);
@@ -444,9 +542,14 @@ export class City {
     texture.generateMipmaps = true;
     texture.needsUpdate = true;
     texture.onUpdate = forget;
+    this.shade = new DataTexture(shade, size, size, RedFormat, UnsignedByteType);
+    this.shade.minFilter = this.shade.magFilter = LinearFilter;
+    this.shade.unpackAlignment = 1;
+    this.shade.needsUpdate = true;
+    this.shade.onUpdate = forget;
     const grid = { value: new Vector4(west, south, step, size) };
     this.pickMaterials[2].uniforms.uGrid = grid;
-    const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture } });
+    const material = this.material(GROUND_VERTEX, GROUND_FRAGMENT, { uGrid: grid, uLight: { value: texture }, uShade: { value: this.shade } });
     // houses and trees are drawn before; what the ground does not lose to them is marked for the roads
     Object.assign(material, { stencilWrite: true, stencilFunc: AlwaysStencilFunc, stencilRef: 1, stencilZPass: ReplaceStencilOp });
     this.plant(ground, grid);
@@ -532,7 +635,7 @@ export class City {
       g.setIndex(handOver(new BufferAttribute(b.index, 1)));
       const [x0, y0, z0, x1, y1, z1] = b.box;
       g.boundingSphere = new Sphere(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 30);
-      const m = new Mesh(g, b.air ? this.wireMaterial : this.stripMaterial);
+      const m = new Mesh(g, b.air ? this.wires : this.stripMaterial);
       m.renderOrder = SCREEN_ORDER.road;
       m.matrixAutoUpdate = false;
       this.scene.add(m);
@@ -546,6 +649,8 @@ export class City {
   update(camera: PerspectiveCamera, time: number, pixels: number, focus: Vector3, reach: number): void {
     const u = this.uniforms;
     u.uTime.value = time;
+    u.uCloud.value.y = (time * 0.00021) % 1;
+    u.uCloud.value.z = (time * 0.00008) % 1;
     u.uEye.value.copy(camera.position);
     u.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / pixels;
     u.uUnproject.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
@@ -585,7 +690,7 @@ export class City {
     const hidden: Mesh[] = [];
     for (const child of this.scene.children) {
       const m = child as Mesh;
-      const replacement = m.material === this.houseMaterials[0] ? this.pickMaterials[0] : m.material === this.houseMaterials[1] ? this.pickMaterials[1] : this.groundMeshes.includes(m) ? this.pickMaterials[2] : (m.userData.pick as RawShaderMaterial | undefined) ?? null;
+      const replacement = m.userData.house !== undefined ? this.pickMaterials[m.userData.house as 0 | 1] : this.groundMeshes.includes(m) ? this.pickMaterials[2] : (m.userData.pick as RawShaderMaterial | undefined) ?? null;
       if (replacement) {
         kept.set(m, m.material);
         m.material = replacement;
@@ -741,9 +846,10 @@ class Painter {
   }
 
   private paint(target: WebGLRenderTarget, box: Vector4): void {
-    const { uNight, uMoon, uSun } = this.city.uniforms;
-    const light = uNight.value > 0.5 ? uMoon.value : uSun.value;
-    this.shade.value.set(-light.x / light.z, -light.y / light.z);
+    const { key } = this.city;
+    // a sun on the horizon would throw shadows across half the city
+    const low = Math.max(key.z, 0.2);
+    this.shade.value.set(-key.x / low, -key.y / low);
     const width = 1 / box.z;
     const c = this.camera;
     [c.left, c.right, c.bottom, c.top] = [box.x, box.x + width, box.y, box.y + width];

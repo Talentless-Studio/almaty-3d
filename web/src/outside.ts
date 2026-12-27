@@ -1,0 +1,237 @@
+/**
+ * The way from the map down into the streets and back. What happens there is in street/down.ts,
+ * which is loaded when somebody goes out for the first time.
+ */
+import type { City } from './city/city.ts';
+import type { When } from './city/climate.ts';
+import { json } from './city/load.ts';
+import type { Rig } from './city/rig.ts';
+import type { View } from './city/view.ts';
+import type { Way } from './link.ts';
+import type { Names } from './search.ts';
+import { Slide } from './slide.ts';
+import type { Address } from './street/signs.ts';
+import type { Text, Tongue } from './ui/text.ts';
+
+type Module = typeof import('./street/down.ts');
+type Down = InstanceType<Module['Down']>;
+type Stand = import('./street/down.ts').Stand;
+type Written = import('./street/down.ts').Written;
+
+export interface Surroundings {
+  city: City;
+  rig: Rig;
+  view: View;
+  canvas: HTMLCanvasElement;
+  base: string;
+  phone: boolean;
+  calm: () => boolean;
+  text: () => Text;
+  tongue: () => Tongue;
+  address: () => Promise<(tile: number, slot: number) => Address>;
+  /** the map is left: nothing is chosen there any more */
+  leave: () => void;
+  weather: () => void;
+  winter: () => void;
+  photo: () => void;
+  speak: () => void;
+  wake: () => void;
+  remember: () => void;
+  /** the streets are late, or cannot be loaded at all; null = never mind */
+  say: (what: 'slow' | 'lost' | null) => void;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** After so many milliseconds over a street that does not come somebody has to be told why. */
+const PATIENCE = 7000;
+
+export class Outside {
+  /** where somebody is: over the map, on the way down, in the street, on the way up */
+  stage: 'map' | 'down' | 'out' | 'up' = 'map';
+  down: Down | null = null;
+  /** 0 = the map, 1 = the street */
+  share = 0;
+  private module: Module | null = null;
+  private fall = new Slide(0);
+  private at: Surroundings;
+  /** a later wish wins */
+  private wish = 0;
+  private arrived: (() => void) | null = null;
+
+  constructor(at: Surroundings) {
+    this.at = at;
+  }
+
+  private loading: Promise<Down> | null = null;
+  /** Everything that is needed down there. May be called before somebody goes. */
+  load(): Promise<Down> {
+    return (this.loading ??= this.fetch().catch((error) => {
+      this.loading = null; // the next click tries again
+      throw error;
+    }));
+  }
+
+  private async fetch(): Promise<Down> {
+    // the places of the tour have to be known before the first tree is planted
+    const [module, written] = await Promise.all([this.module ?? import('./street/down.ts'), json<Written>(`${this.at.base}notes.json`).catch(() => ({ notes: [], stops: [] }))]);
+    this.module = module;
+    const { city, rig, view, canvas, base, phone, calm, text, tongue, address, wake, weather, winter, photo, speak, remember } = this.at;
+    const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), written, { text, tongue, weather, winter, photo, speak, wake, remember, toMap: () => void this.up(), travel: (to, over, loose) => this.travel(to, over, loose) });
+    const { street } = down;
+    street.onChange = wake;
+    void address().then((find) => (street.signs.address = find));
+    return (this.down = down);
+  }
+
+  /** For films, see shot.ts: the streets without a visitor and what puts an eye there. */
+  async film(): Promise<Module & { down: Down }> {
+    const down = await this.load();
+    await down.street.settle();
+    down.street.arrive();
+    return { ...this.module!, down };
+  }
+
+  /** Down from the map to a place in the street. `direct` = without the flight there, `anywhere` = nobody has said where to look. */
+  async go(to: Stand, { direct = false, way = 'walk' as Way, over = 60, door = null as [tile: number, slot: number] | null, anywhere = false } = {}): Promise<boolean> {
+    const wish = ++this.wish;
+    if (this.stage !== 'map') await this.up();
+    if (wish !== this.wish) return false;
+    const { rig, calm, leave, wake, say } = this.at;
+    const still = direct || calm();
+    const above = { x: to.x, y: to.y, heading: to.heading, distance: way === 'fly' ? Math.max(over * 1.6, 150) : 170, tilt: 32 };
+    const flown = still ? Promise.resolve(rig.set(above)) : rig.fly({ ...rig.pose, ...above });
+    leave();
+    say(null);
+    const late = setTimeout(() => wish === this.wish && say('slow'), PATIENCE);
+    // no connection, or a newer version of the page has taken the place of this one
+    const down = await this.load().catch((error) => (console.warn(error), null));
+    if (wish !== this.wish) return false;
+    if (!down) {
+      clearTimeout(late);
+      say('lost');
+      return false;
+    }
+    const { street, walk } = down;
+    walk.stand(to);
+    // the streets are built around whoever moves: a car or skis left behind would keep them where they stand
+    down.how = 'walk';
+    this.stage = 'down';
+    rig.asleep = true;
+    this.fall.go(0, 0);
+    wake();
+    await flown;
+    await street.settle();
+    // the ground has to be there before anybody lands on it
+    while (wish === this.wish && over < 300 && !street.ready(walk.at.x, walk.at.y)) await pause(50);
+    clearTimeout(late);
+    if (wish !== this.wish) return false;
+    say(null);
+    const plate = door && down.before(...door);
+    if (way !== 'fly') down.settle(plate ?? to, anywhere && !plate);
+    else down.wings.start(to, over);
+    down.how = way;
+    this.fly = { way, over };
+    this.fall.go(1, still ? 0 : 2.1);
+    wake();
+    await new Promise<void>((done) => (this.arrived = done));
+    return wish === this.wish;
+  }
+  private fly = { way: 'walk' as Way, over: 60 };
+
+  /** From one place in the street to another. `over` = through the metro, `loose` = nobody has said where to look. */
+  private async travel(to: Stand, over: Names | null = null, loose = !!over): Promise<void> {
+    const { down } = this;
+    const { calm } = this.at;
+    const near = down && this.stage === 'out' && Math.hypot(down.mover.at.x - to.x, down.mover.at.y - to.y) < 60;
+    // on the way nobody needs what belongs to the map
+    const ui = document.getElementById('ui')!;
+    const wish = this.wish + 1;
+    ui.dataset.way = '';
+    if (over || near) {
+      // through the dark, or a few steps
+      if (over) await pause(350);
+      this.cut();
+      await this.go(to, { direct: true, anywhere: loose });
+    } else await this.go(to, { direct: calm(), anywhere: loose });
+    if (this.wish === wish) delete ui.dataset.way;
+  }
+
+  /** At once back over the map, without a flight. */
+  private cut(): void {
+    if (!this.down || this.stage === 'map') return;
+    this.down.end();
+    this.fall.go(0, 0);
+    this.home();
+  }
+
+  private home(): void {
+    this.stage = 'map';
+    this.share = 0;
+    this.down!.street.leave();
+    this.down!.apples.hide();
+    this.down!.lifts?.hide();
+    this.at.rig.asleep = false;
+    this.at.rig.resize(innerWidth / innerHeight);
+    this.arrived?.();
+    this.arrived = null;
+  }
+
+  /** Back to the map. */
+  async up(): Promise<void> {
+    const { down } = this;
+    if (!down || this.stage === 'map') return;
+    const { rig, calm, wake, remember } = this.at;
+    if (this.stage !== 'up') {
+      const over = this.stage === 'out' ? down.over : 0;
+      down.end();
+      const { at } = down.mover;
+      this.stage = 'up';
+      rig.set({ x: at.x, y: at.y, distance: Math.max(420, over * 1.5), heading: at.heading, tilt: 28 });
+      this.fall.go(0, calm() ? 0 : 1.6);
+      wake();
+    }
+    await new Promise<void>((done) => {
+      const before = this.arrived;
+      this.arrived = () => {
+        before?.();
+        done();
+      };
+    });
+    remember();
+  }
+
+  /** Pictures are needed. While somebody waits above the street too: with every one of them the street comes nearer to being ready, see Thaw. */
+  get moving(): boolean {
+    return this.fall.running || this.stage === 'down' || (this.stage === 'out' && !!this.down?.moving);
+  }
+
+  /** Puts the camera in its place. Answers what the maps of the ground should be sharp around. */
+  step(now: number, dt: number, sky: When): { x: number; y: number; reach: number } | null {
+    const { down, module } = this;
+    if (!down || !module || this.stage === 'map') return null;
+    const { rig, city } = this.at;
+    const { camera } = rig;
+    this.share = this.fall.step(now);
+    if (this.stage === 'out') return down.step(dt, sky);
+    const above = module.sightOf(camera);
+    down.mover.place(camera);
+    if (this.share < 1) module.between(camera, above, module.sightOf(camera), this.share, city.height(camera.position.x, camera.position.y));
+    const { at } = down.mover;
+    const { street } = down;
+    street.life.sky(sky);
+    street.life.visitor = null;
+    if (street.open || this.stage === 'down') street.update(at.x, at.y, camera, dt);
+    if (!street.cold) down.apples.update(camera);
+    down.lifts?.run(dt);
+    if (!street.cold) down.lifts?.update(camera);
+    if (this.stage === 'down' && this.share === 1) {
+      this.stage = 'out';
+      street.arrive();
+      down.begin(this.fly.way, this.fly.over);
+      this.arrived?.();
+      this.arrived = null;
+    } else if (this.stage === 'up' && this.share === 0) this.home();
+    const a = (at.heading * Math.PI) / 180;
+    return { x: at.x + Math.sin(a) * 160, y: at.y + Math.cos(a) * 160, reach: 640 };
+  }
+}

@@ -3,6 +3,7 @@
  * mouse or keys. The ground under a finger stays under that finger.
  */
 import { PerspectiveCamera, Vector3 } from 'three';
+import { meant } from '../keys.ts';
 
 export interface Pose {
   x: number;
@@ -27,6 +28,8 @@ export class Rig {
   onInput = () => {};
   /** a short tap or click that is not the first half of a double one, in 0..1 of the canvas */
   onTap = (_x: number, _y: number) => {};
+  /** hands and keys belong to somebody else: a walker */
+  asleep = false;
   private speed = { x: 0, y: 0, heading: 0, tilt: 0, zoom: 0 };
   private flight: { from: Pose; to: Pose; start: number; seconds: number; path: (t: number) => { s: number; w: number }; done: () => void } | null = null;
   private tapping = 0;
@@ -222,6 +225,7 @@ export class Rig {
     const two = () => [...this.pointers.values()].slice(0, 2) as [Point, Point];
 
     const start = (e: PointerEvent) => {
+      if (this.asleep) return;
       const p = at(e);
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
@@ -349,6 +353,7 @@ export class Rig {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (this.asleep) return;
         this.flight?.done();
         this.flight = null;
         this.onInput();
@@ -359,9 +364,8 @@ export class Rig {
       },
       { passive: false },
     );
-    // the keys work whenever nothing else on the page has the focus
     window.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.altKey || e.ctrlKey || (e.target !== canvas && e.target !== document.body)) return;
+      if (this.asleep || !meant(e, canvas)) return;
       if (/^(Arrow(Up|Down|Left|Right)|Key[QERF]|Equal|Minus|NumpadAdd|NumpadSubtract)$/.test(e.code)) {
         e.preventDefault();
         this.flight?.done();

@@ -375,6 +375,64 @@ h1 small {
   text-underline-offset: 4px;
 }
 
+/* ---------------------------------------------------------------- the way out, the weather */
+
+#out-now {
+  margin: 10px 0 0 1px;
+}
+:is([data-state='typing'], [data-state='found']) #out-now {
+  display: none;
+}
+#sky {
+  position: absolute;
+  z-index: 3;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 372px;
+  padding: 15px 18px 9px;
+  color: #10254d;
+  font-weight: 500;
+  animation: hang 0.35s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+#sky p:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+#clock {
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-feature-settings: 'tnum';
+}
+#hour {
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin: 3px 0 2px;
+  accent-color: var(--enamel);
+  cursor: pointer;
+}
+#sky .row {
+  gap: 0 15px;
+}
+#sky .word {
+  padding: 8px 0 7px;
+}
+#sky .word[aria-pressed='false'] {
+  font-weight: 500;
+  text-decoration-color: transparent;
+}
+#sky .word[aria-pressed='true'] {
+  color: #b4231a;
+  text-decoration-color: currentColor;
+}
+#sky :is(button, input):focus-visible {
+  outline-color: var(--enamel);
+}
+
 /* ---------------------------------------------------------------- compass: the mountains are up */
 
 #compass {

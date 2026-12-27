@@ -1,4 +1,6 @@
 /** The page around the picture. Knows the DOM and the words, not the scene. */
+import type { When } from '../city/climate.ts';
+import { SEASONS, WEATHERS } from '../city/light.ts';
 import type { Hit, Names } from '../search.ts';
 import { decimal, nameIn, number, plateNames, TEXT, type Text, TONGUES, type Tongue } from './text.ts';
 
@@ -12,6 +14,8 @@ export interface Found {
   notes: string[];
   /** page of the building on openstreetmap.org */
   link: string | null;
+  /** an area, not a house */
+  wide?: boolean;
 }
 
 export interface Actions {
@@ -26,6 +30,12 @@ export interface Actions {
   tongue: (t: Tongue) => void;
   /** the search field was opened: a good moment to load the address index */
   warm: () => void;
+  /** down into the street: here, or at what has been chosen */
+  out: () => void;
+  /** somebody is about to go there */
+  outSoon: () => void;
+  /** another hour, season or weather; null = as it is in Almaty right now */
+  sky: (to: Partial<When> | null) => void;
 }
 
 export class Ui {
@@ -42,6 +52,7 @@ export class Ui {
   private found: (() => Found) | null = null;
   private count = 0;
   private smogged = false;
+  private sky: When = { hour: 21, season: 'summer', weather: 'clear' };
   private isDay = false;
   private aboutText: (t: Text, tongue: Tongue) => (string | HTMLElement)[] = () => [];
   private words = [...document.querySelectorAll<HTMLElement>('#compass b')];
@@ -77,7 +88,9 @@ export class Ui {
     this.words[0].textContent = t.up;
     this.words[1].textContent = t.down;
     this.turned = NaN;
+    for (const [box, words] of [['seasons', t.seasons], ['weathers', t.weathers]] as const) for (const b of $(box).querySelectorAll('button')) b.textContent = (words as Record<string, string>)[b.value];
     this.switches(this.isDay, this.smogged);
+    this.climate(this.sky);
     this.counted(this.count);
     if (this.found) this.show(this.found);
     if (this.input.value) this.look();
@@ -91,6 +104,25 @@ export class Ui {
     $('smog').textContent = smog ? this.text.smogOff : this.text.smogOn;
     $('smog').setAttribute('aria-pressed', String(smog));
     $('light').textContent = day ? this.text.night : this.text.day;
+    $('sky-smog').textContent = smog ? this.text.smogOff : this.text.smogOn;
+  }
+
+  /** What the sheet about the weather shows. */
+  climate(when: When): void {
+    this.sky = { ...when };
+    const minutes = Math.round((when.hour % 24) * 60);
+    $('clock').textContent = `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, '0')}`;
+    const slider = $<HTMLInputElement>('hour');
+    if (document.activeElement !== slider) slider.value = String(when.hour);
+    for (const [box, is] of [['seasons', when.season], ['weathers', when.weather]] as const) for (const b of $(box).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === is));
+  }
+
+  /** Opens and closes that sheet. */
+  weather(on = $('sky').hidden): void {
+    $('sky').hidden = !on;
+    $('weather').setAttribute('aria-expanded', String(on));
+    if (on) this.root.dataset.sky = '';
+    else delete this.root.dataset.sky;
   }
 
   counted(n: number): void {
@@ -115,8 +147,11 @@ export class Ui {
     this.words[1].style.transform = `translate(-50%, -50%) translateY(27px) rotate(${over}deg)`;
   }
 
-  message(text: string): void {
-    const p = Object.assign(document.createElement('p'), { id: 'message', textContent: text });
+  /** One sentence over the picture until there is another one, or none. */
+  message(text: string | null): void {
+    document.getElementById('message')?.remove();
+    if (!text) return;
+    const p = Object.assign(document.createElement('p'), { id: 'message', className: 'plate white', textContent: text });
     p.setAttribute('role', 'alert');
     this.root.append(p);
   }
@@ -130,7 +165,8 @@ export class Ui {
   /** Shows an address on the plate; the function is called again when the language changes. */
   show(found: () => Found): void {
     this.found = found;
-    const { names, title, number: no, notes, link } = found();
+    const { names, title, number: no, notes, link, wide } = found();
+    $('out-there').textContent = wide ? this.text.goInto : this.text.goThere;
     const plate = $('address');
     const [small, big] = names ? plateNames(names, this.tongue) : ['', title ?? this.text.noNumber];
     const left = document.createElement('span');
@@ -285,7 +321,23 @@ export class Ui {
       actions.again();
       this.focusSearch();
     };
-    $('smog').onclick = actions.smog;
+    $('smog').onclick = $('sky-smog').onclick = actions.smog;
+    $('out-now').onclick = $('out-there').onclick = actions.out;
+    // whoever points at the button or reaches for it will press it in a moment
+    for (const id of ['out-now', 'out-there']) for (const e of ['pointerenter', 'focus']) $(id).addEventListener(e, actions.outSoon, { once: true });
+    $('weather').onclick = () => this.weather();
+    $('sky-close').onclick = () => this.weather(false);
+    $('as-now').onclick = () => actions.sky(null);
+    for (const [box, name, list] of [['seasons', 'season', SEASONS], ['weathers', 'weather', WEATHERS]] as const) {
+      $(box).replaceChildren(
+        ...list.map((value) => {
+          const b = Object.assign(document.createElement('button'), { type: 'button', className: 'word', value });
+          b.onclick = () => actions.sky({ [name]: value });
+          return b;
+        }),
+      );
+    }
+    $<HTMLInputElement>('hour').oninput = (e) => actions.sky({ hour: Number((e.target as HTMLInputElement).value) % 24 });
     $('light').onclick = actions.light;
     $('compass').onclick = actions.mountains;
     $('share').onclick = actions.share;

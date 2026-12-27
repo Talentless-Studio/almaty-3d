@@ -1,0 +1,554 @@
+/** How people and dogs move and what they are made of. A person is worked out bone by bone from how far they have walked. */
+import { ANKLE, BONE, ELBOW, HAND, HEEL, HIP, KNEE, NECK, SHOULDER, SLOT } from './folk-body.ts';
+import { STREET } from './glsl.ts';
+import { LAID, LAMPWARD } from './vehicle-ground.ts';
+
+const n = (v: number) => v.toFixed(4);
+/** Metres of a whole cycle of two steps for somebody 1.72 m tall, walking and running; a dog of half a metre. */
+export const STRIDE = [1.34, 2.3, 0.66] as const;
+
+/** The walk of one leg: shared by those who walk and by their shadows. */
+const GAIT = /* glsl */ `
+const float TAU = 6.2831853;
+vec2 spin(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+/**
+ * The ankle before and above the ground under the hips and how far the toes point up. While it
+ * carries the foot goes back as fast as the body goes on, so it does not slide.
+ */
+vec3 footAt(float t, float run, float old) {
+  float duty = mix(0.62, 0.36, run), c = mix(-0.055, -0.025, run), stride = mix(${n(STRIDE[0])} * (1.0 - 0.25 * old), ${n(STRIDE[1])}, run), down = 0.91 * (1.0 - 0.4 * old) + 0.17 * run;
+  float y, z = 0.0, pitch;
+  if (t < duty) {
+    y = stride * (duty * 0.5 - t) + c;
+    pitch = 0.35 * (1.0 - smoothstep(0.0, 0.09, t)) * (1.0 - run) - down * pow(max(smoothstep(duty * 0.5, duty, t), 1e-4), 1.3);
+  } else {
+    float u = (t - duty) / (1.0 - duty), a = stride * duty * 0.5, m = -(1.0 - duty) / duty, s = sin(3.1415927 * u);
+    y = -a + 2.0 * a * (3.0 * u * u - 2.0 * u * u * u + m * (2.0 * u * u * u - 3.0 * u * u + u)) + c;
+    z = (0.045 + 0.16 * run) * s * s;
+    pitch = 0.35 * smoothstep(0.55, 1.0, u) * (1.0 - run) - down * (1.0 - smoothstep(0.0, 0.55, u));
+  }
+  // it rolls over the heel first, over the ball at the end
+  float pivot = pitch > 0.0 ? -0.06 : 0.13;
+  return vec3(vec2(y + pivot, z) + spin(vec2(-pivot, ${n(ANKLE)}), pitch), pitch);
+}
+/** Forwards and backwards of an arm; it goes with the other leg. */
+float swing(float t) { return -cos(TAU * (t - 0.02)); }
+`;
+
+export const FOLK_VERTEX = /* glsl */ `
+in vec3 aPlace;
+in vec4 aFace;            // normal, slot
+in vec4 aBone;            // two bones, how much of the second one, light in the hollows
+in vec2 aRun;
+in vec4 aSpot;            // x, y, z from the anchor, turned clockwise from north
+in vec4 aGait;            // place in the cycle 0..1, metres a second, size (less than nothing: sits), dice
+in vec4 aInk;             // colours: above, below, hair, hat or bag
+in vec4 aKind;            // woman 0..1, girth, what the arms do (four digits: left and right of somebody who stands, left and right of somebody who walks), old 0..1; a dog: 1 = on a leash
+uniform mat4 modelMatrix;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+out vec3 vPos;
+out vec3 vNormal;
+out vec3 vTone;
+out vec4 vRun;            // place in the pattern, light in the hollows, height over the feet
+out vec3 vRest;           // place on somebody who stands still
+flat out int vSlot;
+flat out vec4 vWho;       // dice, woman, what the right arm does, old
+${GAIT}
+const float L1 = ${n(HIP - KNEE)}, L2 = ${n(KNEE - ANKLE)};
+float phase, speed, dice, go, run, old, sits, hips;
+struct Leg { vec2 hip, knee, ankle; float thigh, shin, foot; };
+Leg legOf(float side) {
+  float t = fract(phase + (side > 0.0 ? 0.5 : 0.0));
+  vec3 rest = sits > 0.5 ? vec3(0.41 + side * (dice - 0.5) * 0.16, ${n(ANKLE)}, 0.0) : vec3(side * (dice - 0.5) * 0.07, ${n(ANKLE)}, 0.0);
+  vec3 f = mix(rest, footAt(t, run, old), go);
+  Leg l;
+  l.hip = vec2(0.028 * cos(TAU * (t - 0.02)) * go, hips);
+  vec2 d = f.xy - l.hip;
+  float far = max(length(d), 0.05), len = min(far, L1 + L2 - 0.003);
+  l.thigh = atan(d.x, -d.y) + acos(clamp((L1 * L1 + len * len - L2 * L2) / (2.0 * L1 * len), -1.0, 1.0));
+  l.knee = l.hip + L1 * vec2(sin(l.thigh), -cos(l.thigh));
+  vec2 e = l.hip + d / far * len - l.knee;
+  l.shin = atan(e.x, -e.y);
+  l.ankle = l.knee + L2 * vec2(sin(l.shin), -cos(l.shin));
+  l.foot = f.z;
+  return l;
+}
+float lean, sway, yaw, twist = 0.0;
+/** What an arm does, walking or not: see ARMS in folk.ts. */
+int does(bool walking, float side) {
+  int code = int(aKind.z + 0.5) / (walking ? 1 : 100);
+  return (side > 0.0 ? code : code / 10) % 10;
+}
+vec3 pelvis(vec3 v) { v.xy = spin(v.xy, -0.75 * yaw); return v + vec3(sway, 0.0, hips - ${n(HIP)}); }
+vec3 chest(vec3 v) {
+  v.yz = spin(v.yz - vec2(0.0, 1.0), -lean) + vec2(0.0, 1.0);
+  v.xy = spin(v.xy, yaw);
+  return v + vec3(sway * 0.4, 0.0, hips - ${n(HIP)});
+}
+/** How far an arm is lifted, how the elbow is bent, how the forearm points to the middle. */
+vec3 armOf(int what, float way) {
+  if (what == 1) return vec3(0.42, 1.95 + 0.03 * sin(uTime * 1.3 + dice * 9.0), 0.52);
+  if (what == 2) return vec3(0.30, 1.75, 0.10);
+  if (what == 3) return vec3(-0.40 + 0.05 * way, 1.02, 0.24);
+  if (what == 4) return vec3(0.10 * way, 0.06, 0.0);
+  if (what == 5) return vec3(0.16, 1.36, 1.05);
+  if (what == 6) return vec3(0.36, 0.42, 0.05);
+  if (sits > 0.5) {
+    // the wrists lie on the thighs, the elbows find their place
+    Leg l = legOf(1.0);
+    float upper = ${n(SHOULDER[2] - ELBOW[2])}, fore = ${n(ELBOW[2] - HAND.wrist)};
+    vec2 d = mix(l.hip, l.knee, 0.50 + 0.95 * lean) + vec2(cos(l.thigh), sin(l.thigh)) * 0.118 - chest(vec3(0.0, 0.0, ${n(SHOULDER[2])})).yz;
+    float far = clamp(length(d), 0.1, upper + fore - 0.004), lift = atan(d.x, -d.y) - acos(clamp((upper * upper + far * far - fore * fore) / (2.0 * upper * far), -1.0, 1.0));
+    vec2 e = d - upper * vec2(sin(lift), -cos(lift));
+    return vec3(lift, atan(e.x, -e.y) - lift, 0.30 + 0.25 * fract(dice * 5.3));
+  }
+  return vec3((0.33 + 0.10 * fract(dice * 7.3) + 0.25 * run) * way + 0.03, 0.14 + 0.24 * max(way, 0.0) + 1.3 * run, 0.12 + 0.3 * run);
+}
+/** A hand: how far the palm is turned to the back, how the wrist gives way, how much every joint of the fingers is closed. */
+vec3 gripOf(int what) {
+  if (what == 1) return vec3(-1.15, 0.0, 0.25);
+  if (what == 2 || what == 4) return vec3(0.0, 0.0, 1.5);
+  if (what == 5) return vec3(0.35, 0.0, 0.2);
+  if (what == 6) return vec3(0.9, 0.0, 1.45);
+  if (sits > 0.5) return vec3(1.45, 0.42, 0.13);
+  return vec3(0.5, 0.0, 0.34 + 0.2 * fract(dice * 3.7) + 0.6 * run);
+}
+vec3 tone(float ink) {
+  vec3 c = vec3(floor(ink / 65536.0), mod(floor(ink / 256.0), 256.0), mod(ink, 256.0)) / 255.0;
+  return c * c;
+}
+
+/** Turns a point and a direction of one bone. */
+void move(int bone, float side, inout vec3 p, inout vec3 f) {
+  if (bone == ${BONE.hips}) {
+    p = pelvis(p);
+    f.xy = spin(f.xy, -0.75 * yaw);
+  } else if (bone == ${BONE.chest}) {
+    p = chest(p);
+    f.yz = spin(f.yz, -lean);
+    f.xy = spin(f.xy, yaw);
+  } else if (bone == ${BONE.head}) {
+    // whoever looks at a phone looks down; whoever waits looks about
+    float idle = 1.0 - go, about = sin(uTime * 0.31 + dice * 50.0) + sin(uTime * 0.53 + dice * 90.0), reads = mix(does(false, 1.0) == 1 ? 1.0 : 0.0, does(true, 1.0) == 1 ? 1.0 : 0.0, go);
+    float nod = mix(0.02 + 0.05 * sin(uTime * 0.7 + dice * 70.0) * idle, -0.42, reads) + 0.5 * lean * old - 0.12 * old, turn = (1.0 - reads) * clamp(about, -1.2, 1.2) * mix(0.10, 0.52, idle);
+    vec3 neck = vec3(0.0, -0.008, ${n(NECK)}), q = p - neck;
+    q.yz = spin(q.yz, nod);
+    q.xy = spin(q.xy, turn);
+    p = chest(neck) + q;
+    f.yz = spin(f.yz, nod);
+    f.xy = spin(f.xy, turn);
+  } else if (bone < ${BONE.thigh} || bone == ${BONE.hang}) {
+    if (bone == ${BONE.hang}) side = 1.0;
+    float way = swing(fract(phase + (side > 0.0 ? 0.5 : 0.0))) * go;
+    vec3 a = mix(armOf(does(false, side), way), armOf(does(true, side), way), go);
+    float more = side * ((aKind.y - 1.0) * 0.13 - aKind.x * 0.020);
+    vec3 s = vec3(side * ${n(SHOULDER[0])} + more, ${n(SHOULDER[1])}, ${n(SHOULDER[2])}), e = vec3(side * ${n(ELBOW[0])} + more, ${n(ELBOW[1])}, ${n(ELBOW[2])});
+    vec3 hand = vec3(side * ${n(HAND.grip[0])} + more, ${n(HAND.grip[1])}, ${n(HAND.grip[2])}), q = bone == ${BONE.hang} ? hand - e : p - e;
+    bool below = bone == ${BONE.hand} || bone == ${BONE.hand + 1} || bone == ${BONE.hang};
+    if (below) {
+      // the forearm turns with the hand
+      float t = bone == ${BONE.hang} ? side * twist : side * twist * smoothstep(1.12, 0.92, p.z);
+      vec2 axis = vec2(side * ${n(HAND.x - ELBOW[0])}, 0.024) * clamp((${n(ELBOW[2])} - p.z) / 0.25, 0.0, 1.0);
+      q.xy = axis + spin(q.xy - axis, t);
+      if (bone != ${BONE.hang}) f.xy = spin(f.xy, t);
+      q.yz = spin(q.yz, a.y);
+      q.xy = spin(q.xy, side * a.z);
+      f.yz = bone == ${BONE.hang} ? f.yz : spin(f.yz, a.y);
+      f.xy = bone == ${BONE.hang} ? f.xy : spin(f.xy, side * a.z);
+      q += e - s;
+    } else q = p - s;
+    q.yz = spin(q.yz, a.x);
+    if (bone != ${BONE.hang}) f.yz = spin(f.yz, a.x);
+    q = chest(s) + q;
+    p = bone == ${BONE.hang} ? q + p - hand : q;
+  } else if (bone < ${BONE.skirt}) {
+    Leg l = legOf(side);
+    float out_ = sway + (sits > 0.5 ? side * 0.03 : -side * 0.012 * go);
+    if (bone < ${BONE.shin}) {
+      p.yz = l.hip + spin(p.yz - vec2(0.0, ${n(HIP)}), l.thigh);
+      f.yz = spin(f.yz, l.thigh);
+    } else if (bone < ${BONE.foot}) {
+      p.yz = l.knee + spin(p.yz - vec2(0.0, ${n(KNEE)}), l.shin);
+      f.yz = spin(f.yz, l.shin);
+    } else {
+      // toes stay on the ground when the heel has left it
+      float a = p.y > 0.11 && l.foot < 0.0 ? l.foot * 0.3 : l.foot;
+      vec2 ball = l.ankle + spin(vec2(0.11, -${n(ANKLE)}), l.foot);
+      p.yz = p.y > 0.11 ? ball + spin(p.yz - vec2(0.11, 0.0), a) : l.ankle + spin(p.yz - vec2(0.0, ${n(ANKLE)}), l.foot);
+      f.yz = spin(f.yz, a);
+    }
+    p.x += out_;
+  } else {
+    // cloth that hangs around both legs: the one before pushes it forwards, the one behind back
+    Leg a = legOf(-1.0), b = legOf(1.0);
+    if (sits > 0.5) {
+      // over the lap to the knees and down from there; behind it lies on the seat
+      float l = ${n(HIP)} - p.z, bent = mix(a.thigh, a.shin, smoothstep(L1 - 0.03, L1 + 0.09, l));
+      vec2 way = a.hip + min(l, L1) * vec2(sin(a.thigh), -cos(a.thigh)) + max(l - L1, 0.0) * vec2(sin(a.shin), -cos(a.shin));
+      // it is as thick as what it lies on, and hangs through between the legs
+      float thin = smoothstep(0.14, 0.40, l), over = mix(0.108, 0.076, thin) + 0.014 * smoothstep(0.10, 0.0, abs(l - L1 - 0.03)) - 0.030 * thin * smoothstep(0.07, 0.0, abs(p.x));
+      p.yz = way + vec2(cos(bent), sin(bent)) * clamp(p.y, -mix(0.070, 0.025, thin), over);
+      p.x = side * min(abs(p.x) * 1.05, mix(0.225, 0.192, thin));
+      f.yz = spin(f.yz, bent);
+    } else {
+      float low = clamp((p.z - ${n(ANKLE)}) / L2, 0.0, 1.0), high = clamp((p.z - ${n(KNEE)}) / L1, 0.0, 1.0);
+      float left = high > 0.0 ? mix(a.knee.x, a.hip.x, high) : mix(a.ankle.x, a.knee.x, low), right = high > 0.0 ? mix(b.knee.x, b.hip.x, high) : mix(b.ankle.x, b.knee.x, low);
+      float own = mix(left, right, smoothstep(-0.15, 0.15, p.x)), front = smoothstep(-0.5, 0.5, f.y);
+      p.y += mix(mix(own, min(left, right), 0.45), mix(own, max(left, right), 0.45), front) * 0.82 + 0.02 * sin(TAU * phase * 2.0 + p.x * 9.0) * go * (1.0 - high);
+      p.z += hips - ${n(HIP)};
+      p.x += sway;
+    }
+  }
+}
+
+void main() {
+  phase = aGait.x; speed = aGait.y; dice = aGait.w; old = aKind.w;
+  sits = step(aGait.z, 0.0);
+  float size = abs(aGait.z);
+  go = smoothstep(0.05, 0.6, speed) * (1.0 - sits);
+  run = smoothstep(1.9, 2.8, speed / max(sqrt(size), 0.5));
+  vec3 p = aPlace, f = aFace.xyz / 127.0;
+  int slot = int(aFace.w + 0.5), bone = int(aBone.x + 0.5), other = int(aBone.y + 0.5);
+  float weight = aBone.z / 255.0, side = p.x < 0.0 ? -1.0 : 1.0;
+  vRest = p;
+  vRun = vec4(aRun, aBone.w / 255.0, 0.0);
+  if (bone < ${BONE.trunk}) {
+    if (bone == ${BONE.hand} || bone == ${BONE.hand + 1} || bone == ${BONE.hang}) {
+      float at = bone == ${BONE.hang} ? 1.0 : side;
+      int waits = does(false, at), walks = does(true, at);
+      vec3 grip = mix(gripOf(waits), gripOf(walks), go);
+      twist = grip.x;
+      if (slot == ${SLOT.skin} && p.z < 0.89) {
+        if ((go > 0.5 ? walks : waits) == 3) p = vec3(side * 0.236, 0.022, 0.885); // it is in the pocket
+        else {
+          vec3 turn = side * vec3(-grip.z * clamp((${n(HAND.knuckle)} - p.z) / 0.09, 0.0, 1.0), -grip.z * clamp((0.86 - p.z) / 0.09, 0.0, 1.0), grip.y);
+          vec2 tip = vec2(side * 0.231, ${n(HAND.joint)}), knuckle = vec2(side * 0.231, ${n(HAND.knuckle)}), wrist = vec2(side * 0.236, ${n(HAND.wrist)});
+          p.xz = tip + spin(p.xz - tip, turn.x);
+          p.xz = knuckle + spin(p.xz - knuckle, turn.y);
+          p.xz = wrist + spin(p.xz - wrist, turn.z);
+          f.xz = spin(f.xz, turn.x + turn.y + turn.z);
+        }
+      }
+    }
+    // a shirt does not follow the legs of somebody who sits
+    if (sits > 0.5 && other == ${BONE.skirt}) weight = 0.0;
+
+    // ---- a person: first how they are built
+    float woman = aKind.x, girth = aKind.y, young = clamp((0.93 - size) / 0.33, 0.0, 1.0);
+    if (bone <= ${BONE.chest} || bone == ${BONE.skirt}) {
+      float waist = exp(-pow((p.z - 1.07) / 0.10, 2.0));
+      p.x *= 1.0 - woman * (0.10 * smoothstep(1.0, 1.4, p.z) + 0.06 * waist - 0.05 * exp(-pow((p.z - 0.88) / 0.10, 2.0)));
+      p.xy *= 1.0 + (girth - 1.0) * (0.75 + 0.6 * waist * step(0.0, p.y));
+      p.y += (woman * 0.034 * exp(-pow((p.z - 1.275) / 0.060, 2.0) - pow((abs(p.x) - 0.072) / 0.055, 2.0)) + 0.012 * (1.0 - go) * sin(uTime * 1.5 + dice * 40.0) * exp(-pow((p.z - 1.25) / 0.15, 2.0))) * step(0.0, f.y);
+    } else if (bone == ${BONE.head}) p = vec3(0.0, -0.008, ${n(NECK)}) + (p - vec3(0.0, -0.008, ${n(NECK)})) * (1.0 + 0.30 * young - 0.03 * woman);
+    else if (bone < ${BONE.thigh} || bone == ${BONE.hang}) {
+      float axis = side * (${n(SHOULDER[0])} + 0.150 * clamp(${n(SHOULDER[2])} - p.z, 0.0, 0.3));
+      p.xy = vec2(axis, 0.0) + (p.xy - vec2(axis, 0.0)) * (bone == ${BONE.hang} ? 1.0 : mix(1.0, 0.84, woman) * mix(1.0, girth, 0.5));
+      p.x += side * ((girth - 1.0) * 0.13 - woman * 0.020);
+    }
+    else if (bone < ${BONE.foot}) p.x = side * 0.087 + (p.x - side * 0.087) * mix(1.0, girth, 0.6);
+
+    // cloth goes on from the breast to the arm, without an edge
+    if (other == ${BONE.arm} || other == ${BONE.arm + 1}) f.x = mix(f.x, side * max(side * f.x, 0.05), smoothstep(1.18, 1.32, p.z));
+
+    // ---- then how they move
+    hips = sits > 0.5 ? 0.535 : ${n(HIP)} - 0.002 - go * (1.0 - run) * (1.0 - 0.6 * old) * (0.002 + 0.031 * (0.5 + 0.5 * cos(2.0 * TAU * (phase - 0.04)))) - run * (0.05 - 0.045 * cos(2.0 * TAU * (phase + 0.07)));
+    sway = mix(0.014 * sin(uTime * 0.45 + dice * 30.0) * (1.0 - sits), -0.016 * cos(TAU * (phase - 0.31)), go);
+    yaw = 0.085 * cos(TAU * phase) * go;
+    lean = 0.035 * go + 0.11 * run + 0.20 * old + (does(go > 0.5, 1.0) == 1 ? 0.05 : 0.0) + sits * (dice < 0.4 ? 0.30 : -0.10);
+    vec3 p2 = p, f2 = f;
+    move(bone, side, p, f);
+    if (other != bone && weight > 0.0) {
+      move(other, side, p2, f2);
+      p = mix(p, p2, weight);
+      f = mix(f, f2, weight);
+    }
+  } else {
+    // ---- a dog, trotting: two legs across from each other go together
+    vec2 heel = aKind.z > 0.5 ? vec2(${n(HEEL[0])}, ${n(HEEL[1])}) : vec2(0.0);
+    float held = bone == ${BONE.leash} ? 1.0 : 0.0, bob = 0.012 * cos(2.0 * TAU * phase) * go;
+    p.xy -= heel;
+    vRest.xy -= heel;
+    side = p.x < 0.0 ? -1.0 : 1.0;
+    if (held < 0.5) p.xz *= vec2(aKind.y, 1.0);
+    if (bone >= ${BONE.fore} && bone < ${BONE.tail}) {
+      bool rear = bone >= ${BONE.hind};
+      // skin and flesh give way little by little around a joint
+      float t = fract(phase + (side > 0.0 == rear ? 0.0 : 0.5)), up = 0.42 * cos(TAU * t) * go * smoothstep(0.53, 0.36, vRest.z), fold = (0.15 + 1.0 * max(sin(TAU * (t - 0.52)), 0.0)) * go * smoothstep(0.30, 0.18, vRest.z);
+      vec2 hip = vec2(rear ? -0.23 : 0.19, 0.44), knee = vec2(hip.x + (rear ? -0.03 : -0.008), 0.24);
+      p.yz = knee + spin(p.yz - knee, -fold);
+      p.yz = hip + spin(p.yz - hip, up);
+      f.yz = spin(f.yz, up - fold);
+    } else if (bone == ${BONE.skull}) {
+      // it looks about, or reads the news on the ground
+      float idle = 1.0 - go, sniff = smoothstep(0.35, 0.6, sin(uTime * 0.23 + dice * 60.0)) * idle;
+      vec2 neck = vec2(0.22, 0.49);
+      // the ears of some do not stay up
+      if (vRest.z > 0.76 && fract(dice * 3.3) > 0.42) p += vec3(side * 0.024, 0.040, -0.082);
+      float nod = 0.07 * cos(2.0 * TAU * phase + 0.6) * go - 1.15 * sniff, turn = 0.45 * sin(uTime * 0.6 + dice * 40.0) * idle * (1.0 - sniff);
+      p.yz = neck + spin(p.yz - neck, nod);
+      p.xy = vec2(0.0, neck.x) + spin(p.xy - vec2(0.0, neck.x), turn);
+      f.yz = spin(f.yz, nod);
+      f.xy = spin(f.xy, turn);
+    } else if (bone == ${BONE.tail}) {
+      float wag = 0.42 * sin(uTime * 8.0 + dice * 20.0) * step(0.4, fract(dice * 5.7)) * smoothstep(-0.27, -0.45, p.y);
+      p.xy = vec2(0.0, -0.27) + spin(p.xy - vec2(0.0, -0.27), wag);
+      f.xy = spin(f.xy, wag);
+    }
+    if (held < 0.5) p.z += bob;
+    p.xy += heel;
+  }
+  vRun.w = p.z * size;
+  f = f / max(length(f), 1e-4);
+  float s = sin(aSpot.w), c = cos(aSpot.w);
+  mat2 turn = mat2(c, -s, s, c);
+  p.xy = turn * p.xy;
+  vNormal = vec3(turn * f.xy, f.z);
+  vec4 at = modelMatrix * vec4(p * size + aSpot.xyz, 1.0);
+  vPos = at.xyz;
+
+  // ---- colours
+  const vec3 SKIN[5] = vec3[5](vec3(0.50, 0.345, 0.260), vec3(0.45, 0.300, 0.218), vec3(0.40, 0.258, 0.182), vec3(0.335, 0.208, 0.142), vec3(0.475, 0.318, 0.232));
+  float third = fract(dice * 37.7);
+  bool snow = uGrass.w < 700.0;
+  // gloves
+  if (snow && slot == ${SLOT.skin} && (bone == ${BONE.hand} || bone == ${BONE.hand + 1}) && third < 0.62) slot = ${SLOT.dark};
+  if (slot <= ${SLOT.face}) vTone = SKIN[int(fract(dice * 11.3) * 4.99)];
+  else if (slot == ${SLOT.top} || slot == ${SLOT.puff} || slot == ${SLOT.print}) vTone = tone(aInk.x);
+  else if (slot == ${SLOT.low} || slot == ${SLOT.denim}) vTone = tone(aInk.y);
+  else if (slot == ${SLOT.shoe}) vTone = snow ? mix(vec3(0.018), vec3(0.07, 0.042, 0.025), step(0.75, third)) : third < 0.42 ? vec3(0.58) : third < 0.75 ? vec3(0.022) : third < 0.9 ? vec3(0.10, 0.055, 0.03) : vec3(0.16);
+  else if (slot == ${SLOT.hair} || slot == ${SLOT.fur}) vTone = tone(aInk.z);
+  else if (slot == ${SLOT.extra} || slot == ${SLOT.brolly}) vTone = tone(aInk.w);
+  else vTone = slot == ${SLOT.dark} ? vec3(0.016) : vec3(0.6);
+  vSlot = slot;
+  vWho = vec4(dice, aKind.x, bone < ${BONE.trunk} ? float(does(go > 0.5, 1.0)) : 0.0, old);
+  gl_Position = projectionMatrix * (viewMatrix * at);
+}
+`;
+
+/** Eyes, brows and a mouth, only hinted at. Reads r = metres from the middle between the eyes, e = metres in a pixel, dice, man, old; paints body. */
+export const FACE = /* glsl */ `{
+      // eyes, brows and a mouth, only hinted at
+      vec2 q = vec2(abs(r.x), r.y);
+      float fine = 1.0 - smoothstep(0.0035, 0.009, e);
+      float socket = exp(-dot((q - vec2(0.031, 0.002)) * vec2(38.0, 62.0), (q - vec2(0.031, 0.002)) * vec2(38.0, 62.0)));
+      body *= 1.0 - 0.30 * socket;
+      float eye = length((q - vec2(0.031, -0.001)) * vec2(1.0, 2.1 + 8.0 * abs(q.x - 0.031)));
+      float slit = smoothstep(e * 0.7, -e * 0.7, eye - 0.0125), iris = smoothstep(e * 0.7, -e * 0.7, length(q - vec2(0.0305, -0.0005)) - 0.0056);
+      body = mix(body, mix(vec3(0.36, 0.33, 0.31), vec3(0.018, 0.012, 0.009), iris), slit * fine);
+      body = mix(body, vec3(0.03, 0.02, 0.016), smoothstep(e * 0.7, -e * 0.7, abs(eye - 0.0128) - 0.0013) * step(-0.001, q.y) * fine);
+      float brow = smoothstep(0.0035 + e, 0.0010, abs(q.y - 0.0215 - 0.10 * (q.x - 0.03) * (0.055 - q.x) * 10.0)) * smoothstep(0.012, 0.018, q.x) * smoothstep(0.052, 0.042, q.x);
+      body = mix(body, vec3(0.03, 0.022, 0.018), brow * mix(0.55, 0.75, man));
+      float lips = smoothstep(0.0075, 0.0035, abs(q.y + 0.0605)) * smoothstep(0.027, 0.017, q.x);
+      body = mix(body, body * vec3(0.92, 0.52, 0.48), lips * mix(0.85, 0.45, man));
+      body *= 1.0 - 0.45 * smoothstep(0.0016 + e, 0.0004, abs(q.y + 0.0600)) * smoothstep(0.026, 0.020, q.x) * fine;
+      body *= mix(vec3(1.0), vec3(1.10, 0.86, 0.82), 0.5 * exp(-dot((q - vec2(0.045, -0.028)) * 45.0, (q - vec2(0.045, -0.028)) * 45.0)));
+      // some men shave, some do not
+      float beard = man * step(0.62, fract(dice * 17.3)) * step(0.85, 1.0 - old * 0.2) * smoothstep(-0.030, -0.052, q.y + 0.35 * max(0.045 - q.x, 0.0) * step(-0.05, q.y));
+      body = mix(body, vec3(0.045, 0.034, 0.028), beard * 0.62 * (1.0 - lips));
+      }`;
+
+export const FOLK_FRAGMENT = /* glsl */ `
+in vec3 vPos;
+in vec3 vNormal;
+in vec3 vTone;
+in vec4 vRun;
+in vec3 vRest;
+flat in int vSlot;
+flat in vec4 vWho;
+out vec4 fragColour;
+${STREET}
+void main() {
+  vec3 n = vNormal / max(length(vNormal), 1e-4) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 way = vPos - uEye;
+  float far = length(way), dice = vWho.x, e = max(far * 0.0011, 5e-4), up = vRun.w;
+  vec3 look = way / max(far, 1e-3), body = vTone, own = vec3(0.0);
+  float detail = 1.0 - smoothstep(7.0, 26.0, far), shade = vRun.z, gloss = 0.0, warm = 0.0;
+  vec2 bend = vec2(0.0), r = vRun.xy;
+  if (vSlot <= ${SLOT.face}) {
+    warm = 1.0;
+    body *= 0.94 + 0.12 * texture(uNoise, r * 2.3 + dice).z;
+    if (vSlot == ${SLOT.face} && vRest.y > 0.02 && detail > 0.0) {
+      float man = 1.0 - step(0.5, vWho.y), old = vWho.w;
+      ${FACE}
+    }
+  } else if (vSlot == ${SLOT.hair}) {
+    float strand = texture(uNoise, vec2(r.x * 9.0 + dice * 5.0, r.y * 0.8)).w;
+    body *= 0.80 + 0.40 * strand;
+    bend.x = (strand - 0.5) * 0.4;
+    gloss = 0.10;
+  } else if (vSlot == ${SLOT.puff}) {
+    // filled with down between two seams, one every nine centimetres
+    float row = r.y / 0.088, f = fract(row), blur = smoothstep(0.012, 0.045, e);
+    float seam = min(f, 1.0 - f) * 0.088;
+    vec4 a = texture(uNoise, vec2(r.x * 2.2 + dice * 3.0, row * 0.31));
+    bend = vec2((a.x - 0.5) * 0.55, mix((f - 0.5) * 1.35, 0.0, blur) + (a.y - 0.5) * 0.5);
+    body *= mix(0.42 + 0.58 * smoothstep(0.0, 0.016, seam), 0.86, blur) * (0.9 + 0.2 * a.z);
+    gloss = 0.30;
+  } else if (vSlot == ${SLOT.denim}) {
+    vec4 a = texture(uNoise, vec2(r.x * 1.3 + dice, r.y * 1.9));
+    body *= (0.78 + 0.44 * a.w) * mix(1.0, 1.35, smoothstep(0.18, 0.0, abs(r.y - 0.68)) * smoothstep(0.0, 0.05, vRest.y));
+    bend = (a.xy - 0.5) * vec2(0.45, 0.75);
+  } else if (vSlot == ${SLOT.print}) {
+    // small flowers, or none
+    vec4 a = texture(uNoise, r * vec2(1.5, 0.8) + dice * 9.0);
+    if (fract(dice * 7.7) > 0.35) {
+      vec2 g = r / 0.055 + vec2(floor(r.y / 0.055) * 0.5, 0.0), k = floor(g);
+      float d = length(fract(g) - 0.5 - 0.22 * vec2(hash(k) - 0.5, hash(k + 9.0) - 0.5));
+      body = mix(body, mix(vec3(0.62, 0.58, 0.50), body.brg, step(0.6, fract(dice * 3.1))), smoothstep(0.26, 0.20, d) * mix(0.75, 0.25, smoothstep(0.008, 0.03, e)));
+    }
+    // it falls in folds, deeper towards the hem
+    bend = (a.xy - 0.5) * vec2(0.40, 0.25) + vec2(0.42 * sin(r.x * 38.0 + dice * 9.0 + 2.0 * a.z) * smoothstep(1.0, 0.55, r.y), 0.0);
+    body *= 0.94 + 0.12 * a.z;
+  } else if (vSlot == ${SLOT.top} || vSlot == ${SLOT.low}) {
+    vec4 a = texture(uNoise, r * vec2(1.4, 1.1) + dice * 9.0);
+    float sort = fract(dice * 23.1), blur = smoothstep(0.006, 0.03, e);
+    if (vSlot == ${SLOT.top}) {
+      // checked, striped, buttoned, or plain
+      if (sort < 0.09) body = mix(body, mix(vec3(0.55), body * 0.25, 0.5), 0.5 * mix(step(0.5, fract(r.x / 0.06)) + step(0.5, fract(r.y / 0.06)), 1.0, blur));
+      else if (sort < 0.17) body = mix(body, vec3(0.58), mix(step(0.62, fract(r.y / 0.045)), 0.38, blur));
+      else if (sort < 0.45 && vRest.y > 0.05 && abs(vRest.x) < 0.02) body *= 1.0 - 0.35 * smoothstep(0.004 + e, 0.001, abs(vRest.x - 0.012));
+      else if (sort > 0.88 && vRest.y > 0.05) {
+        // something is printed on the chest, too small to read
+        vec2 c = vec2(vRest.x, vRest.z - 1.27);
+        float ink = step(0.42, hash(floor(c / vec2(0.012, 0.022)))) * step(abs(c.x), 0.075) * step(abs(c.y), 0.033) * step(0.25, fract(c.y / 0.022));
+        body = mix(body, dot(body, vec3(0.33)) > 0.2 ? vec3(0.03) : vec3(0.55), ink * (1.0 - blur) * 0.85);
+      }
+    }
+    bend = (a.xy - 0.5) * vec2(0.55, 0.50);
+    body *= 0.92 + 0.16 * a.z;
+  } else if (vSlot == ${SLOT.shoe}) {
+    // soles are white on dark shoes too, but not in winter
+    float sole = smoothstep(0.024 + e, 0.024 - e, r.y);
+    body = mix(body, uGrass.w < 700.0 ? vec3(0.012) : mix(vec3(0.42), vec3(0.03), step(0.55, fract(dice * 5.1))), sole);
+    gloss = 0.15;
+  } else if (vSlot == ${SLOT.extra}) {
+    vec4 a = texture(uNoise, r * vec2(2.0, 2.0) + dice * 5.0);
+    bend = (a.xy - 0.5) * 0.6;
+    body *= 0.85 + 0.3 * a.w;
+    gloss = 0.08;
+  } else if (vSlot == ${SLOT.fur}) {
+    vec4 a = texture(uNoise, vec2(vRest.y * 1.2, vRest.z * 1.9) + vRest.x * 1.7 + dice * 3.0);
+    vec3 eye = vec3(abs(vRest.x), vRest.y, vRest.z) - vec3(0.050, 0.430, 0.655);
+    // most dogs of the yards are of two colours: a white chest, a dark back
+    body = mix(body, vec3(0.42, 0.38, 0.33), smoothstep(0.42, 0.30, vRest.z + 0.25 * (a.z - 0.5)) * step(0.3, fract(dice * 9.1)) * 0.8);
+    body *= mix(1.0, 0.45, smoothstep(0.50, 0.56, vRest.z + 0.1 * (a.w - 0.5)) * step(0.55, fract(dice * 4.3))) * (0.86 + 0.28 * a.w);
+    bend = (a.xy - 0.5) * 0.35;
+    float seen = 1.0 - smoothstep(0.004, 0.012, e);
+    body = mix(body, vec3(0.008, 0.006, 0.005), smoothstep(0.0125, 0.0085, length(eye)) * seen);
+    body *= 1.0 - 0.6 * smoothstep(0.004, 0.001, abs(vRest.z - 0.590 - 0.10 * max(0.50 - vRest.y, 0.0))) * step(0.455, vRest.y) * seen;
+  } else if (vSlot == ${SLOT.brolly}) {
+    // light comes through the cloth
+    float rib = abs(fract(r.x * 8.0 + 0.5) - 0.5) * r.y;
+    body *= 1.0 - 0.35 * smoothstep(0.02, 0.0, rib);
+    own = body * uUp * 0.25 * step(n.z, 0.0);
+    gloss = 0.25;
+  } else {
+    gloss = 0.4;
+    if (vWho.z > 0.5 && vWho.z < 1.5 && vRest.x > 0.205 && vRest.x < 0.2115 && vRest.z > 0.732 && vRest.z < 0.873 && abs(vRest.y - 0.052) < 0.0335) {
+      // a phone from its front: lines of something to read
+      vec2 g = vec2(vRest.y - 0.052, vRest.z - 0.80) / vec2(0.034, 0.017);
+      float line = step(0.45, hash(floor(g) + floor(dice * 90.0))) * step(0.12, abs(fract(g.y) - 0.5));
+      own = mix(vec3(0.30, 0.36, 0.44), vec3(0.09, 0.12, 0.19), mix(line, 0.4, smoothstep(0.004, 0.012, e))) * mix(0.35, 1.0, uNight) * uDim;
+    }
+  }
+  if (vRest.z < ${n(HAND.knuckle)} && abs(vRest.x) > 0.213 && (vSlot == ${SLOT.skin} || vSlot == ${SLOT.dark})) {
+    // between the fingers
+    float gap = abs(fract((vRest.y - ${n(HAND.y)}) / 0.0185 + 0.5) - 0.5) * 0.0185;
+    body *= 1.0 - 0.62 * smoothstep(0.0028 + e * 0.5, 0.0006, gap) * smoothstep(${n(HAND.knuckle)}, 0.80, vRest.z) * (1.0 - smoothstep(0.004, 0.010, e));
+  }
+
+  // ---- light
+  vec3 side = cross(vec3(0.0, 0.0, 1.0), n);
+  side /= max(length(side), 1e-3);
+  n = normalize(n + (side * bend.x + cross(n, side) * bend.y) * detail);
+  vec2 uv = vPos.xy * uWrap;
+  float key = shadowAt(vPos, n) * cloudShade(vPos);
+  float open = shade * mix(0.62, 1.0, smoothstep(0.0, 1.1, up)) * corner(texture(uPlace, uv).b);
+  vec3 lamps = lampsAt(uv, up), to = vec3(0.0, 0.0, 1.0);
+    ${LAMPWARD}
+  vec3 c = body * (daylight(n, 0.9, key, open) + lamps * (0.30 + 0.80 * max(dot(n, to), 0.0)) * shade);
+  // the sun goes a little way into skin
+  float sun = dot(n, uSun);
+  c += warm * body * vec3(0.55, 0.16, 0.09) * uSunLight * key * max(smoothstep(-0.35, 0.35, sun) - max(sun, 0.0), 0.0) * 0.30;
+  float rim = pow(1.0 - clamp(-dot(look, n), 0.0, 1.0), 4.0);
+  vec3 away = reflect(look, n);
+  c += (skyColour(vec3(away.xy, max(away.z, 0.0))) * rim * 0.5 + uSunLight * key * pow(max(dot(away, uSun), 0.0), 24.0) * 0.35 + lamps * pow(max(dot(away, to), 0.0), 24.0) * 0.6) * gloss * shade;
+  // whoever looks at a phone at night has a blue face
+  if (vWho.z > 0.5 && vWho.z < 1.5 && vSlot <= ${SLOT.face} && uNight > 0.0) c += body * vec3(0.35, 0.45, 0.62) * uNight * uDim * 0.24 * smoothstep(0.0, 0.09, vRest.y) * smoothstep(1.4, 1.5, vRest.z) * smoothstep(1.76, 1.54, vRest.z);
+  c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
+  fragColour = vec4(air(c + own, vPos), 1.0);
+}
+`;
+
+/** The shadow somebody throws on the ground: legs, arms, body and head, each thrown by the sun for itself. */
+export const TREAD_VERTEX = /* glsl */ `
+in vec2 aCorner;
+in vec4 aSpot;            // x, y, z from the anchor, turn
+in vec4 aGait;            // as for the person
+in vec4 aTread;           // how the ground rises to the east and to the north; 0 trousers, 1 skirt or coat, 2 a dog; old
+uniform mat4 modelMatrix;
+uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+out vec3 vPos;
+out vec2 vOwn;            // metres to the right and forwards, as if it was 1.72 m tall
+flat out vec2 vThrown;
+flat out vec4 vFeet;      // y, z of both ankles
+flat out vec4 vRest;      // y of both hands, what it wears, sits
+${GAIT}
+void main() {
+  float size = abs(aGait.z), sits = step(aGait.z, 0.0), go = smoothstep(0.05, 0.6, aGait.y) * (1.0 - sits), run = smoothstep(1.9, 2.8, aGait.y / max(sqrt(size), 0.5)), t = aGait.x, dice = aGait.w;
+  vec2 s = uSunLight.x > 0.004 ? -uSun.xy / max(uSun.z, 0.12) : vec2(0.0);
+  float far = length(s), tall = aTread.z > 1.5 ? 0.75 : sits > 0.5 ? 1.35 : 1.78;
+  vec2 along = far > 0.01 ? s / far : vec2(0.0, 1.0), across = vec2(along.y, -along.x);
+  vec2 at = (along * mix(-0.62, far * tall + 0.35, aCorner.y) + across * mix(-0.6, 0.6, aCorner.x)) * size;
+  vec4 p = modelMatrix * vec4(aSpot.xyz + vec3(at, dot(at, aTread.xy) + 0.02), 1.0);
+  vPos = p.xyz;
+  float si = sin(aSpot.w), co = cos(aSpot.w);
+  mat2 back = mat2(co, si, -si, co);
+  vOwn = back * at / size;
+  vThrown = back * s;
+  vec3 rest = vec3(sits > 0.5 ? 0.42 : 0.0, ${n(ANKLE)}, 0.0), a = mix(rest, footAt(t, run, aTread.w), go), b = mix(rest, footAt(fract(t + 0.5), run, aTread.w), go);
+  vFeet = vec4(a.xy, b.xy);
+  vRest = vec4(0.03 + 0.26 * swing(t) * go, 0.03 + 0.26 * swing(fract(t + 0.5)) * go, aTread.z, sits);
+  gl_Position = projectionMatrix * (viewMatrix * p);
+}
+`;
+export const TREAD_FRAGMENT = /* glsl */ `
+in vec3 vPos;
+in vec2 vOwn;
+flat in vec2 vThrown;
+flat in vec4 vFeet;
+flat in vec4 vRest;
+${LAID}
+/** Metres from the shadow of a stick between two points: x, y, height. */
+float stick(vec2 p, vec3 a, vec3 b, float r) {
+  vec2 u = a.xy + vThrown * a.z, v = b.xy + vThrown * b.z - u;
+  return length(p - u - v * clamp(dot(p - u, v) / max(dot(v, v), 1e-5), 0.0, 1.0)) - r;
+}
+void main() {
+  vec2 p = vOwn, s = vThrown;
+  float soft = max(max(fwidth(p.x), fwidth(p.y)), 0.018), d, open = 1.0;
+  if (vRest.z > 1.5) {
+    d = min(thrown(p - vec2(0.0, 0.0), vec2(0.07, 0.27), s * 0.33, s * 0.54), thrown(p - vec2(0.0, 0.42), vec2(0.04, 0.10), s * 0.57, s * 0.68));
+    d = min(d, min(stick(p, vec3(0.0, 0.2, 0.47), vec3(0.0, 0.36, 0.63), 0.075), stick(p, vec3(0.0, -0.3, 0.5), vec3(0.0, -0.45, 0.68), 0.02)));
+    for (float k = -1.0; k < 2.0; k += 2.0) d = min(d, min(stick(p, vec3(k * 0.07, 0.19, 0.4), vec3(k * 0.07, 0.19, 0.0), 0.02), stick(p, vec3(k * 0.07, -0.23, 0.4), vec3(k * 0.07, -0.24, 0.0), 0.022)));
+    open -= 0.35 * exp(-dot(p * vec2(7.0, 3.2), p * vec2(7.0, 3.2)));
+  } else {
+    float hips = vRest.w > 0.5 ? 0.53 : 0.90, up = hips - 0.90;
+    d = min(stick(p, vec3(-0.088, 0.0, hips), vec3(-0.082, vFeet.xy), 0.062), stick(p, vec3(0.088, 0.0, hips), vec3(0.082, vFeet.zw), 0.062));
+    if (vRest.w > 0.5) d = min(d, thrown(p - vec2(0.0, 0.22), vec2(0.16, 0.22), s * 0.44, s * 0.58));
+    // soles
+    d = min(d, min(length((p - vec2(-0.082, vFeet.x + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.y - 0.09, 0.0), length((p - vec2(0.082, vFeet.z + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.w - 0.09, 0.0)));
+    d = min(d, thrown(p, vec2(0.17, 0.10), s * (0.88 + up), s * (1.36 + up)) - 0.02);
+    d = min(d, thrown(p, vec2(0.045, 0.055), s * (1.40 + up), s * (1.68 + up)) - 0.04);
+    if (vRest.z > 0.5 && vRest.w < 0.5) d = min(d, thrown(p, vec2(0.19, 0.15), s * 0.50, s * 0.92) - 0.02);
+    d = min(d, min(stick(p, vec3(-0.21, 0.0, 1.36 + up), vec3(-0.24, vRest.x, 0.80 + up), 0.045), stick(p, vec3(0.21, 0.0, 1.36 + up), vec3(0.24, vRest.y, 0.80 + up), 0.045)));
+    // the ground next to the soles, and all around a little
+    vec2 l = (p - vec2(-0.082, vFeet.x + 0.05)) * vec2(1.6, 1.0), r = (p - vec2(0.082, vFeet.z + 0.05)) * vec2(1.6, 1.0);
+    open -= 0.50 * max(exp(-dot(l, l) * 34.0) * smoothstep(0.24, 0.08, vFeet.y), exp(-dot(r, r) * 34.0) * smoothstep(0.24, 0.08, vFeet.w)) + 0.20 * exp(-dot(p, p) * 7.0);
+  }
+  lay(vPos, smoothstep(-soft, soft, d), max(open, 0.0), vec3(0.0), vec3(0.0));
+}
+`;

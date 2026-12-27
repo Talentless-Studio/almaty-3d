@@ -8,6 +8,8 @@ export interface GroundData {
   /** nodes along one side, 2^k + 1 */
   size: number;
   z: Float32Array<ArrayBuffer>;
+  /** how much higher the simplified mesh is at every node, centimetres (`meshOver`) */
+  over?: Int16Array<ArrayBuffer>;
 }
 
 export function readGround(bytes: Uint8Array): GroundData {
@@ -30,7 +32,7 @@ export function readGround(bytes: Uint8Array): GroundData {
   return { west: origin[0], south: origin[1], step, size: cols, z };
 }
 
-export function groundAt(g: GroundData, x: number, y: number): number {
+function between(g: GroundData, z: Float32Array | Int16Array, x: number, y: number): number {
   const fx = Math.min(Math.max((x - g.west) / g.step, 0), g.size - 1.001);
   const fy = Math.min(Math.max((y - g.south) / g.step, 0), g.size - 1.001);
   const i = Math.floor(fx);
@@ -38,8 +40,13 @@ export function groundAt(g: GroundData, x: number, y: number): number {
   const u = fx - i;
   const v = fy - j;
   const k = j * g.size + i;
-  return (g.z[k] * (1 - u) + g.z[k + 1] * u) * (1 - v) + (g.z[k + g.size] * (1 - u) + g.z[k + g.size + 1] * u) * v;
+  return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + g.size] * (1 - u) + z[k + g.size + 1] * u) * v;
 }
+
+export const groundAt = (g: GroundData, x: number, y: number): number => between(g, g.z, x, y);
+
+/** Height of the ground as the map draws it: in the mountains several metres off, see `groundMesh`. */
+export const drawnAt = (g: GroundData, x: number, y: number): number => groundAt(g, x, y) + (g.over ? between(g, g.over, x, y) / 100 : 0);
 
 export interface GroundMesh {
   /** grid x, grid y, height in half metres, openness to the sky 0..65535 */
@@ -121,6 +128,28 @@ export function groundMesh(g: GroundData, tolerance: (x: number, y: number) => n
   return { vertices, index: Uint32Array.from(index) };
 }
 
+/** What the mesh makes of every node, centimetres over the real ground: whatever is built exactly has to meet it at its edges. */
+export function meshOver({ z, size }: GroundData, { vertices, index }: GroundMesh): Int16Array<ArrayBuffer> {
+  const over = new Int16Array(size * size);
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [4 * index[t], 4 * index[t + 1], 4 * index[t + 2]];
+    const [ax, ay, bx, by, cx, cy] = [vertices[a], vertices[a + 1], vertices[b], vertices[b + 1], vertices[c], vertices[c + 1]];
+    const whole = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    const [i1, j1] = [Math.max(ax, bx, cx), Math.max(ay, by, cy)];
+    for (let j = Math.min(ay, by, cy); j <= j1; j++) {
+      for (let i = Math.min(ax, bx, cx); i <= i1; i++) {
+        const u = (bx - i) * (cy - j) - (cx - i) * (by - j);
+        const v = (cx - i) * (ay - j) - (ax - i) * (cy - j);
+        const w = whole - u - v;
+        if (u < 0 || v < 0 || w < 0) continue;
+        const drawn = (vertices[a + 2] * u + vertices[b + 2] * v + vertices[c + 2] * w) / whole / 2;
+        over[j * size + i] = Math.round((drawn - z[j * size + i]) * 100);
+      }
+    }
+  }
+  return over;
+}
+
 /** Valleys are darker than ridges: height against the average around it, at two scales. */
 function openness({ z, size, step }: GroundData): Float32Array {
   const near = blur(z, size, 5);
@@ -155,13 +184,13 @@ function blur(src: Float32Array, size: number, radius: number): Float32Array {
 }
 
 /**
- * One texel a node: slope to the east, slope to the north, how much of the moon and how much
- * of the sun reaches it. The mountains throw their shadow over the valleys.
+ * One texel a node: slope to the east, slope to the north, how much of the moon reaches it.
+ * The mountains throw their shadow over the valleys. The sun has a texture of its own, because it moves.
  */
-export function groundLight(g: GroundData, moon: Vec3, sun: Vec3): Uint8Array<ArrayBuffer> {
+export function groundLight(g: GroundData, moon: Vec3): Uint8Array<ArrayBuffer> {
   const { size, z, step } = g;
   const out = new Uint8Array(size * size * 4);
-  const shade = [shadow(g, moon), shadow(g, sun)];
+  const shade = shadow(g, moon);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const k = j * size + i;
@@ -173,11 +202,18 @@ export function groundLight(g: GroundData, moon: Vec3, sun: Vec3): Uint8Array<Ar
       const gy = (z[u] - z[d]) / (((u - d) / size) * step);
       out[4 * k] = pack(gx);
       out[4 * k + 1] = pack(gy);
-      out[4 * k + 2] = Math.round(shade[0][k] * 255);
-      out[4 * k + 3] = Math.round(shade[1][k] * 255);
+      out[4 * k + 2] = Math.round(shade[k] * 255);
+      out[4 * k + 3] = 255;
     }
   }
   return out;
+}
+
+/** How much of the sun reaches every node, 0..255. */
+export function sunShade(g: GroundData, [x, y, z]: Vec3): Uint8Array<ArrayBuffer> {
+  // below the horizon it lights nothing; on it, the shadows would be endless
+  const shade = shadow(g, [x, y, Math.max(z, 0.012)]);
+  return Uint8Array.from(shade, (v) => Math.round(v * 255));
 }
 
 /** Slopes are stored with a square root, small ones matter more. Limit: 4, a 76 degree wall. */

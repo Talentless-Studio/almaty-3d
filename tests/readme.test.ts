@@ -6,12 +6,13 @@ import { test } from 'node:test';
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 const stats = JSON.parse(read('stats.json'));
-const { city, map, guess, addresses } = stats;
+const { city, map, guess, addresses, street } = stats;
 const known = city.heightTag + city.levelsTag;
 
 const quoted: number[] = [
   city.buildings, map.buildings, city.heightTag, map.heightTag, city.levelsTag, map.levelsTag, city.guessed, map.guessed,
   city.roadKm, map.roadKm, city.serviceKm, map.serviceKm, known, guess.samples, guess.exact, guess.withinOneFloor, guess.meanErrorFloors,
+  street.things.crossing, street.things.signals, street.things.stop, street.things.bench, street.things.poi,
 ];
 const write = (n: number, thousands: string, point: string) => {
   const [whole, rest] = String(n).split('.');
@@ -24,6 +25,17 @@ for (const [file, thousands, point] of [['README.md', ',', '.'], ['README.ru.md'
     for (const n of quoted) assert.ok(text.includes(write(n, thousands, point)), `${write(n, thousands, point)} is missing`);
   });
 }
+
+test('apples, stops of the tour, cable cars, stations and models', () => {
+  const { notes, stops } = JSON.parse(read('public/data/notes.json'));
+  const models = JSON.parse(read('public/data/landmarks.json')).length;
+  assert.equal(models, 17, 'the READMEs say seventeen');
+  for (const [file, ...words] of [
+    ['README.md', `${notes.length} apples`, `tour of ${stops.length} places`, `${street.lifts} cable cars and chair lifts`, `its ${street.metroStations} stations`, 'Seventeen landmarks'],
+    ['README.ru.md', `${notes.length} апортов`, `по ${stops.length} местам`, `${street.lifts} канаток`, `${street.metroStations} станций`, 'У семнадцати мест'],
+    ['README.kk.md', `${notes.length} апорт`, `${stops.length} орынды`, `${street.lifts} аспалы жол`, `${street.metroStations} станция`, 'Он жеті орынның'],
+  ]) for (const w of words) assert.ok(read(file).includes(w), `${file}: ${w}`);
+});
 
 test('README.md: how many addresses', () => assert.ok(read('README.md').includes(write(addresses.searchable, ',', '.'))));
 

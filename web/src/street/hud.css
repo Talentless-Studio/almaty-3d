@@ -1,0 +1,367 @@
+/* Over the street: the plate of the house one stands at, the apples, what one can do. */
+#ui[data-out] > :is(.top, .bottom) {
+  display: none;
+}
+/* from one place in the streets to another */
+#ui[data-way] > :is(.top, .bottom) {
+  visibility: hidden;
+}
+#out {
+  position: absolute;
+  inset: 0;
+  animation: come 0.6s;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+#out :is(article, #ring) {
+  pointer-events: auto;
+}
+
+.over {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: var(--edge);
+  max-width: min(320px, calc(100vw - 2 * var(--edge)));
+}
+#here {
+  display: inline-grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 14px;
+  padding: 11px 15px 10px;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.12;
+  min-height: 48px;
+}
+#here small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 1px;
+}
+#here strong {
+  font-size: 34px;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+#here strong.long {
+  font-size: 24px;
+}
+
+#hunt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 7px 4px;
+  font-weight: 700;
+  font-feature-settings: 'tnum';
+  text-shadow: 0 0 9px rgb(var(--shade) / 0.95), 0 0 3px rgb(var(--shade) / 0.9);
+}
+#hunt b {
+  font-size: 18px;
+}
+#hunt span {
+  font-weight: 600;
+  font-size: 15px;
+}
+#hunt svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  filter: drop-shadow(0 1px 3px rgb(2 6 16 / 0.5));
+}
+#hunt .arrow {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+#hunt.bite svg:first-child {
+  animation: bite 0.5s;
+}
+@keyframes bite {
+  40% {
+    transform: scale(1.7) rotate(-14deg);
+  }
+}
+
+/* ---- the note */
+
+#paper {
+  position: absolute;
+  z-index: 2;
+  left: var(--edge);
+  right: var(--edge);
+  /* over the sky: the street and the thumb stay free */
+  top: calc(122px + env(safe-area-inset-top));
+  max-width: 400px;
+  max-height: calc(100dvh - 296px);
+  overflow-y: auto;
+  padding: 17px 20px 11px;
+  font-weight: 500;
+  color: #10254d;
+  line-height: 1.36;
+  animation: lay 0.42s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+@keyframes lay {
+  from {
+    transform: translateY(-22px) rotate(-1.4deg);
+    opacity: 0;
+  }
+}
+/* a guide talks about what stands there: on a narrow screen the words go under it */
+@media (max-width: 600px) and (orientation: portrait) {
+  #paper[data-stop] {
+    top: auto;
+    bottom: calc(126px + env(safe-area-inset-bottom));
+  }
+}
+#paper .kind {
+  font-size: 14px;
+  font-weight: 700;
+  color: #b4231a;
+}
+#paper h2 {
+  font-size: 23px;
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 1px 0 7px;
+}
+#paper .row {
+  margin-top: 5px;
+}
+#paper .word {
+  font-weight: 700;
+}
+#paper :is(button, a):focus-visible {
+  outline-color: var(--enamel);
+}
+
+/* ---- what one can do */
+
+.under {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 64px 104px calc(6px + env(safe-area-inset-bottom)) var(--edge);
+  background: linear-gradient(transparent, rgb(var(--shade) / 0.42) 45%, rgb(var(--shade) / 0.74));
+  transition: background 0.6s;
+}
+.under .row {
+  gap: 0 18px;
+}
+.under .word {
+  padding: 8px 0 7px;
+}
+#hint {
+  max-width: 44ch;
+  font-weight: 600;
+  text-shadow: 0 0 9px rgb(var(--shade) / 0.95), 0 0 3px rgb(var(--shade) / 0.9);
+}
+#hint:not(:empty) {
+  margin-bottom: 8px;
+}
+#offer {
+  margin-bottom: 8px;
+}
+
+/* ---- the thumb */
+
+#ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 0.62);
+  background: rgb(8 20 48 / 0.2);
+  pointer-events: none !important;
+}
+#ring i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.86);
+  box-shadow: 0 2px 10px rgb(2 6 16 / 0.4);
+}
+
+/* ---- the needle of a car, over the compass */
+
+#pace {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(124px + env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1;
+  font-feature-settings: 'tnum';
+  text-shadow: 0 0 9px rgb(var(--shade) / 0.95), 0 0 3px rgb(var(--shade) / 0.9);
+}
+#pace b {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ---- apples on the compass */
+
+#ui[data-out] #compass {
+  z-index: 1;
+}
+.disc u {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: #e2341f;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85);
+}
+
+/* ---- where to */
+
+#places {
+  width: min(620px, calc(100vw - 24px));
+}
+#places .scroll {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -8px;
+  padding: 0 8px;
+}
+#places h3 {
+  margin: 18px 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #b4231a;
+}
+#places ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#places li button {
+  display: block;
+  width: 100%;
+  padding: 9px 0 8px;
+  border-top: 1px solid rgb(16 37 77 / 0.18);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.2;
+}
+#places li:first-child button {
+  border-top: 0;
+}
+#places li button:hover {
+  color: #b4231a;
+}
+#places small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+#places .plate {
+  margin-top: 4px;
+}
+#places .plate b {
+  font-size: 19px;
+}
+#tour {
+  width: 100%;
+  color: #fff;
+}
+#places :is(button, a):focus-visible {
+  outline-color: var(--enamel);
+}
+
+/* ---- in the tunnel */
+
+#tunnel {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  padding: 0 var(--edge);
+  color: #f3f6ff;
+  background: #04070f;
+  text-align: center;
+  animation: come 0.35s;
+}
+#tunnel::before {
+  content: '';
+  position: absolute;
+  inset: 0 -60%;
+  background: repeating-linear-gradient(90deg, transparent 0 60px, rgb(255 214 150 / 0.6) 74px 112px, transparent 126px 260px);
+  opacity: 0.55;
+  mask-image: linear-gradient(transparent 26%, #000 27% 28.5%, transparent 29.5%);
+  animation: lights 0.42s linear infinite;
+}
+@keyframes lights {
+  to {
+    transform: translateX(-260px);
+  }
+}
+#tunnel b {
+  display: block;
+  font-size: clamp(26px, 6vw, 46px);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+#tunnel span {
+  display: block;
+  margin-top: 8px;
+  font-size: 19px;
+}
+
+@media (min-width: 760px) {
+  .over {
+    top: 24px;
+  }
+  .under {
+    padding-bottom: 14px;
+  }
+  #paper {
+    left: auto;
+    right: var(--edge);
+    top: 24px;
+    width: 380px;
+  }
+  #places .two {
+    columns: 2;
+    column-gap: 28px;
+  }
+  #places .two li {
+    break-inside: avoid;
+  }
+}
+@media (max-height: 520px) {
+  /* a phone on its side */
+  #paper {
+    left: auto;
+    top: 10px;
+    width: 330px;
+    max-height: calc(100dvh - 20px);
+  }
+  .under {
+    padding-top: 30px;
+  }
+}

@@ -1,4 +1,5 @@
 /** Shader code shared by everything that is drawn: air, smog, sky, light, noise. */
+import { RISE } from './tiles.ts';
 
 export const HEAD = /* glsl */ `
 precision highp float;
@@ -7,16 +8,31 @@ precision highp sampler2D;
 
 uniform vec3 uEye;
 uniform float uTime;
-uniform float uNight;     // 1 night, 0 day
+uniform float uNight;     // street lamps and windows: 1 on, 0 off
 uniform vec2 uSmog;       // amount, how far north the wind has pushed its edge (m)
 uniform float uDim;       // 1 = everything as usual, near 0 = only the chosen house is lit
 uniform vec3 uMoon;
 uniform vec3 uSun;
+uniform vec3 uMoonLight;  // what a surface gets that faces them
+uniform vec3 uSunLight;
+uniform vec3 uSky[5];     // zenith, lower part, horizon, around the sun, over the place where it went down
+uniform vec2 uDusk;       // where that is
+uniform vec3 uUp;         // light from above and from below on anything
+uniform vec3 uDown;
+uniform vec4 uCloud;      // how much of the sky, drift x and y, stars
+uniform vec3 uCloudLit;
+uniform vec3 uCloudDark;
+uniform vec4 uAir;        // haze, fog (share lost per metre), height of its upper side, wet streets
+uniform vec4 uLeaf;       // crowns: colour and how full they are
+uniform vec4 uLeaf2;      // another kind of tree; blossom
+uniform vec4 uGrass;      // colour in the city; metres above the sea where the snow begins
+uniform vec4 uMeadow;     // colour in the mountains; dead leaves on the ground
 uniform sampler2D uMap;   // painted from above: green, shadows of the buildings, water, street light
 uniform vec4 uMapBox;     // west, south, 1 / width
 uniform sampler2D uNear;  // the same for the neighbourhood of the camera, sharper
 uniform vec4 uNearBox;
 uniform sampler2D uNoise; // tileable: gradient x, gradient y, value, fine value
+uniform vec4 uWindow;     // west, south, east, north of the blocks that are built in every detail
 
 const vec3 LAMP = vec3(1.0, 0.53, 0.20);
 const vec3 LAMP_WHITE = vec3(1.0, 0.71, 0.41);
@@ -28,6 +44,8 @@ float hash(vec2 p) {
   return float(n * 2246822519u >> 8) / 16777215.0;
 }
 
+bool inWindow(vec2 p) { return all(greaterThan(p, uWindow.xy)) && all(lessThan(p, uWindow.zw)); }
+
 vec4 mapAt(vec2 p) {
   vec2 q = (p - uNearBox.xy) * uNearBox.z;
   vec4 far = texture(uMap, (p - uMapBox.xy) * uMapBox.z);
@@ -38,17 +56,14 @@ vec4 mapAt(vec2 p) {
 
 vec3 skyColour(vec3 d) {
   float h = clamp(d.z, 0.0, 1.0);
-  vec3 night = mix(vec3(0.0011, 0.0022, 0.0082), vec3(0.0042, 0.0092, 0.0280), exp(-h * 4.2));
-  night = mix(night, vec3(0.0110, 0.0180, 0.0385), exp(-h * 13.0));
-  // the last of the dusk behind the western ridges
-  float west = max(dot(d.xy, vec2(-0.94, -0.34)), 0.0);
-  night += vec3(0.034, 0.013, 0.014) * west * west * west * exp(-h * 9.0);
-
+  vec3 c = mix(uSky[0], uSky[1], exp(-h * 3.5));
+  c = mix(c, uSky[2], exp(-h * 10.5));
   float toSun = max(dot(d, uSun), 0.0);
-  vec3 day = mix(vec3(0.085, 0.215, 0.56), vec3(0.34, 0.55, 0.88), exp(-h * 3.0));
-  day = mix(day, vec3(0.80, 0.88, 0.98), exp(-h * 9.0));
-  day += vec3(1.0, 0.66, 0.36) * (pow(toSun, 5.0) * 0.30 + pow(toSun, 60.0) * 0.55) * (0.30 + exp(-h * 5.0));
-  return mix(day, night, uNight);
+  float s = toSun * toSun;
+  c += uSky[3] * (s * s * toSun * 0.30 + pow(toSun, 60.0) * 0.55) * (0.30 + exp(-h * 5.0));
+  // the last of the day over the ridge behind which the sun has gone
+  float west = max(dot(d.xy, uDusk), 0.0);
+  return c + uSky[4] * west * west * west * exp(-h * 9.0);
 }
 
 /** Integral of exp(-z / size) between two heights, per metre of the way. */
@@ -59,18 +74,31 @@ float thin(float a, float b, float size) {
 
 const float SMOG_SOFT = 38.0;
 float smogUnder(float z) { return z < 0.0 ? z : SMOG_SOFT * (1.0 - exp(-z / SMOG_SOFT)); }
+/** The share of a way that runs under a lid, from a to b metres over it. */
+float under(float a, float b) { return abs(b - a) < 0.5 ? (a < 0.0 ? 1.0 : exp(-a / SMOG_SOFT)) : (smogUnder(b) - smogUnder(a)) / (b - a); }
 
 /** What the air leaves of a colour seen from the eye. */
 vec3 air(vec3 colour, vec3 p) {
   vec3 way = p - uEye;
   float len = length(way);
   vec3 dir = way / max(len, 1e-3);
-  float clean = mix(2.1e-5, 2.5e-5, uNight);
+  float clean = 2.2e-5 * uAir.x;
   float depth = len * clean * thin(uEye.z - 650.0, p.z - 650.0, 900.0);
   vec3 haze = skyColour(vec3(dir.xy, 0.012));
   haze += LAMP * textureLod(uMap, (p.xy - uMapBox.xy) * uMapBox.z, 6.0).a * 0.050 * uNight * uDim;
   colour = mix(haze, colour, exp(-depth));
 
+  if (uAir.y > 0.00001) {
+    // a sea of fog: its waves are seen from above, a grey wall from inside
+    float down = uEye.z > uAir.z && p.z < uAir.z ? (uEye.z - uAir.z) / (uEye.z - p.z) : 0.0;
+    vec2 at = uEye.xy + way.xy * down;
+    vec4 n = texture(uNoise, at / 3900.0 + vec2(uTime * 0.0009, uTime * 0.0006));
+    float lid = uAir.z + (n.z - 0.5) * 150.0;
+    float thick = 1.0 - exp(-len * under(uEye.z - lid, p.z - lid) * uAir.y * (0.75 + 0.5 * n.w));
+    float glow = textureLod(uMap, (at - uMapBox.xy) * uMapBox.z, 5.0).a;
+    vec3 grey = mix(uSky[1], uSky[2], 0.55) * (0.80 + 0.35 * n.z) + uSunLight * 0.05 + LAMP * glow * 0.13 * uNight * uDim;
+    colour = mix(colour, grey, thick);
+  }
   if (uSmog.x > 0.001) {
     // the lid of the inversion, about 100 m above Republic Square, gently waving
     float down = uEye.z > 1000.0 && p.z < 990.0 ? (uEye.z - 985.0) / (uEye.z - p.z) : 0.0;
@@ -78,30 +106,45 @@ vec3 air(vec3 colour, vec3 p) {
     vec4 n = texture(uNoise, at / 5200.0 + vec2(uTime * 0.0011, uTime * 0.0004));
     vec4 m = texture(uNoise, at / 1500.0 - vec2(uTime * 0.0021, 0.0));
     float lid = 975.0 + (n.z - 0.5) * 95.0 + (m.z - 0.5) * 34.0;
-    float a = uEye.z - lid;
-    float b = p.z - lid;
-    float mean = abs(b - a) < 0.5 ? (a < 0.0 ? 1.0 : exp(-a / SMOG_SOFT)) : (smogUnder(b) - smogUnder(a)) / (b - a);
     // the wind comes down from the mountains and pushes the smog north
     float here = smoothstep(uSmog.y - 2600.0, uSmog.y + 1200.0, at.y + (n.w - 0.5) * 3000.0);
-    float thick = 1.0 - exp(-len * mean * 0.0046 * uSmog.x * here * (0.72 + 0.56 * m.z));
+    float thick = 1.0 - exp(-len * under(uEye.z - lid, p.z - lid) * 0.0046 * uSmog.x * here * (0.72 + 0.56 * m.z));
     float glow = textureLod(uMap, (at - uMapBox.xy) * uMapBox.z, 5.0).a;
     vec3 dark = vec3(0.021, 0.021, 0.027) + LAMP * glow * 0.20 * (0.55 + 0.9 * n.z);
-    vec3 light = mix(vec3(0.46, 0.41, 0.35), vec3(0.70, 0.60, 0.47), clamp(0.5 + 0.5 * dot(dir, uSun), 0.0, 1.0)) * (0.80 + 0.35 * n.z);
+    float bright = clamp(dot(uUp, vec3(0.75)), 0.05, 1.25);
+    vec3 light = mix(vec3(0.46, 0.41, 0.35), vec3(0.70, 0.60, 0.47), clamp(0.5 + 0.5 * dot(dir, uSun), 0.0, 1.0)) * (0.80 + 0.35 * n.z) * bright;
     colour = mix(colour, mix(light, dark, uNight) * mix(1.0, uDim, uNight * 0.75), thick);
   }
   return colour;
 }
 
+/** Clouds 2600 m over the city: how dense they are over a point of the map. */
+float cloudAt(vec2 p) {
+  vec4 a = texture(uNoise, p / 13000.0 + uCloud.yz);
+  vec4 b = texture(uNoise, p / 3700.0 + uCloud.yz * 2.7 + 0.3);
+  float d = a.z * 0.60 + b.z * 0.27 + b.w * 0.13;
+  return smoothstep(0.78 - 0.70 * uCloud.x, 1.02 - 0.72 * uCloud.x, d);
+}
+/** How much of the sun they let through to a point. */
+float cloudShade(vec3 p) {
+  if (uCloud.x < 0.15 || uSun.z < 0.03) return 1.0;
+  return 1.0 - 0.72 * cloudAt(p.xy + uSun.xy / max(uSun.z, 0.16) * (3400.0 - p.z));
+}
+
+/** How much snow lies at this height, 0..1; n = noise, 0..1. */
+float snowAt(float z, float n) { return smoothstep(0.15, 0.85, (z - uGrass.w) / 520.0 + n); }
+const vec3 SNOW = vec3(0.70, 0.76, 0.86);
+
 /** Trampled snow, cars, bare trees: the city floor is darker than the fields. */
-vec3 cityFloor() { return mix(vec3(0.50, 0.52, 0.55), vec3(0.185, 0.190, 0.215), uNight); }
+/** Grass that somebody waters. It is still green when the leaves above it are not. */
+vec3 lawnGreen() { return mix(mix(uLeaf.rgb, uLeaf2.rgb, 0.45) * 1.55, vec3(0.074, 0.098, 0.034), uMeadow.w); }
+vec3 cityFloor() { return mix(vec3(0.150, 0.142, 0.126), vec3(0.50, 0.52, 0.55), snowAt(850.0, 0.5)) * mix(vec3(1.0), vec3(0.37, 0.365, 0.39), uNight * snowAt(850.0, 0.5)); }
 float cityAt(vec2 p, float street) { return smoothstep(0.03, 0.42, textureLod(uMap, (p - uMapBox.xy) * uMapBox.z, 2.5).g + street * 0.8) * 0.88; }
 
 /** Light of the sky, the moon and the sun on a plain surface. */
 vec3 daylight(vec3 n, float moonShade, float sunShade, float open) {
   float up = 0.5 + 0.5 * n.z;
-  vec3 night = vec3(0.082, 0.122, 0.232) * max(dot(n, uMoon), 0.0) * moonShade + vec3(0.0052, 0.0084, 0.0190) * up * open;
-  vec3 day = vec3(4.10, 3.42, 2.62) * max(dot(n, uSun), 0.0) * sunShade + vec3(0.30, 0.44, 0.74) * up * open + vec3(0.26, 0.24, 0.23) * (1.0 - up);
-  return mix(day, night, uNight);
+  return uMoonLight * (max(dot(n, uMoon), 0.0) * moonShade) + uSunLight * (max(dot(n, uSun), 0.0) * sunShade) + uUp * (up * open) + uDown * (1.0 - up);
 }
 `;
 
@@ -119,57 +162,96 @@ void main() {
 }
 `;
 
-export const GROUND_FRAGMENT = /* glsl */ `
-in vec3 vPos;
-in float vOpen;
-uniform sampler2D uLight;
-uniform vec4 uGrid;
+/** What the open country is made of. The ground of the map and the one under somebody's feet both ask here, so that they agree where they meet. */
+export const LAND = /* glsl */ `
 uniform float uReach;
-out vec4 fragColour;
-
-void main() {
-  vec2 uv = ((vPos.xy - uGrid.xy) / uGrid.z + 0.5) / uGrid.w;
-  vec4 light = texture(uLight, uv);
-  vec2 slope = light.xy * 2.0 - 1.0;
-  slope = slope * abs(slope) * 4.0;
-  vec4 broad = texture(uNoise, vPos.xy / 1700.0);
-  vec4 mid = texture(uNoise, vPos.xy / 430.0 + 0.37);
-  vec4 fine = texture(uNoise, vPos.xy / 120.0 + 0.71);
+/** 1 on a ski run. The map has no channel left for them: they are painted as so little water that no lake looks like it. */
+float runAt(float water, float z) { return smoothstep(0.012, 0.035, water) * (1.0 - smoothstep(0.08, 0.14, water)) * step(1300.0, z); }
+struct Land {
+  vec3 body;
+  vec3 n;
+  float snow;
+  float dense;
+  vec4 fine;
+};
+Land landAt(vec3 at, vec2 slope, vec4 land) {
+  vec4 broad = texture(uNoise, at.xy / 1700.0);
+  vec4 mid = texture(uNoise, at.xy / 430.0 + 0.37);
+  vec4 fine = texture(uNoise, at.xy / 120.0 + 0.71);
   float steep = length(slope);
   // the grid is 64 m wide; ribs and gullies smaller than that are made up
   float rough = smoothstep(0.10, 0.65, steep);
   vec2 ribs = (broad.xy - 0.5) * 0.95 + (mid.xy - 0.5) * 0.85 + (fine.xy - 0.5) * 0.45;
   vec3 n = normalize(vec3(-slope - ribs * rough, 1.0));
+  float height = at.z + (broad.z - 0.5) * 420.0 + (mid.z - 0.5) * 160.0;
 
-  vec4 land = mapAt(vPos.xy);
-  float height = vPos.z + (broad.z - 0.5) * 420.0 + (mid.z - 0.5) * 160.0;
-
+  float snow = snowAt(height, 0.5 + (mid.w - 0.5) * 0.8);
   float rock = smoothstep(0.62, 0.86, steep + (mid.z - 0.5) * 0.75 + (fine.z - 0.5) * 0.35);
-  vec3 snow = mix(vec3(0.66, 0.73, 0.84), vec3(0.80, 0.85, 0.92), broad.w);
-  vec3 body = mix(snow, vec3(0.115, 0.115, 0.130), rock * 0.92);
+  // steppe and gardens, alpine meadows, bare stones
+  vec3 grass = mix(uGrass.rgb, uMeadow.rgb, smoothstep(1050.0, 1900.0, height)) * (0.70 + 0.60 * broad.w);
+  grass = mix(grass, grass * vec3(1.45, 1.16, 0.90), smoothstep(0.50, 0.80, mid.z) * 0.6);
+  // lawns are watered, and the gullies of the hills keep their green longest
+  grass = mix(grass, mix(uLeaf.rgb, uLeaf2.rgb, 0.5) * 1.35, uLeaf.a * max(land.r * 0.75, smoothstep(0.50, 0.30, broad.w * 0.5 + mid.z * 0.5) * 0.55) * (1.0 - uMeadow.w));
+  grass = mix(grass, vec3(0.165, 0.152, 0.135) * (0.75 + 0.5 * fine.w), smoothstep(2850.0, 3450.0, height));
+  vec3 body = mix(grass, mix(vec3(0.66, 0.73, 0.84), vec3(0.80, 0.85, 0.92), broad.w), snow);
+  body = mix(body, mix(vec3(0.165, 0.150, 0.135), vec3(0.115, 0.115, 0.130), snow), rock * 0.92);
   // spruce: where the map says wood, and on the slopes between 1500 and 2800 m that nobody has mapped yet
   float belt = smoothstep(1330.0, 1700.0, height) * (1.0 - smoothstep(2450.0, 2820.0, height)) * smoothstep(-0.10, 0.34, -slope.y + (mid.z - 0.5) * 0.7);
-  float wood = max(land.r, belt * step(1200.0, vPos.z)) * smoothstep(0.30, 0.55, fine.w * 0.6 + mid.w * 0.4 + land.r * 0.22);
-  float trees = smoothstep(uReach, uReach * 0.6, distance(vPos.xy, uEye.xy));
+  float run = runAt(land.b, at.z);
+  float wood = max(land.r, belt * step(1200.0, at.z)) * smoothstep(0.30, 0.55, fine.w * 0.6 + mid.w * 0.4 + land.r * 0.22) * (1.0 - run);
+  float trees = smoothstep(uReach, uReach * 0.6, distance(at.xy, uEye.xy));
   float litter = (0.35 + 0.45 * fine.z) * smoothstep(0.1, 0.6, land.r);
-  body = mix(body, vec3(0.022, 0.034, 0.036), mix(wood * mix(0.78, 0.90, uNight), litter * 0.55, trees));
-  float dense = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 2.5).g;
-  body = mix(body, cityFloor() * (0.75 + 0.5 * fine.w), cityAt(vPos.xy, land.a) * (1.0 - land.r * 0.7));
-  body = mix(body, vec3(0.055, 0.085, 0.115), land.b);
+  vec3 leaves = mix(uLeaf.rgb, uLeaf2.rgb, step(0.62, fine.z)) * (0.55 + 0.7 * fine.w);
+  vec3 crowns = mix(vec3(0.022, 0.034, 0.036), mix(leaves, vec3(0.021, 0.042, 0.026), smoothstep(1150.0, 1500.0, height)), max(uLeaf.a, 0.35 * step(1200.0, at.z) * (1.0 - snow)));
+  body = mix(body, crowns, mix(wood * mix(0.78, 0.90, uNight), litter * 0.55, trees));
+  float dense = textureLod(uMap, (at.xy - uMapBox.xy) * uMapBox.z, 2.5).g;
+  // between the houses lie yards: grass and bare earth, the same as in the streets (street/glsl.ts)
+  vec3 lawn = mix(uGrass.rgb * 0.95, lawnGreen(), uLeaf.a * 0.75) * (0.80 + 0.45 * broad.w);
+  vec3 yards = mix(vec3(0.150, 0.122, 0.092), lawn, smoothstep(0.20, 0.50, fine.z * 0.5 + mid.w * 0.5));
+  yards = mix(cityFloor(), yards, (1.0 - snowAt(850.0, 0.5)) * trees * 0.85 * (1.0 - smoothstep(0.10, 0.45, land.a)));
+  // from above the city drowns in its gardens as long as the trees have leaves
+  vec3 blocks = mix(yards, leaves * 0.95, uLeaf.a * (1.0 - trees) * 0.90 * smoothstep(0.28, 0.50, mid.w * 0.45 + fine.w * 0.55) * (1.0 - land.a));
+  body = mix(body, blocks * (0.75 + 0.5 * fine.w), cityAt(at.xy, land.a) * (1.0 - land.r * 0.7) * (1.0 - run));
+  // the lakes under the glaciers are turquoise: stone flour
+  body = mix(body, mix(vec3(0.055, 0.085, 0.115), vec3(0.030, 0.150, 0.158), smoothstep(2200.0, 2350.0, at.z)), land.b * (1.0 - run));
+  body = mix(body, vec3(dot(body, vec3(0.28, 0.50, 0.22))), uNight * 0.6 * (1.0 - snow)); // nobody sees green by moonlight
+  return Land(body, n, snow, dense, fine);
+}
+`;
 
-  float open = vOpen * (1.0 - 0.22 * land.g - 0.20 * dense);
-  vec3 colour = body * daylight(n, light.z * (1.0 - land.g), light.w * (1.0 - land.g), open);
+export const GROUND_FRAGMENT = /* glsl */ `
+in vec3 vPos;
+in float vOpen;
+uniform sampler2D uLight; // slope east, slope north, moon
+uniform sampler2D uShade; // sun
+uniform vec4 uGrid;
+out vec4 fragColour;
+${LAND}
+void main() {
+  if (inWindow(vPos.xy)) discard;
+  vec2 uv = ((vPos.xy - uGrid.xy) / uGrid.z + 0.5) / uGrid.w;
+  vec4 light = texture(uLight, uv);
+  vec2 slope = light.xy * 2.0 - 1.0;
+  slope = slope * abs(slope) * 4.0;
+  vec4 land = mapAt(vPos.xy);
+  Land l = landAt(vPos, slope, land);
+  vec3 body = l.body;
+
+  float open = vOpen * (1.0 - 0.22 * land.g - 0.20 * l.dense);
+  vec3 colour = body * daylight(l.n, light.z * (1.0 - land.g), texture(uShade, uv).r * (1.0 - land.g) * cloudShade(vPos), open);
   // street light lying on the snow
   float street = land.a * land.a * 0.55 + land.a * 0.10;
   colour += body * LAMP * street * 1.55 * uNight * uDim;
   // yards are lit by the windows around them
   float yard = textureLod(uMap, (vPos.xy - uMapBox.xy) * uMapBox.z, 1.6).g;
-  colour += body * vec3(1.0, 0.60, 0.29) * smoothstep(0.05, 0.6, yard) * (0.5 + fine.z) * 0.030 * uNight * mix(0.35, 1.0, uDim);
-  if (land.b > 0.01) {
+  colour += body * vec3(1.0, 0.60, 0.29) * smoothstep(0.05, 0.6, yard) * (0.5 + l.fine.z) * 0.030 * uNight * mix(0.35, 1.0, uDim);
+  if (land.b > 0.1) {
     vec3 look = normalize(vPos - uEye);
-    vec3 up = reflect(look, normalize(vec3((fine.xy - 0.5) * 0.05, 1.0)));
+    vec3 up = reflect(look, normalize(vec3((l.fine.xy - 0.5) * 0.05, 1.0)));
     float f = 0.03 + 0.97 * pow(clamp(1.0 + look.z, 0.0, 1.0), 5.0);
-    colour = mix(colour, skyColour(up) * mix(1.0, 1.5, uNight), land.b * f * 0.8);
+    // from the shore a lake mirrors the slopes behind it and not the white of the horizon
+    vec3 slopes = (uUp * 0.13 + uDown * 0.18) * mix(vec3(0.66, 1.0, 0.92), vec3(1.7), l.snow);
+    colour = mix(colour, mix(slopes, skyColour(up) * mix(1.0, 1.5, uNight), smoothstep(0.02, 0.30, up.z)), land.b * f * 0.8);
   }
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
   // the model ends somewhere; before that it turns into sky
@@ -186,11 +268,19 @@ ${io} vec3 vPos;
 flat ${io} vec4 vFace;    // normal x, y, z and the length of the wall (0 on roofs)
 flat ${io} vec4 vWall;    // where the wall starts (x, y), its foot and its height
 flat ${io} vec4 vWho;     // kind, random 0..1, 1 when this is the chosen house, slot
+flat ${io} vec4 vWallPaint; // colour, material: 0 plaster, 1 brick, 2 slabs, 3 glass
+flat ${io} vec3 vRoofPaint;
+#ifdef STREET
+${io} vec3 vAt;           // the same place from the corner of the tile: more digits for everything fine
+flat ${io} vec2 vStart;   // where the wall starts, from there
+${io} float vLow;         // the ground in front of the wall, counted from its foot
+#endif
 `;
 
 const HOUSE_COMMON = /* glsl */ `
 uniform mat4 modelMatrix;
 uniform mat4 viewMatrix;
+uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
 uniform vec2 uTile;       // number of this tile, how far its houses have grown (0..1)
 uniform vec2 uPick;       // tile and slot of the chosen house, -1 when there is none
@@ -219,9 +309,22 @@ float duck(vec2 p, float base, float height) {
 #endif
   return height;
 }
-void who(float look, float slot) {
+/** RGB565 to a colour the light can work with */
+vec3 paint(float v) {
+  v = v < 0.0 ? v + 65536.0 : v;
+  vec3 c = vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
+  return c * c * 0.94;
+}
+/** Two bytes in one number */
+vec2 two(float v) {
+  v = v < 0.0 ? v + 65536.0 : v;
+  return vec2(mod(v, 256.0), floor(v / 256.0));
+}
+void who(float look, float slot, vec2 colours) {
   float l = look < 0.0 ? look + 65536.0 : look;
   float kind = mod(l, 16.0);
+  vWallPaint = vec4(paint(colours.x), mod(floor(l / 64.0), 4.0));
+  vRoofPaint = paint(colours.y);
   vWho = vec4(kind, floor(l / 256.0) / 255.0, uTile.x == uPick.x && slot == uPick.y ? 1.0 : 0.0, slot);
 }
 `;
@@ -230,14 +333,20 @@ export const BOX_VERTEX = /* glsl */ `
 in vec4 aNear;            // corners 0 and 1
 in vec4 aFar;             // corners 2 and 3
 in vec4 aBody;            // base, height, look, slot
+in vec4 aPaint;           // wall, roof, ground at the four corners
 ${HOUSE_COMMON}
 vec2 corner(int i) { return (i == 0 ? aNear.xy : i == 1 ? aNear.zw : i == 2 ? aFar.xy : aFar.zw) * 0.1; }
+// corners 0 to 3 and the ends of the ridge, 4 and 5: two long sides and two ends of the roof, two gables
+const int NEAR_CORNER[18] = int[18](0, 1, 2, 3, 4, 5, 1, 2, 5, 3, 0, 4, 1, 2, 5, 3, 0, 4);
 
 void main() {
-  who(aBody.z, aBody.w);
+  who(aBody.z, aBody.w, aPaint.xy);
   float l = aBody.z < 0.0 ? aBody.z + 65536.0 : aBody.z;
   bool pitched = mod(floor(l / 16.0), 4.0) == 1.0;
-  float base = (aBody.x < 0.0 ? aBody.x + 65536.0 : aBody.x) * 0.1;
+  float low = (aBody.x < 0.0 ? aBody.x + 65536.0 : aBody.x) * 0.1;
+  vec4 earth = vec4(two(aPaint.z), two(aPaint.w)) * 0.1;
+  float up = min(max(max(earth.x, earth.y), max(earth.z, earth.w)), ${RISE.toFixed(1)});
+  float base = low + up;    // the first floor begins where the ground is highest
   float grow = uTile.y;
   vec2 c0 = corner(0), c1 = corner(1), c2 = corner(2), c3 = corner(3);
   float height = duck(modelMatrix[3].xy + 0.25 * (c0 + c1 + c2 + c3), modelMatrix[3].z + base, aBody.y * 0.1 * grow);
@@ -250,33 +359,62 @@ void main() {
   float hip = pitched ? (vWho.y < 0.45 ? 0.0 : 0.5 * across / along) : 0.25;
 
   int id = gl_VertexID;
+  vec2 a = mix(c3, c0, 0.5), b = mix(c2, c1, 0.5);
   vec3 p;
-  if (id < 8) p = vec3(corner(id & 3), id < 4 ? base - 3.0 : eaves);
+  int face = id < 4 ? id : -1;                       // the wall this corner speaks for
+  int slope = id >= 4 && id < 8 && pitched ? id - 4 : -1; // or the side of the roof
+  if (id < 8) p = vec3(corner(id & 3), id < 4 ? low - 3.0 : eaves);
+  else if (id < 10) p = vec3(id == 8 ? mix(a, b, hip) : mix(b, a, hip), eaves + rise);
   else {
-    vec2 a = mix(c3, c0, 0.5), b = mix(c2, c1, 0.5);
-    p = vec3(id == 8 ? mix(a, b, hip) : mix(b, a, hip), eaves + rise);
+    // the house as one sees it from the street: a roof that hangs over, gables that belong to the wall
+    int k = id - 10;
+    bool gabled = pitched && hip < 0.01;
+    int which = NEAR_CORNER[k];
+    float over = k < 12 && pitched ? 0.42 : 0.0;
+    if (which > 3) {
+      vec2 end = (b - a) / max(distance(a, b), 0.1) * (gabled ? over : 0.0);
+      p = vec3(which == 4 ? mix(a, b, hip) - end : mix(b, a, hip) + end, eaves + rise);
+    } else {
+      vec2 here = corner(which), d0 = here - corner((which + 3) & 3), d1 = corner((which + 1) & 3) - here;
+      d0 /= max(length(d0), 0.01);
+      d1 /= max(length(d1), 0.01);
+      vec2 out_ = vec2(d0.y, -d0.x) + vec2(d1.y, -d1.x);
+      p = vec3(here + out_ * over / max(1.0 + dot(d0, d1), 0.5), eaves - over * rise / max(0.5 * across, 0.5));
+    }
+    if (gabled ? k >= 6 && k < 12 : k >= 12) p = vec3(c0, low); // only one of the two is there
+    slope = k == 0 ? 0 : k == 2 ? 2 : k == 6 ? 1 : k == 9 ? 3 : -1;
+    face = k == 12 ? 1 : k == 15 ? 3 : -1;
+    if (!pitched) slope = -1;
   }
   vFace = vec4(0.0, 0.0, 1.0, 0.0);
   vWall = vec4(0.0);
-  if (id < 4) {
-    vec2 a = corner(id), b = corner((id + 1) & 3);
-    vec2 d = b - a;
+#ifdef STREET
+  vStart = vec2(0.0);
+#endif
+  if (face >= 0) {
+    vec2 from = corner(face), d = corner((face + 1) & 3) - from;
     float len = max(length(d), 0.01);
     vFace = vec4(d.y / len, -d.x / len, 0.0, len);
-    vWall = vec4(modelMatrix[3].xy + a, modelMatrix[3].z + base, eaves - base);
-  } else if (id < 8 && pitched) {
-    // the slope above wall id - 4
-    int i = id - 4;
-    vec2 a = corner(i), b = corner((i + 1) & 3);
-    vec2 d = (b - a) / max(distance(a, b), 0.01);
-    float run = (i & 1) == 0 ? 0.5 * across : max(hip * along, 0.02);
+    vWall = vec4(modelMatrix[3].xy + from, modelMatrix[3].z + base, eaves - base);
+#ifdef STREET
+    vStart = from;
+#endif
+  } else if (slope >= 0) {
+    vec2 from = corner(slope), to = corner((slope + 1) & 3);
+    vec2 d = (to - from) / max(distance(from, to), 0.01);
+    float run = (slope & 1) == 0 ? 0.5 * across : max(hip * along, 0.02);
     vFace = vec4(normalize(vec3(vec2(d.y, -d.x) * rise, run)), 0.0);
   }
-  vPos = modelMatrix[3].xyz + p;
 #ifdef MAP
-  vPos.xy += uShade * max(p.z - base, 0.0);
+  p.xy += uShade * max(p.z - base, 0.0);
 #endif
-  gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
+#ifdef STREET
+  vAt = p;
+  int own = id < 8 ? id & 3 : id < 10 ? 4 : NEAR_CORNER[id - 10];
+  vLow = (own < 4 ? earth[own] : 0.25 * (earth.x + earth.y + earth.z + earth.w)) - up;
+#endif
+  vPos = modelMatrix[3].xyz + p;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `;
 
@@ -285,45 +423,50 @@ export const BOX_INDEX = [
   [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7],
   [4, 5, 9], [4, 9, 8], [6, 7, 8], [6, 8, 9], [5, 6, 9], [7, 4, 8],
 ];
+/** The same house for somebody who stands in front of it. */
+export const NEAR_BOX_INDEX = [
+  [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7],
+  [10, 11, 15], [10, 15, 14], [12, 13, 14], [12, 14, 15], [16, 17, 18], [19, 20, 21], [22, 23, 24], [25, 26, 27],
+];
 
 export const WALL_VERTEX = /* glsl */ `
 in vec4 aPoint;           // x, y, z, wall length
 in vec4 aBody;            // height, look, slot, direction of the wall
+in vec4 aPaint;           // wall, roof, highest ground and the one at this corner
 ${HOUSE_COMMON}
 void main() {
-  who(aBody.y, aBody.z);
+  who(aBody.y, aBody.z, aPaint.xy);
   float l = aBody.y < 0.0 ? aBody.y + 65536.0 : aBody.y;
   bool roof = mod(floor(l / 16.0), 4.0) >= 2.0;
   float full = aBody.x * 0.1;
   float z = (aPoint.z < 0.0 ? aPoint.z + 65536.0 : aPoint.z) * 0.1;
-  float foot = roof ? z - full : z + 3.0;
+  vec2 earth = two(aPaint.z) * 0.1;
+  float foot = (roof ? z - full : z + 3.0) + earth.x; // the first floor begins where the ground is highest
   float height = duck(modelMatrix[3].xy + aPoint.xy * 0.1, modelMatrix[3].z + foot, full * uTile.y);
   if (roof) z = foot + height;
-  vPos = modelMatrix[3].xyz + vec3(aPoint.xy * 0.1, z);
+  vec3 p = vec3(aPoint.xy * 0.1, z);
+  vPos = modelMatrix[3].xyz + p;
   float turn = aBody.w / 65536.0 * 6.283185307;
   vFace = roof ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(cos(turn), sin(turn), 0.0, max(aPoint.w * 0.1, 0.01));
-  vWall = vec4(vPos.xy, vPos.z + 3.0, height);
+  vWall = vec4(vPos.xy, modelMatrix[3].z + foot, height);
 #ifdef MAP
-  if (roof) vPos.xy += uShade * height;
+  if (roof) p.xy += uShade * height;
 #endif
-  gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
+#ifdef STREET
+  vAt = p;
+  vStart = aPoint.xy * 0.1;
+  vLow = earth.y - earth.x;
+#endif
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `;
 
-export const HOUSE_FRAGMENT = /* glsl */ `
+/** `near` = how walls and roofs look from the pavement, see street/facade.ts: functions, a block for walls, one for roofs. */
+export const houseFragment = (near = { functions: '', wall: '', roof: '' }) => /* glsl */ `
 ${HOUSE_VARYINGS('in')}
 out vec4 fragColour;
 
 const float HOUSE = 0.0, FLATS = 1.0, SHOP = 2.0, OFFICE = 3.0, INDUSTRY = 4.0, SCHOOL = 5.0, HEALTH = 6.0, OTHER = 11.0;
-
-vec3 paint(float kind, float r) {
-  float q = fract(r * 7.31);
-  if (kind == FLATS) return q < 0.28 ? vec3(0.60, 0.50, 0.34) : q < 0.48 ? vec3(0.62, 0.60, 0.56) : q < 0.68 ? vec3(0.58, 0.40, 0.27) : q < 0.82 ? vec3(0.40, 0.45, 0.50) : q < 0.92 ? vec3(0.62, 0.41, 0.35) : vec3(0.45, 0.53, 0.47);
-  if (kind == SHOP || kind == OFFICE) return q < 0.5 ? vec3(0.36, 0.41, 0.46) : q < 0.8 ? vec3(0.60, 0.60, 0.60) : vec3(0.46, 0.38, 0.32);
-  if (kind == SCHOOL || kind == HEALTH) return q < 0.5 ? vec3(0.64, 0.58, 0.46) : vec3(0.64, 0.63, 0.60);
-  if (kind == INDUSTRY) return vec3(0.46, 0.47, 0.49);
-  return q < 0.3 ? vec3(0.62, 0.54, 0.40) : q < 0.55 ? vec3(0.50, 0.29, 0.20) : q < 0.8 ? vec3(0.62, 0.61, 0.59) : vec3(0.40, 0.45, 0.40);
-}
 
 /** Colour of a lit window. Almaty glows warm, with some cold kitchens and the odd plant lamp. */
 vec3 lampOf(float r) {
@@ -332,6 +475,7 @@ vec3 lampOf(float r) {
   if (r < 0.987) return vec3(0.78, 0.90, 1.0);
   return vec3(1.0, 0.30, 0.80);
 }
+${near.functions}
 
 void main() {
   float kind = vWho.x;
@@ -408,13 +552,13 @@ void main() {
     float blur = smoothstep(0.38, 1.05, max(px.x, px.y));
     vec3 windows = mix(near, far * 1.35, blur) * 1.55;
 
-    vec3 base = paint(kind, r) * mix(0.82, 1.04, side);
+    vec3 base = vWallPaint.rgb * mix(0.86, 1.04, side);
     base *= mix(0.70, 1.0, smoothstep(-0.5, 7.0, v)); // the foot of a wall is darker
     float seam = kind == FLATS ? (1.0 - 0.10 * (1.0 - blur) * step(f.y, 0.045)) : 1.0;
     vec3 pane = mix(vec3(0.055, 0.070, 0.090), skyColour(reflect(normalize(vPos - uEye), n)) * 0.75, 0.55);
     float share2 = mix(glass, 4.0 * half_.x * half_.y * (1.0 - blind) * (body ? 1.0 : 0.0), blur);
     float shade = 1.0 - around.g * smoothstep(13.0, 3.0, v);
-    colour = base * seam * daylight(n, shade, shade, 0.85);
+    colour = base * seam * daylight(n, shade, shade * cloudShade(vPos), 0.85);
     colour = mix(colour, pane, share2 * mix(0.80, 0.45, uNight));
     colour += base * LAMP * street * 1.25 * exp(-max(v, 0.0) / 9.0) * uNight * uDim;
     glow = windows * uNight;
@@ -424,16 +568,16 @@ void main() {
       glow = mix(all_, glow, uDim) + vec3(1.0, 0.58, 0.24) * 0.10 * (1.0 - uDim) * uNight;
       colour += base * vec3(1.0, 0.62, 0.30) * (1.0 - uDim) * mix(0.35, 0.30, uNight);
     }
+    ${near.wall}
   } else {
     // snow on the roof, sheet metal showing through on the steep ones
-    float q = fract(r * 11.3);
-    vec3 metal = q < 0.38 ? vec3(0.26, 0.095, 0.065) : q < 0.58 ? vec3(0.070, 0.150, 0.105) : q < 0.75 ? vec3(0.085, 0.125, 0.22) : vec3(0.23, 0.22, 0.22);
     float bare = smoothstep(0.985, 0.90, n.z) * (0.30 + 0.5 * fract(r * 23.9));
     vec3 snow = mix(vec3(0.30, 0.33, 0.38), vec3(0.62, 0.68, 0.77), fract(r * 5.17)) * mix(1.0, 0.72, uNight);
-    vec3 base = mix(snow, metal, bare);
-    colour = base * daylight(n, 1.0, 1.0, 1.0);
+    vec3 base = mix(vRoofPaint * (0.8 + 0.4 * fract(r * 5.17)), snow, snowAt(vPos.z, 0.5) * (1.0 - bare));
+    colour = base * daylight(n, 1.0, cloudShade(vPos), 1.0);
     colour += base * LAMP * street * 0.16 * uNight * uDim;
     if (chosen > 0.5) colour += base * vec3(1.0, 0.66, 0.36) * 0.20 * (1.0 - uDim);
+    ${near.roof}
   }
   float dim = mix(uDim, 1.0, chosen);
   colour *= mix(1.0, mix(0.55, 1.0, dim), uNight) * mix(mix(0.80, 1.0, dim), 1.0, uNight);
@@ -441,6 +585,8 @@ void main() {
   fragColour = vec4(air(colour, vPos), 1.0);
 }
 `;
+
+export const HOUSE_FRAGMENT = houseFragment();
 
 /** Roads. With MAP defined the same strips are painted into the light map from above. */
 export const STRIP_VERTEX = /* glsl */ `
@@ -525,6 +671,7 @@ void main() {
 #else
 void main() {
   float kind = vLook.x;
+  if (kind != 9.0 && vLook.z < 0.5 && inWindow(vPos.xy)) discard;
   float across = vRoad.x;
   float px = max(fwidth(across), 1e-4);
   float edge = clamp((1.0 - abs(across)) / px, 0.0, 1.0);
@@ -533,8 +680,10 @@ void main() {
   vec3 colour = vec3(0.0);
   float cover = edge * thin_;
 
-  if (kind > 9.5) {                        // rivers under ice
-    vec3 ice = vec3(0.16, 0.21, 0.27) * daylight(vec3(0.0, 0.0, 1.0), 1.0, 1.0, 0.8);
+  if (kind > 9.5) {                        // rivers, under ice in winter; in a lake they have no line of their own
+    vec2 shore = vec2(-vDir.y, vDir.x) * (max(vRoad.z, vLook.w) + 22.0);
+    if (min(mapAt(vPos.xy + shore).b, mapAt(vPos.xy - shore).b) > 0.6) discard;
+    vec3 ice = mix(vec3(0.10, 0.125, 0.115), vec3(0.16, 0.21, 0.27), snowAt(vPos.z, 0.5)) * daylight(vec3(0.0, 0.0, 1.0), 1.0, 1.0, 0.8);
     fragColour = vec4(air(ice, vPos) * cover, cover);
     return;
   }
@@ -566,11 +715,18 @@ void main() {
   vec3 asphalt = mix(vec3(0.115, 0.118, 0.128), vec3(0.30, 0.31, 0.34), kind > 4.5 ? 0.55 : 0.12);
   // snow at the kerb, a dashed line in the middle, only from close by
   float close = 1.0 - smoothstep(0.25, 1.1, metre);
-  asphalt = mix(asphalt, vec3(0.62, 0.66, 0.74), smoothstep(0.86, 0.97, abs(across)) * 0.6 * close);
+  float white = snowAt(vPos.z, 0.5);
+  asphalt = mix(mix(vec3(0.095, 0.095, 0.098), vec3(0.150, 0.146, 0.138), kind > 4.5 ? 0.6 : 0.1), asphalt, white);
+  asphalt = mix(asphalt, vec3(0.62, 0.66, 0.74), smoothstep(0.86, 0.97, abs(across)) * 0.6 * close * white);
   if (kind < 4.5 && close > 0.0) asphalt = mix(asphalt, vec3(0.70), (1.0 - smoothstep(0.10, 0.22, abs(across) * vRoad.z)) * step(0.45, fract(vRoad.y / 9.0)) * 0.55 * close);
   if (rail) { asphalt = vec3(0.16, 0.15, 0.15); rank = 0.05; }
 
-  colour = asphalt * daylight(vec3(0.0, 0.0, 1.0), 1.0, 1.0, 0.8);
+  asphalt *= 1.0 - 0.45 * uAir.w;
+  colour = asphalt * daylight(vec3(0.0, 0.0, 1.0), 1.0, cloudShade(vPos), 0.8);
+  if (uAir.w > 0.0) {
+    vec3 look = normalize(vPos - uEye);
+    colour += skyColour(vec3(look.xy, abs(look.z))) * pow(clamp(1.0 + look.z, 0.0, 1.0), 5.0) * 0.6 * uAir.w;
+  }
   colour += lamp * light * rank * 0.92 * uNight * uDim;
 
   // cars: red going away, white coming closer
@@ -616,8 +772,9 @@ precision highp float;
 flat in float vKind;
 out vec4 fragColour;
 void main() {
-  // water, park, wood, grass, cemetery
-  fragColour = vKind < 0.5 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(vKind < 1.5 ? 0.62 : vKind < 2.5 ? 1.0 : vKind < 3.5 ? 0.18 : 0.50, 0.0, 0.0, 0.0);
+  // water, park, wood, grass, cemetery; a ski run is a trace of water, see runAt(), and some of them are lit
+  if (vKind > 4.5) fragColour = vec4(0.0, 0.0, 0.06, vKind > 5.5 ? 0.6 : 0.0);
+  else fragColour = vKind < 0.5 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(vKind < 1.5 ? 0.62 : vKind < 2.5 ? 1.0 : vKind < 3.5 ? 0.18 : 0.50, 0.0, 0.0, 0.0);
 }
 `;
 
@@ -664,21 +821,23 @@ void main() {
   vec2 q = (foot - uNearBox.xy) * uNearBox.z;
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vPos = vNormal = vTree = vec3(0.0);
+  if (inWindow(foot)) return;
   float away = distance(vec3(foot, uEye.z), vec3(uEye.xy, uEye.z));
   if (away > uReach || min(q.x, q.y) < 0.0 || max(q.x, q.y) > 1.0) return;
   vec4 land = textureLod(uNear, q, 0.0);
   float z = groundAt(foot);
   // woods that nobody has mapped yet cover the slopes between 1500 and 2800 m
   float wild = smoothstep(1350.0, 1650.0, z) * (1.0 - smoothstep(2500.0, 2800.0, z)) * 0.55 * (1.0 - land.a) * step(land.g, 0.3);
-  // apple trees in the yards of small houses: OpenStreetMap does not know them, but Almaty is full of them
+  // apple trees and poplars in the yards: OpenStreetMap does not know them, but Almaty is full of them
   float dense = textureLod(uMap, (foot - uMapBox.xy) * uMapBox.z, 1.5).g;
-  float yard = smoothstep(0.03, 0.12, dense) * (1.0 - smoothstep(0.30, 0.50, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.26;
+  float yard = smoothstep(0.02, 0.10, dense) * (1.0 - smoothstep(0.42, 0.60, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.52;
   // woods are dense, parks and streets are not
-  float chance = max(max(land.r > 0.8 ? 0.80 : land.r > 0.57 ? 0.40 : land.r > 0.5 ? 0.70 : land.r * 0.8, wild), yard);
-  if (r > chance || land.b > 0.1) return;
+  float chance = max(max(land.r > 0.8 ? 0.80 : land.r > 0.57 ? 0.45 : land.r > 0.5 ? 0.95 : land.r * 0.8, wild), yard);
+  if (r > chance || land.b > 0.02) return;
   bool spruce = z > 1250.0 ? r2 < 0.86 : land.r > 0.58 && r3 < 0.24;
-  float size = (spruce ? 8.0 + 9.0 * r3 : land.r > 0.1 ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
-  float wide = size * (spruce ? 0.19 : land.r > 0.1 ? 0.235 : 0.34) * (0.80 + 0.45 * r2);
+  bool tall = land.r > 0.1 || r2 > 0.62;
+  float size = (spruce ? 8.0 + 9.0 * r3 : tall ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
+  float wide = size * (spruce ? 0.19 : tall ? 0.235 : 0.34) * (0.80 + 0.45 * r2);
   float ring = aRing.y;
   vec2 round_ = vec2(cos((aRing.x + r) * 6.2831853), sin((aRing.x + r) * 6.2831853));
   vec2 shape; // radius, height
@@ -708,13 +867,17 @@ void main() {
   bool trunk = vTree.x < 0.0;
   float r = fract(vTree.x * 7.7);
   // after a snowfall: bare crowns full of snow, twigs showing through from below; spruces keep their green
+  float white = snowAt(vPos.z, 0.5);
   vec3 bark = mix(vec3(0.120, 0.090, 0.072), vec3(0.190, 0.155, 0.130), r);
-  vec3 crown = vTree.y > 0.5 ? mix(vec3(0.020, 0.050, 0.040), vec3(0.030, 0.070, 0.066), r) : bark;
+  vec3 leaf = mix(uLeaf.rgb, uLeaf2.rgb, step(0.62, fract(vTree.x * 31.3))) * (0.75 + 0.5 * r);
+  leaf = mix(leaf, vec3(0.62, 0.50, 0.52), uLeaf2.a * step(0.80, fract(vTree.x * 57.1)) * 0.85); // apricots and apples in bloom
+  vec3 crown = vTree.y > 0.5 ? mix(vec3(0.018, 0.046, 0.030), vec3(0.030, 0.070, 0.056), r) : mix(bark, leaf, uLeaf.a);
   float snow = trunk ? 0.0 : vTree.y > 0.5 ? smoothstep(0.10, 0.90, n.z) * (0.5 + 0.6 * r) : smoothstep(-0.55, 0.45, n.z + (vNormal.z - 0.5) * 0.9) * (0.62 + 0.38 * r);
   crown *= 0.60 + 0.5 * vNormal.z; // light comes from above
-  vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.64, 0.70, 0.79), snow * 0.92);
+  vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.64, 0.70, 0.79), snow * 0.92 * white);
   // light goes through a crown, so its dark side is never quite dark
-  vec3 colour = base * (daylight(n, 1.0, 1.0, 0.80) * 0.72 + daylight(vec3(0.0, 0.0, 1.0), 1.0, 1.0, 0.8) * 0.28);
+  float sun = cloudShade(vPos);
+  vec3 colour = base * (daylight(n, 1.0, sun, 0.80) * 0.72 + daylight(vec3(0.0, 0.0, 1.0), 1.0, sun, 0.8) * 0.28);
   float street = vTree.z * vTree.z * 0.55 + vTree.z * 0.12;
   colour += (base * 0.6 + 0.03) * LAMP * street * 1.9 * (0.65 - 0.35 * n.z) * uNight * uDim;
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
@@ -770,34 +933,53 @@ out vec4 fragColour;
 void main() {
   vec3 d = normalize(vDir);
   vec3 colour = skyColour(d);
-  if (uNight > 0.0 && d.z > 0.0) {
-    // stars on the faces of a cube, one candidate a cell
-    vec3 a = abs(d);
-    float m = max(a.x, max(a.y, a.z));
-    vec2 uv = m == a.x ? d.yz / d.x : m == a.y ? d.xz / d.y : d.xy / d.z;
-    float face = m == a.x ? 1.0 : m == a.y ? 2.0 : 3.0;
-    vec2 g = uv * 95.0;
-    vec2 id = floor(g);
-    float r = hash(id + face * 211.0 + 400.0);
-    if (r > 0.80) {
-      vec2 at = vec2(hash(id + 17.0 + face * 37.0), hash(id + 91.0 + face * 53.0)) * 0.7 + 0.15;
-      float px = max(fwidth(g.x), fwidth(g.y));
-      float size = max(0.035, px * 0.75);
-      float bright = pow((r - 0.80) * 5.0, 5.0);
-      float star = exp(-dot(fract(g) - at, fract(g) - at) / (size * size)) * min(1.0, 0.035 / (px * 0.75));
-      star *= 1.0 + 0.35 * sin(uTime * (1.2 + 3.0 * r) + r * 400.0) * (1.0 - d.z);
-      colour += mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.70), hash(id + 5.0)) * star * (0.10 + 1.7 * bright) * smoothstep(0.03, 0.30, d.z) * uNight * 0.75;
+  if (uCloud.w > 0.002 && d.z > 0.0) {
+    // the sphere cuts through cells of a grid, some of them have a star: so no rows are seen
+    vec3 g = d * 95.0;
+    vec3 id = floor(g);
+    vec2 key = id.xy + id.z * vec2(37.0, 17.0) + 400.0;
+    float r = hash(key);
+    if (r > 0.70) {
+      vec3 at = normalize(id + vec3(hash(key + 17.0), hash(key + 91.0), hash(key + 53.0))) * 95.0;
+      vec3 inside = abs(at - id - 0.5);
+      if (max(inside.x, max(inside.y, inside.z)) < 0.38) {
+        float px = length(fwidth(g)) * 0.7;
+        float size = max(0.035, px * 0.75);
+        float u = (r - 0.70) / 0.30;
+        float bright = 0.10 + 1.7 * u * u * u * u * u;
+        // the lamps of the city leave only the brightest, high in the mountains one sees them all
+        bright *= mix(smoothstep(0.2, 1.3, bright), 1.0, smoothstep(950.0, 1650.0, uEye.z));
+        float star = exp(-dot(g - at, g - at) / (size * size)) * min(1.0, 0.035 / (px * 0.75));
+        star *= 1.0 + 0.35 * sin(uTime * (1.2 + 3.0 * r) + r * 400.0) * (1.0 - d.z);
+        colour += mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.70), hash(key + 5.0)) * star * bright * smoothstep(0.03, 0.30, d.z) * uCloud.w * 0.75;
+      }
     }
     // the moon that lights the mountains
     float c = dot(d, uMoon);
     float disc = smoothstep(0.99990, 0.99993, c);
     vec3 up = normalize(cross(uMoon, vec3(0.0, 0.0, 1.0)));
     vec4 seas = texture(uNoise, vec2(dot(d, up), dot(d, cross(up, uMoon))) * 9.0 + 0.3);
-    colour += (vec3(1.0, 0.95, 0.86) * disc * (0.75 + 0.5 * seas.z) * 1.6 + vec3(0.10, 0.13, 0.20) * pow(max(c, 0.0), 900.0) + vec3(0.020, 0.028, 0.045) * pow(max(c, 0.0), 40.0)) * uNight;
+    colour += (vec3(1.0, 0.95, 0.86) * disc * (0.75 + 0.5 * seas.z) * 1.6 + vec3(0.10, 0.13, 0.20) * pow(max(c, 0.0), 900.0) + vec3(0.020, 0.028, 0.045) * pow(max(c, 0.0), 40.0)) * uCloud.w;
   }
-  if (uNight < 1.0) colour += vec3(1.0, 0.86, 0.66) * smoothstep(0.99982, 0.99990, dot(d, uSun)) * 9.0 * (1.0 - uNight);
-  // smog hides the lower sky from someone standing in it and goes on where the model ends
+  float toSun = dot(d, uSun);
+  float sun = smoothstep(0.99982, 0.99990, toSun) * min(dot(uSunLight, vec3(0.8)), 9.0);
+  if (uCloud.x > 0.02 && d.z > 0.01) {
+    float way = max(3400.0 - uEye.z, 250.0) / d.z;
+    vec2 at = uEye.xy + d.xy * way;
+    float c = cloudAt(at) * exp(-way / 38000.0) * smoothstep(0.01, 0.07, d.z);
+    if (c > 0.0) {
+      // the side that looks at the sun is bright, thin edges in front of it glow
+      float lit = clamp(0.62 + (cloudAt(at) - cloudAt(at + normalize(uSun.xy + 1e-4) * 620.0)) * 0.8 - 0.35 * cloudAt(at) + 0.25 * texture(uNoise, at / 1300.0).w, 0.0, 1.0);
+      vec3 body = mix(uCloudDark, uCloudLit, lit) + uSunLight * pow(max(toSun, 0.0), 14.0) * (1.0 - c) * 0.22;
+      body += LAMP * 0.010 * uNight * uDim;
+      colour = mix(colour, body, c * 0.94);
+      sun *= 1.0 - c;
+    }
+  }
+  colour += vec3(1.0, 0.86, 0.66) * sun * step(0.0, d.z);
+  // smog and fog hide the lower sky from someone standing in them and go on where the model ends
   float reach = d.z < 0.0 ? min((uEye.z - 600.0) / -d.z, 60000.0) : 60000.0;
-  fragColour = vec4(uSmog.x > 0.001 ? air(colour, uEye + d * max(reach, 1.0)) : colour, 1.0);
+  bool misty = uSmog.x > 0.001 || uAir.y > 0.00001;
+  fragColour = vec4(misty ? air(colour, uEye + d * max(reach, 1.0)) : colour, 1.0);
 }
 `;

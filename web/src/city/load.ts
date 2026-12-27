@@ -14,7 +14,7 @@ export async function load(from: Source): Promise<Uint8Array<ArrayBuffer>> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
     try {
-      const res = await fetch(from);
+      const res = await fetch(`${from}?${import.meta.env.DATA}`);
       if (!res.ok) throw new Error(`${from}: HTTP ${res.status}`);
       return await unpack(await res.arrayBuffer());
     } catch (error) {
@@ -23,3 +23,5 @@ export async function load(from: Source): Promise<Uint8Array<ArrayBuffer>> {
   }
   throw last;
 }
+
+export const json = async <T>(from: Source): Promise<T> => JSON.parse(new TextDecoder().decode(await load(from))) as T;

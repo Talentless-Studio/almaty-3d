@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { decode } from '../shared/container.ts';
+import { SPOTS } from '../shared/street.ts';
 
 const root = join(import.meta.dirname, '..');
 const json = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -47,6 +48,15 @@ test('no building is counted twice', () => {
 
 test('nothing is flat or taller than the tallest house of the city', () => {
   for (const { key, height } of tiles) for (const h of height) assert.ok(h >= 15 && h <= 2000, `${key}: ${h / 10} m`);
+});
+
+test('along the streets stands what stats.json says', () => {
+  const count: Record<string, number> = {};
+  for (const key of index.streets as string[]) for (const spot of open(`street/${key}.bin`).raw('spot')) count[SPOTS[spot]] = (count[SPOTS[spot]] ?? 0) + 1;
+  assert.deepEqual(count, stats.street.things);
+  assert.equal(index.streets.length, stats.street.tiles);
+  const { lifts, metro } = json('public/data/rides.json');
+  assert.deepEqual([lifts.length, metro.length], [stats.street.lifts, stats.street.metroStations]);
 });
 
 test('every address points at an existing building', () => {

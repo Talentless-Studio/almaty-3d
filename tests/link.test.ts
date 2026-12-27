@@ -40,3 +40,16 @@ test('a place alone is enough, rubbish is ignored', () => {
   assert.equal(readLink('#about').pose, null);
   assert.equal(readLink('#55.75,37.61,500').pose, null, 'Moscow is not on this map');
 });
+
+test('the hour, the season, the weather and the way to move are in the link too', () => {
+  const at = { hour: 17.5, season: 'autumn', weather: 'rain', way: 'walk' } as const;
+  const hash = writeLink({ ...pose, distance: 2 }, { house: null, ...at });
+  assert.match(hash, /,walk,t17\.5,autumn,rain$/);
+  const link = readLink(hash);
+  assert.deepEqual({ hour: link.hour, season: link.season, weather: link.weather, way: link.way }, at);
+  // a clear sky goes without saying, and links from before the seasons still say nothing about them
+  assert.doesNotMatch(writeLink(pose, { house: null, hour: 12, weather: 'clear' }), /clear/);
+  const old = readLink('#43.238,76.9455,330,180,21,day');
+  assert.deepEqual([old.day, old.hour, old.season, old.weather, old.way], [true, null, null, null, null]);
+  assert.equal(readLink('#43.238,76.9455,330,180,21,t25').hour, null);
+});

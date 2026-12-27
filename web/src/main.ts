@@ -1,11 +1,17 @@
 import { CALLED } from './called.ts';
 import { City, type House } from './city/city.ts';
+import { Climate, DAY_HOUR, nightHour, type When } from './city/climate.ts';
+import { seasonOf } from './city/light.ts';
 import { load } from './city/load.ts';
 import { type Pose, Rig } from './city/rig.ts';
 import { View } from './city/view.ts';
-import { readLink, writeLink } from './link.ts';
+import { giveBack } from './keys.ts';
+import { type Link, readLink, writeLink } from './link.ts';
+import { Outside } from './outside.ts';
+import { give, picture } from './photo.ts';
 import { type Ground, type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
+import { standOf } from './street/sights.ts';
 import { browserTongue, date, decimal, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
 import { type Found, Ui } from './ui/ui.ts';
 
@@ -32,17 +38,28 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
   choose,
   again: release,
   smog: () => setSmog(!smogOn),
-  light: () => setDay(!day),
-  mountains: () => void go({ heading: 180, tilt: Math.min(rig.pose.tilt, 24) }, 1.1),
+  light: () => setDay(!climate.day),
+  mountains: () => (outside.stage === 'out' ? outside.down!.face180() : void go({ heading: 180, tilt: Math.min(rig.pose.tilt, 24) }, 1.1)),
   share,
   tongue: (t) => {
     ui.speak(t);
+    outside.down?.speak();
     try {
       localStorage.setItem('tongue', t);
     } catch {}
   },
   warm: () => void index().catch(() => {}),
+  out: goOut,
+  outSoon: () => void outside.load().catch(() => {}),
+  sky: (to) => {
+    skied = true;
+    if (to) return setClimate(to, to.hour === undefined ? 2.4 : 0.3);
+    // the clocks of Almaty are five hours ahead of Greenwich, all year round
+    const now = new Date(Date.now() + 5 * 3600e3);
+    setClimate({ hour: now.getUTCHours() + now.getUTCMinutes() / 60, season: seasonOf(now.getUTCMonth()) });
+  },
 });
+giveBack();
 
 let view: View;
 try {
@@ -52,19 +69,21 @@ try {
   ui.message(ui.text.noWebgl);
   throw error;
 }
-const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5] } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9] } : { detail: 1.1, plan: 2048, trees: [1100, 7.5] });
+const link = readLink(location.hash);
+// films were made in the winter; a visitor meets the season that it is
+const season = link.season ?? (shot ? 'winter' : seasonOf(new Date().getMonth()));
+const climate = new Climate({ season, hour: link.hour ?? (link.day ? DAY_HOUR : nightHour(season)), weather: link.weather ?? 'clear' });
+const { light, growth } = climate;
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], light, growth } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9], light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], light, growth });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 
 // ------------------------------------------------------------ what the visitor has chosen
 
-const link = readLink(location.hash);
-let day = link.day;
 let smogOn = link.smog;
 /** what the plate is about: a house, or an area without a house */
 let house: House | null = null;
 let ground: Ground | null = null;
-const night = new Slide(day ? 0 : 1);
 const dim = new Slide(1);
 const smog = new Slide(smogOn ? 1 : 0);
 const wind = new Slide(-20000);
@@ -73,13 +92,20 @@ let drifting = !calm.matches && !link.pose;
 
 const HOME: Pose = { x: 300, y: -1500, distance: 7000, heading: 176, tilt: 13 };
 rig.set({ ...HOME, ...link.pose });
-ui.switches(day, smogOn);
+ui.switches(climate.day, smogOn);
+ui.climate(climate.when);
+/** the visitor has an opinion about the hour or the weather */
+let skied = link.day || link.hour !== null || link.weather !== null;
 
-function setDay(on: boolean): void {
-  day = on;
-  night.go(on ? 0 : 1, calm.matches ? 0 : 1.6);
-  ui.switches(day, smogOn);
+function setClimate(to: Partial<When>, seconds = 2.4): void {
+  climate.go(to, calm.matches ? 0 : seconds);
+  ui.switches(climate.day, smogOn);
+  ui.climate(climate.when);
   remember();
+}
+function setDay(on: boolean): void {
+  skied = true;
+  setClimate({ hour: on ? DAY_HOUR : nightHour(climate.when.season) });
 }
 
 function setSmog(on: boolean): void {
@@ -91,7 +117,7 @@ function setSmog(on: boolean): void {
   } else if (calm.matches) smog.go(0, 0);
   // …and only the wind from the mountains takes it away
   else wind.go(32000, 6.5, -13000);
-  ui.switches(day, smogOn);
+  ui.switches(climate.day, smogOn);
   remember();
 }
 
@@ -181,7 +207,7 @@ function visit(hit: Hit, area: Ground, pose: Partial<Pose> = {}): void {
   ground = area;
   ui.show(() => {
     const t = ui.text;
-    return { names: hit.names, number: null, notes: [...(hit.former ? [t.former(hit.former)] : []), ...(hit.also ? [t.also(hit.also)] : []), t.hectares(decimal(area.hectares, ui.tongue))], link: page(area.id) };
+    return { names: hit.names, number: null, wide: true, notes: [...(hit.former ? [t.former(hit.former)] : []), ...(hit.also ? [t.also(hit.also)] : []), t.hectares(decimal(area.hectares, ui.tongue))], link: page(area.id) };
   });
   const side = Math.sqrt(area.hectares * 1e4);
   void go({ x: hit.x, y: hit.y, distance: Math.min(Math.max(side * 3, 450), 6000), heading: 180, tilt: 26, ...pose }).then(remember);
@@ -267,13 +293,26 @@ function remember(): void {
   clearTimeout(writing);
   writing = window.setTimeout(() => {
     // a page that nobody has touched keeps its clean address
-    if (!drifting || day || smogOn) history.replaceState(null, '', writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, day, smog: smogOn }));
+    if (!drifting || climate.day || smogOn) history.replaceState(null, '', here());
   }, 350);
 }
 
+/** The picture as a link. The usual two hours are a word or nothing, any other one is a number. */
+function here(): string {
+  const { hour, season: when, weather } = climate.when;
+  const usual = climate.day ? hour === DAY_HOUR : hour === nightHour(when);
+  const sky = { day: usual && climate.day, hour: usual ? null : hour, season: when === seasonOf(new Date().getMonth()) ? null : when, weather, smog: smogOn };
+  if (outside.stage === 'out') {
+    const { way, over, mover } = outside.down!;
+    const { x, y, heading, pitch } = mover.at;
+    return writeLink({ x, y, distance: Math.max(over, 2), heading, tilt: pitch }, { house: null, way, ...sky });
+  }
+  return writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, ...sky });
+}
+
 async function share(): Promise<void> {
-  const url = location.href.split('#')[0] + writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, day, smog: smogOn });
-  const text = ui.text.shareText(ui.address());
+  const url = location.href.split('#')[0] + here();
+  const text = ui.text.shareText(outside.stage === 'out' ? outside.down!.hud.address : ui.address());
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ title: ui.text.shareTitle, text, url });
@@ -295,7 +334,14 @@ async function share(): Promise<void> {
   void ui.copied();
 }
 
-async function open(l: typeof link): Promise<void> {
+async function open(l: Link): Promise<void> {
+  if (l.way && l.pose?.x !== undefined && l.pose.y !== undefined) {
+    const { x, y, heading = 180, tilt = 3, distance = 60 } = l.pose;
+    // a car is not left in the street for the next one who comes by
+    await outside.go({ x, y, heading, pitch: tilt }, { direct: true, way: l.way === 'fly' ? 'fly' : 'walk', over: distance });
+    return;
+  }
+  if (outside.stage !== 'map') await outside.up();
   if (l.pose) rig.set(l.pose);
   if (l.house === null || !l.pose) return;
   const h = await city.byId(l.house, rig.pose.x, rig.pose.y);
@@ -311,7 +357,9 @@ async function open(l: typeof link): Promise<void> {
 }
 addEventListener('hashchange', () => {
   const l = readLink(location.hash);
-  if (l.day !== day) setDay(l.day);
+  skied = true;
+  const { season: s = climate.when.season, weather = 'clear' } = { season: l.season ?? undefined, weather: l.weather ?? undefined };
+  setClimate({ season: s, weather, hour: l.hour ?? (l.day ? DAY_HOUR : nightHour(s)) });
   if (l.smog !== smogOn) setSmog(l.smog);
   void open(l);
 });
@@ -356,11 +404,69 @@ function measure(now: number, full: boolean): void {
   }
 }
 
+function lighten(): void {
+  city.light(climate.light, climate.growth, view.walk);
+  view.exposure = climate.light.exposure;
+  view.night = climate.light.lamps;
+}
+
+// ------------------------------------------------------------ in the street
+
+const outside = new Outside({
+  city, rig, view, canvas, base: data, phone,
+  calm: () => calm.matches,
+  text: () => ui.text,
+  tongue: () => ui.tongue,
+  address: () => index().then((s) => (tile, slot) => s.at(tile, slot)),
+  leave: () => {
+    drifting = false;
+    ui.seen();
+    release();
+  },
+  weather: () => ui.weather(),
+  winter: () => {
+    skied = true;
+    setClimate({ season: 'winter', weather: climate.when.weather === 'snow' ? 'snow' : 'clear' });
+  },
+  photo: () => void photo(),
+  speak: () => {
+    ui.speak(ui.tongue);
+    outside.down?.speak();
+  },
+  wake,
+  remember,
+  say: (what) => ui.message(what && ui.text[what]),
+});
+/** The first step into the street, for those who have not chosen a place: Dostyk avenue with the hotel that everybody knows. */
+const DOOR = { x: 910, y: 881, heading: 156, pitch: 14 };
+
+/** Down to the house that has been chosen, or to the middle of the picture. */
+function goOut(): void {
+  ui.weather(false);
+  // the mountains are worth more by day; whoever has asked for the night gets the night
+  if (!skied && !climate.day) setClimate({ hour: DAY_HOUR }, 3.2);
+  const { x, y, distance, heading } = rig.pose;
+  if (house?.mark) {
+    void outside.go(standOf(house.mark));
+  } else if (house) {
+    const { x, y, tile, slot } = house;
+    void outside.go({ x, y, heading: 180, pitch: 8 }, { door: [tile, slot], anywhere: true });
+  } else if (ground || distance < 4500) void outside.go({ x, y, heading, pitch: 3 }, { anywhere: true });
+  else void outside.go(DOOR);
+}
+
+async function photo(): Promise<void> {
+  const { hud } = outside.down!;
+  view.render(city.scene, rig.camera);
+  const blob = await picture(canvas, hud.address, 'almaty.talentless.studio');
+  if (blob) await give(blob, 'almaty.jpg', ui.text.shareText(hud.address), location.href.split('#')[0] + here());
+}
+
 let last = 0;
 let resting = true;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const busy = rig.moving || drifting || city.growing || night.running || dim.running || smog.running || wind.running || now - awake < 700;
+  const busy = rig.moving || outside.moving || drifting || city.growing || climate.running || dim.running || smog.running || wind.running || now - awake < 700;
   // cars and windows go on living at 30 frames a second, or stand still for those who asked for calm
   if (!busy && (calm.matches || now - last < 30)) return;
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -368,21 +474,30 @@ function frame(now: number): void {
   measure(now, busy);
   const seconds = now / 1000;
 
-  const wasNight = city.uniforms.uNight.value > 0.5;
-  city.uniforms.uNight.value = view.night = night.step(seconds);
-  if (wasNight !== view.night > 0.5) city.relight();
+  if (outside.stage !== 'out') rig.step(seconds, dt);
+  const near = outside.step(seconds, dt, { ...climate.when, hour: climate.hour });
+  // from high up the eagle sees what the map shows
+  const share = outside.share * (outside.stage === 'out' ? outside.down!.near : 1);
+  if (climate.step(seconds) || !last || Math.abs(share - view.walk) > 0.004) {
+    view.walk = share;
+    lighten();
+  }
   city.uniforms.uDuck.value = 1 - dim.step(seconds);
   city.uniforms.uDim.value = 1 - 0.9 * city.uniforms.uDuck.value;
   city.uniforms.uSmog.value.set(smog.step(seconds), wind.step(seconds));
   if (!smogOn && smog.value && !wind.running) smog.go(0, 0);
 
   if (drifting) rig.pose.heading += dt * 0.5;
-  rig.step(seconds, dt);
-  ui.heading(rig.pose.heading);
-  city.update(rig.camera, calm.matches ? 0 : seconds, canvas.height, rig.ground(0.5, 0.6), rig.pose.distance);
+  let [focus, reach] = [rig.ground(0.5, 0.6), rig.pose.distance];
+  if (near) {
+    focus = rig.camera.position.clone().setX(near.x).setY(near.y);
+    reach = near.reach;
+  }
+  ui.heading(outside.down && near ? outside.down.mover.at.heading : rig.pose.heading);
+  city.update(rig.camera, calm.matches ? 0 : seconds, canvas.height, focus, reach);
   view.render(city.scene, rig.camera);
 
-  const still = !rig.moving;
+  const still = !rig.moving && !outside.moving;
   if (still && !resting && !drifting) remember();
   resting = still;
 }
@@ -412,8 +527,9 @@ try {
   ui.message(ui.text.offline);
   throw error;
 }
-Object.assign(window, { app: { city, rig, view, ui, setDay, setSmog } });
-if (shot) await import('./shot.ts').then(({ shoot }) => shoot(shot, asked.get('size'), { city, rig, view }));
+lighten();
+Object.assign(window, { app: { city, rig, view, ui, climate, setDay, setSmog, setClimate, outside, goOut, get down() { return outside.down; } } });
+if (shot) await import('./shot.ts').then(({ shoot }) => shoot(shot, asked.get('size'), { city, rig, view, climate, outside }));
 else {
   rig.set({});
   requestAnimationFrame(frame);

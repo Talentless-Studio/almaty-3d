@@ -160,8 +160,8 @@ void main() {
 }
 `;
 
-/** Kinds of light: 0 steady, 1 windows, 2 the moving light of the TV tower, 3 aviation beacon, 4 fire, 5 none: the ground that came with the model */
-export const lightKind = (id: string, slot: string): number => (id === 'yurt' ? (slot === 'window_lit' ? 4 : 0) : slot === 'window_lit' ? 1 : id === 'koktobe_tower' && (slot === 'led' || slot === 'floodlit') ? 2 : slot === 'beacon' ? 3 : slot === 'ground' ? 5 : 0);
+/** Kinds of light: 0 steady, 1 windows, 2 the moving light of the TV tower, 3 aviation beacon, 4 fire, 5 none: the ground that came with the model, 6 none: snow that melts in spring */
+export const lightKind = (id: string, slot: string): number => (id === 'yurt' ? (slot === 'window_lit' ? 4 : slot === 'snow' ? 6 : 0) : slot === 'window_lit' ? 1 : id === 'koktobe_tower' && (slot === 'led' || slot === 'floodlit') ? 2 : slot === 'beacon' ? 3 : slot === 'ground' ? 5 : 0);
 
 export const MARK_FRAGMENT = /* glsl */ `
 in vec3 vPos;
@@ -179,15 +179,23 @@ void main() {
   float shade = 1.0 - around.g * smoothstep(12.0, 3.0, v);
   vec3 look = normalize(vPos - uEye);
   vec3 base = vColour.rgb * vColour.rgb * 0.25 + vColour.rgb * 0.62; // the palette was made for a softer light
-  if (vGlow.a > 4.5) base = mix(base, cityFloor(), cityAt(vPos.xy, around.a));
-  vec3 colour = base * daylight(n, shade, shade, 0.9);
+  float white = snowAt(vPos.z, 0.5);
+  float trodden = smoothstep(-0.12, 0.12, 0.15 + (texture(uNoise, vPos.xy / 1.9).w - 0.5) * 0.35 + (texture(uNoise, vPos.xy / 7.3 + 0.4).w - 0.5) * 0.55);
+  if (vGlow.a > 5.5) base = mix(vec3(0.03), base, white); // snow on a roof
+  else if (vGlow.a > 4.5) base = mix(mix(uGrass.rgb * 1.1, base, white), cityFloor(), cityAt(vPos.xy, around.a));
+  else {
+    // It snows on models too. Ice, glass and gilding stay clean, terraces are trodden like the pavements around them, and nothing hangs from a ceiling.
+    float lies = white * smoothstep(0.80, 0.96, n.z) * smoothstep(0.26, 0.40, vColour.a) * mix(trodden, 1.0, smoothstep(2.5, 4.5, v)) * step(dot(look, n), 0.0);
+    base = mix(base, SNOW * mix(0.84, 0.64, uNight), lies);
+  }
+  vec3 colour = base * daylight(n, shade, shade * cloudShade(vPos), 0.9);
   float gloss = smoothstep(0.65, 0.15, vColour.a);
   float rim = 0.06 + 0.94 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
   colour = mix(colour, skyColour(reflect(look, n)) * mix(vec3(1.0), base * 1.6, step(0.3, vColour.r)), gloss * mix(rim, 1.0, 0.35 * step(0.3, vColour.r)));
   colour += base * LAMP * street * 1.25 * exp(-v / 9.0) * uNight * uDim;
 
   vec3 glow = vGlow.rgb;
-  if (vGlow.a > 3.5) glow *= 0.86 + 0.14 * sin(uTime * 5.0) * sin(uTime * 7.7 + 1.0);
+  if (vGlow.a > 3.5 && vGlow.a < 4.5) glow *= 0.86 + 0.14 * sin(uTime * 5.0) * sin(uTime * 7.7 + 1.0);
   else if (vGlow.a > 2.5) glow *= 0.12 + 0.88 * smoothstep(0.1, 0.9, 0.5 + 0.5 * sin(uTime * 2.6));
   else if (vGlow.a > 1.5) {
     // turquoise and gold climb the tower in turns
@@ -201,7 +209,7 @@ void main() {
     glow *= lit * (0.45 + 0.75 * fract(vUv.x * 13.7));
     glow = mix(glow, glow.rrr * vec3(1.0, 0.86, 0.66), step(0.5, fract(vUv.x * 29.3)) * 0.6);
   }
-  float chosen = vGlow.a > 4.5 ? 0.0 : uPlace.w; // the lawn goes dark with the rest of the city
+  float chosen = vGlow.a > 4.5 && vGlow.a < 5.5 ? 0.0 : uPlace.w; // the lawn goes dark with the rest of the city
   float dim = mix(uDim, 1.0, chosen);
   colour *= mix(1.0, mix(0.55, 1.0, dim), uNight) * mix(mix(0.80, 1.0, dim), 1.0, uNight);
   colour += glow * uNight * dim;
