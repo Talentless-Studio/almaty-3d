@@ -552,8 +552,10 @@ export class Down {
     if (this.how === 'ski') this.pair?.show(this.ski, camera);
     if (this.how === 'walk' && this.walk.skates) this.tell('skate', this.page.text().hints.skate);
     const { eagle, wings } = this;
-    eagle.visible = this.how === 'fly';
-    if (eagle.visible) eagle.place(at.x, at.y, wings.z, wings.body.heading, wings.body.pitch, this.calm ? 0 : wings.body.bank, wings.effort, wings.beat);
+    // the eyes of whoever takes off are still inside of it
+    const out = this.how === 'fly' ? Math.hypot(camera.position.x - at.x, camera.position.y - at.y, camera.position.z - wings.z) - 1 : 0;
+    eagle.visible = out > 0;
+    if (eagle.visible) eagle.place(at.x, at.y, wings.z, wings.body.heading, wings.body.pitch, this.calm ? 0 : wings.body.bank, wings.effort, wings.beat, Math.min(out / 1.8, 1));
     // no rain through the roof of a cabin
     this.city.fall.dry = this.how === 'ride' ? 1.7 : 0;
     if (this.audible) this.sound?.hear(this.ears(sky), dt);

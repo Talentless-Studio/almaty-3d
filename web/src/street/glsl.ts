@@ -201,9 +201,12 @@ void main() {
 
   // ---- snow: whole on the lawns, trodden on the paths, heaps along the kerb
   float white = mix(l.snow, snowAt(vPos.z, 0.42 + 0.3 * n1.z), tame);
+  // the wind bares the slopes here and there, but never a run
+  white = max(white, run * snowAt(vPos.z, 0.72));
   if (white > 0.0) {
     vec4 sr = relief(POWDER, POWDER_M, m);
-    float swept = max(path * 0.52, tar * smoothstep(0.35, 1.5, road + (n2.z - 0.5) * 0.9));
+    // a path that crosses a run lies under it
+    float swept = max(path * 0.52, tar * smoothstep(0.35, 1.5, road + (n2.z - 0.5) * 0.9)) * (1.0 - run);
     float lies = white * smoothstep(-0.12, 0.12, 0.80 - swept * 1.25 + (sr.w - 0.5) * 0.35 + (n2.w - 0.5) * 0.55);
     vec3 snow = mix(vec3(0.70, 0.76, 0.85), vec3(0.40, 0.40, 0.41), clamp(max(path * 0.55, tar * 0.85) + (n1.w - 0.5) * 0.3, 0.0, 1.0)) * stuff(POWDER, POWDER_M, m) * 1.02;
     if (run > 0.01) {

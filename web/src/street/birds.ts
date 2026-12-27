@@ -434,8 +434,9 @@ export class Eagle {
   /**
    * Metres of the map; heading clockwise from north, pitch and bank (right wing down) in degrees;
    * how hard it works, 0 = glides, 1 = climbs. The place in the stroke, 0..1, it can count by itself.
+   * Whoever takes off looks out of it for a moment: `size` lets it grow when the eyes are out.
    */
-  place(x: number, y: number, z: number, heading: number, pitch: number, bank: number, beat: number, stroke?: number): void {
+  place(x: number, y: number, z: number, heading: number, pitch: number, bank: number, beat: number, stroke?: number, size = 1): void {
     const { was, wing, tail, head, city } = this;
     const now = city.uniforms.uTime.value;
     const dt = clamp(now - this.clock, 0, 0.1);
@@ -470,6 +471,7 @@ export class Eagle {
     const bob = -0.032 * e * Math.sin(a);
     const [m, rx, ry] = this.turn;
     m.makeRotationZ(-heading * RAD).multiply(rx.makeRotationX(pitch * RAD)).multiply(ry.makeRotationY(bank * RAD));
+    m.multiply(rx.makeScale(size, size, size));
     m.setPosition(x, y, z + bob);
     this.mesh.matrix.copy(m);
     this.mesh.matrixWorld.copy(m);
