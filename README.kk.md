@@ -64,4 +64,4 @@ npm test
 
 Код [MIT](LICENSE) лицензиясымен. Карта деректері © [OpenStreetMap қатысушылары](https://www.openstreetmap.org/copyright), ODbL. Жер бедері: Mapzen Terrain Tiles. Толығырақ [LICENSE-DATA.md](LICENSE-DATA.md) файлында.
 
-Talentless Studio жасады, Алматы.
+[Talentless Studio](https://talentless.studio/) жасады, Алматы.

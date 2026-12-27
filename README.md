@@ -120,4 +120,4 @@ Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.t
 
 Code: [MIT](LICENSE). Map data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Elevation: Mapzen Terrain Tiles, from SRTM and GMTED2010 courtesy of the U.S. Geological Survey. Details in [LICENSE-DATA.md](LICENSE-DATA.md).
 
-Made by Talentless Studio in Almaty.
+Made by [Talentless Studio](https://talentless.studio/en/) in Almaty.

@@ -64,4 +64,4 @@ npm test
 
 Код под [MIT](LICENSE). Данные карты © [участники OpenStreetMap](https://www.openstreetmap.org/copyright), лицензия ODbL. Рельеф: Mapzen Terrain Tiles. Подробнее в [LICENSE-DATA.md](LICENSE-DATA.md).
 
-Сделано в Talentless Studio, Алматы.
+Сделано в [Talentless Studio](https://talentless.studio/), Алматы.
