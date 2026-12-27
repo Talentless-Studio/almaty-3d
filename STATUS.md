@@ -68,7 +68,7 @@ curl -sI https://talentless-studio.github.io/almaty-3d/ | head -1
 - The workflow tests, builds and deploys; it has never run. The page of the runs shows the name of the GitHub account that pushed, the commits are signed Talentless Studio.
 - The address https://talentless-studio.github.io/almaty-3d/ stands in the READMEs, in the link previews of `web/index.html` and in `package.json`. The code link in the "About" card goes to the repository.
 - Open the page on a real iPhone, on an Android phone and inside TikTok and Instagram. None of that has been done.
-- Somebody who grew up with Kazakh should read `web/src/ui/text.ts` and README.kk.md.
+- Somebody who grew up with Kazakh should read `web/src/ui/text.ts` and README.kk.md. Two models proofread both on 2026-12-27 and 23 phrases were fixed; no person has read them yet.
 
 ## Known weak points
 
