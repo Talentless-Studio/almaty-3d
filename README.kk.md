@@ -4,7 +4,7 @@
 
 Алматы 3D түрінде, браузердің ішінде: қала аумағындағы 183 814 ғимарат, көшелер және артындағы таулар. Бәрі OpenStreetMap дерегінен жиналған. Мекенжайды жазсаң, камера сол үйге ұшып барады.
 
-**Ашу: https://talentless-studio.github.io/almaty-3d/**
+**Ашу: https://almaty.talentless.studio/**
 
 [Русский](README.ru.md) · [English](README.md)
 

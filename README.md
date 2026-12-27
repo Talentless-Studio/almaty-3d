@@ -4,7 +4,7 @@
 
 Almaty in 3D, in a browser: 183,814 buildings inside the city limits, their streets and the mountains behind them, built from OpenStreetMap. Type an address and the camera flies to the house.
 
-**Open it: https://talentless-studio.github.io/almaty-3d/**
+**Open it: https://almaty.talentless.studio/**
 
 [Қазақша](README.kk.md) · [Русский](README.ru.md)
 

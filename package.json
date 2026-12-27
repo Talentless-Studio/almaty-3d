@@ -4,7 +4,7 @@
   "private": true,
   "description": "A 3D map of Almaty that runs in a browser, built from OpenStreetMap",
   "license": "MIT",
-  "homepage": "https://talentless-studio.github.io/almaty-3d/",
+  "homepage": "https://almaty.talentless.studio/",
   "repository": "github:Talentless-Studio/almaty-3d",
   "type": "module",
   "engines": {

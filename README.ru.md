@@ -4,7 +4,7 @@
 
 Алматы в 3D, прямо в браузере: 183 814 зданий в границах города, улицы и горы за ними. Всё собрано из OpenStreetMap. Вводишь адрес, и камера летит к дому.
 
-**Открыть: https://talentless-studio.github.io/almaty-3d/**
+**Открыть: https://almaty.talentless.studio/**
 
 [Қазақша](README.kk.md) · [English](README.md)
 
