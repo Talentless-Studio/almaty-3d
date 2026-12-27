@@ -65,4 +65,105 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - `#...` of a shared link plus a second is a key of a film: `scripts/record.ts`. `?shot=` puts the page into this mode (no interface, finer trees and shadows, all data loaded before the first frame); `scripts/record.ts` then draws frame by frame. At 1080 x 1920 with `--over 2` it makes 6 to 8 frames a second on a quiet Mac and 1.6 on a busy one.
 - `scripts/record.ts house.mp4 --find "address"` asks the page itself (`scripts/answer.ts`): it chooses the answer like a visitor, reads the way of the camera from the link that the page writes, and takes the plate and the line about OpenStreetMap as pictures without a background. ffmpeg lays them over the film. The plate begins 190 pixels from the top, because TikTok and Instagram draw over the first 150.
 - A film that shows the interface as well is made of two layers. The city: `?shot=` mode, every frame the mean of many pictures taken while a shutter is open (`readPixels`, averaged in linear light, each picture shifted by a part of a pixel), so a flight of 0.9 s has motion blur. The interface: the ordinary page at 540 x 960 with a transparent background (`Emulation.setDefaultBackgroundColorOverride`), typed into through `Input.insertText`, its transitions paused and set to the second of the frame (`document.getAnimations()`). The script belongs to the film that needed it, not to this repository; `Tab.send` in `scripts/tab.ts` is there for such things.
-- `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are stills of the page, `docs/blender.jpg` comes from `blender/night.py`.
+- `docs/blender.jpg` comes from `blender/night.py`, the other pictures in `docs/` are stills of the page.
+
+## 2026-12-28: the streets
+
+### What it is
+
+- The task was to go beyond the interactive Saint Petersburg that Opus 5.6 had made for somebody else (walks, notes, weather, 7 MB, phones). That page was only looked at, none of its code is here.
+- The map from above stays as it was. `outside.ts` flies down, loads `street/down.ts` (one chunk with everything for the streets) and hands the camera over. Around the walker the map is cut out (`inWindow` in `city/glsl.ts`) and blocks of `street/block.ts` take its place, so both levels never lie over each other.
+- `builder/streets.ts` writes what somebody on foot sees into tiles of its own (`public/data/street`, 421 files, 4 MB for all, a walk loads one to four of them). Lines are exact to 10 cm, and a node that two ways share always survives the thinning, or crossings fall apart.
+- `npm run data` empties `public/data`: landmarks and notes come after it. `node builder/build.ts --street` rewrites only the street tiles.
+
+### A block
+
+- OpenStreetMap knows the axis of a road and rarely more. A block is a set of distance fields (`raster.ts`): metres to the edge of the road, of the pavement, to the nearest wall. Kerbs, aryks, rows of trees, lamps and fences are level lines of these fields (`contour`), and the ground is drawn from the same fields, so they always agree.
+- `near` = road edge, path edge, wall, green; `kind` = bare earth, pavers, water, flowers. `kind.b`: 128 whole ground, less = an aryk is cut out, more = open water, 191 at its edge.
+- `solid` = metres to the next thing in the way, 64 steps a metre. Whatever can be bumped into goes into `hedges` (lines) or `stops` (circles). A model that is larger than a circle needs its own shape there: the pavilion of the metro once was a circle of 35 cm, and visitors came out of the metro inside of it.
+- Everything random hangs on the place (`chance(x, y, n)`), never on a counter: a block that is built again looks the same, and two blocks agree at their border.
+- Places of windows are worked out twice, by the house shader and by `layout.ts` for balconies and doors. Change both.
+- `sights.ts` keeps trees out of the view of the landmarks and parked cars away from the places where visitors are put. Without it half of the tour looked at a trunk.
+- Outside the city a street has no kerbs, aryks, lamps or parked cars: `country` = next to no houses along it, `high` = above 1250 m (`plan.ts`, both from the houses around the whole street, or it would change its mind in the middle). Before that couriers rode through an avenue of lamps at 2500 m.
+- The ground of the map is a simplified mesh, in the mountains up to 14 m off. A block stands on the exact ground, so at the rim of the window one could look through between the two. Every node of a block knows how much higher the map draws the ground there (`meshOver`, fourth number of `aHeight`), and over the last 34 m before the rim the block climbs to it.
+- Rivers (`channel.ts`): the city ones run in a trough of concrete with a sill every few metres, in the mountains between stones. A bridge is a place where the ground stays. Of 808 bridges over water 97 % lie within 0.4 m of a straight line between their ends. Real: course, drawn banks, ponds, bridges, the fall of the ground. Made up: depth, width where no banks are drawn, sills, slabs, boulders, how much water there is.
+- A lake leans with its shores, 4 in 100 at most: the ground has one height every 64 m and falls to the north, level water left most ponds half empty. `intermittent=yes` is left out unless it has a name: Sayran is filled for the summer and let down for the winter, here it is always full.
+
+### Trees
+
+- Six species, two shapes each, grown when the streets are loaded: branches by space colonization (`treegrow.ts`), twigs and leaves painted on the graphics card (`treesprays.ts`). Mirror, turn, width, size and tone make the rest of them. A species belongs to a place: poplars and elms along the avenues, oaks and birches in parks, spruces and birches in the mountains, apple trees in private gardens.
+- Up to 37 m (phone 20) a tree has real branches, then it fades into a picture from 8 sides (`treefar.ts`). The pictures hold no colours, only what is wood, leaf, snow and slope, so seasons, sun and lamps need no new pictures. In a dense wood the ring gets smaller until the near trees fit into 210,000 triangles (phone 60,000).
+- Near and far were matched in numbers: within 9 of 255 in four seasons at noon and in the evening. After a change to either look at 40 m again.
+- A tree 3 km under the ground is drawn where no near one is, so that its shaders are ready before somebody lands.
+
+### Skis
+
+- Real, from OpenStreetMap: 22 runs with their names, their difficulty and which of them have lamps. Talgar, Aziada and Professor make 3.5 km and 890 m of height from the pass to the hotel. Made up: the poles along the edges, where the lamps stand, the tracks of the snow cat.
+- A run lies in `land.bin` as class 5 (6 = with lamps), painted as so little water that no lake looks like it: the map had no channel left. Woods, lawns and city floor keep off it on both levels (`runAt` in `city/glsl.ts`).
+- The tracks are written into `tint` without paint: sine and cosine of the way across a track of five metres. A saw tooth instead of the angle wobbled along the middle of the run, where its corner lies between two texels.
+- `ski.ts` knows slope, snow and what stands in the way, nothing else. `tests/ski.test.ts` goes the whole way from the pass to the hotel on the real ground: a run that has a flat piece one cannot get over would fail there.
+- Without snow the list of rides turns the season to winter first: nobody expects to be told that it is August.
+
+### Light
+
+- `light.ts` works out the sun over Almaty (UTC+5, one day for each season) and every colour from it, without a graphics card, so tests can ask it. The words `day` and `night` are only two of the hours. `climate.ts` goes from one state to the next.
+- The snow line of the mountains is `uGrass.w`, in metres. In winter it lies below the city.
+- It snows on the landmark models too (`marks.ts`): on whatever is flat, but not on ice, glass and gilding. Without it the red roof of the Academy stood alone in a white city. Terraces near the ground are trodden like the pavements around them.
+- Two pictures of depth for the sun, a sharp one and a wide one, are drawn again only when the walker has moved or the sun has (`shadows.ts`). Moving cars and people have a shadow of their own on the ground instead.
+- The edge of a shadow is an even tent over 5 x 5 texels from nine taps, 3 x 3 from four on a phone. Taps turned by noise from pixel to pixel drew hatches on snow.
+
+### The first way down
+
+- A program that is drawn with for the first time stops the graphics process until it is compiled: ANGLE over Metal does it at the first draw, Windows at the link. Forty of them made 4 s of standing pictures. Now (`warm.ts`): everything is compiled in parallel during the flight (`compileAsync`), and then every material is drawn once, one a picture, while the camera stands still above the place (`Thaw`). `street.settle()` has to be awaited before anything of the streets is drawn, on the stands too.
+- three finds a program again by its text and its defines, for as long as one material that uses it is alive. A material that is made later with the same text costs nothing.
+- Pointing at the button already loads the chunk (`outSoon`).
+- `Thaw.end()` has to reach hidden meshes as well, and the shadows are drawn once more after it: whoever had to wait for a turn throws a shadow too.
+- Whoever has not chosen a place comes down at Dostyk Avenue (`DOOR` in `main.ts`), with the hotel in front and the mountains behind it. A house that was found: at its door. The map from close by: where it is.
+
+### Walking, driving, flying
+
+- Legs do not know meshes, only `solid` and, at the landmarks, `feet.ts`: a floor and a wall found in the triangles of the model, from the ground up, no step higher than a knee.
+- Somebody who comes out of the metro or lands anywhere looks to where the view is free (`clearest`). Somebody who has asked for a house looks at its plate.
+- A place can be chosen in the list by somebody on skis, at the wheel or in the air. `go()` in `outside.ts` puts them on their feet first: blocks are built around whoever moves, and around the old mover the new street would never come.
+- A button that was clicked keeps the focus, and every key goes to it. `keys.ts` takes it away again after a mouse or a finger, and leaves it to somebody who walks through the page with Tab.
+- Streets that take longer than 7 s say so, and streets that cannot be loaded say that too and leave the visitor on the map. A block that fails is asked for again after 1.5 s, not at once.
+- OpenStreetMap has gates across 318 streets with traffic, open in life. Those stand open here, and so do six in ten on service roads. A boom over a street is up.
+- Traffic knows roads and numbers only and runs on the main thread (0.1 ms). Lanes and parked cars share the width of a road: `parkingOf` in `block.ts` says on which sides cars are parked, the lanes get what is left. Before that, a third of the drivers on small streets went through parked cars.
+- A crossing of two avenues is several short edges in OpenStreetMap. Cars plan 45 m ahead and do not enter what they cannot leave.
+- The cable cars run by the time of the page. With a passenger the whole rope runs faster, so that a ride takes 10 to 17 seconds, forward doubles that; in life it is a quarter of an hour. Near a station it slows down to the speed of a walk.
+- Sound is synthesized (`sound.ts`): noise, filters, a few oscillators, a dombra by Karplus and Strong. It starts with a click only, browsers want it so.
+
+### Notes and the tour
+
+- `content/*.json`: texts in three languages, the page a claim comes from and the sentence that says it. `builder/notes.ts` turns latitude and longitude into metres and drops the quotes. Jokes have no page and are marked as such on the screen.
+- On a phone the card of the tour lies at the bottom, in the way of the thumbs: while it is open nobody walks anyway.
+- `content/stands.json` says where a visitor of the tour stands, beside the road and not on it (test). After a change of a model or of the rules for trees look at all twenty.
+- Not seen by a native editor yet: all Kazakh texts of the notes and of the streets.
+
+### Films in the streets
+
+- A key with `walk` or `fly` is in the streets, its third number is the height of the eye (`shot.ts`). Every key loads its blocks before the film starts, the page draws at the time of the film: cars, people and cable cars go on from frame to frame and not with the clock of the computer.
+- `docs/street.jpg`, `docs/life.jpg`, `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are made this way or are pictures of the page.
+
+### Traps
+
+- The browser keeps built files for hours. Addresses of data end with a version (`import.meta.env.DATA`, a hash of `public/data`, `vite.config.ts`): a new page with an old `rides.json` had no ski runs.
+- The page sleeps when nothing moves, and the way down waits for pictures (`Thaw`): `moving` in `outside.ts` has to stay true while somebody waits above the street, or both wait for each other.
+- `Geo.beam` in `landmarks/kit.py` wound its faces inwards. Blender draws both sides and says nothing, the browser lit them from the wrong side. Four models were built again.
+- A block has local corners, its things have coordinates of the map.
+- `gl.getShaderParameter` waits for the compiler. So does three with `debug.checkShaderErrors`.
+- `requestAnimationFrame` does not run in a tab that another one covers; every test page needs a window of its own.
+- Times on this Mac are worth something only when nobody renders on the graphics card: `ioreg -r -d 1 -c IOAccelerator | grep Utilization`.
+
+### Known gaps
+
+- Road bridges over other roads lie on the ground, two streams of cars cross on one level there.
+- Trolleybus wires and underground passages are missing. Trams are not: the city closed them in 2015.
+- Tiles far behind a walker are still drawn.
+- Sayran is full in winter too. In life it is let down in October.
+- Lakes may show a line of light one pixel high at the rim of the window.
+- No real phone has been measured in the streets either.
+
+### Measured in the streets
+
+- Same Mac, 28 December, quiet, `scripts/measure.ts`: 0.5 to 1.4 ms at 780 x 1688, 0.9 to 2.0 ms at 1170 x 2532, 1.6 to 5.2 ms at 2880 x 1800, the most at the dam over Medeu (5.2 M triangles, 600 draw calls on a laptop, 2.8 M and 375 on a phone). First picture 1.08 MB, the map without the streets 7.4 MB, a walk in the centre 0.31 MB more, everything there is 11.5 MB.
