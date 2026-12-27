@@ -30,7 +30,7 @@ const list = (name: string) => (asked.get(name) ?? '').split(',').filter(Boolean
 const canvas = document.querySelector<HTMLCanvasElement>('#stand')!;
 const view = new View(canvas);
 const climate = new Climate({ hour: number('hour', 16), season: (asked.get('season') ?? 'summer') as Season, weather: (asked.get('weather') ?? 'clear') as Weather });
-const city = new City(view.renderer, './data/', { detail: 1, plan: 256, trees: [0, 1], light: climate.light, growth: climate.growth });
+const city = new City(view.renderer, './data/', { detail: 1, plan: 256, trees: [0, 1], drops: 0, light: climate.light, growth: climate.growth });
 
 // a square of asphalt between lawns instead of a city
 const Z = 800;

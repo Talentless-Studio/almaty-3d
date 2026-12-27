@@ -5,6 +5,7 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 import { Crew } from './crew.ts';
+import { Fall } from './fall.ts';
 import {
   BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, NEAR_BOX_INDEX, ROPES, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
@@ -83,6 +84,8 @@ export interface Options {
   plan: number;
   /** how far trees are drawn, metres, and their spacing */
   trees: [number, number];
+  /** how many drops of rain or flakes of snow are around the eye */
+  drops: number;
   light: Light;
   growth: Growth;
 }
@@ -131,6 +134,8 @@ export class City {
     uGrass: { value: new Vector4() },
     uMeadow: { value: new Vector4() },
     uWindow: { value: new Vector4() },
+    uStorm: { value: new Vector4() },
+    uBolt: { value: new Vector4() },
     uRopes: { value: Array.from({ length: ROPES }, () => new Vector4(1e6, 1e6, 1e6, 1e6)) },
     uMap: { value: null as unknown },
     uMapBox: { value: new Vector4() },
@@ -156,6 +161,12 @@ export class City {
   readonly named = new Promise<void>((done) => (this.name = done));
   /** buildings inside the city limits that have been built so far */
   built = 0;
+  /** somebody has asked for less movement: clouds, windows and rain stand still */
+  calm = false;
+  readonly fall: Fall;
+  private sky: Light;
+  /** 1 for somebody in the street */
+  private walk = 0;
   /** seconds a tile takes to rise; 0 = at once */
   rise = 1.4;
   /** called when something new can be seen */
@@ -234,6 +245,8 @@ export class City {
     this.beam.renderOrder = SCREEN_ORDER.beam;
     this.beam.visible = false;
     this.scene.add(this.beam);
+    this.sky = options.light;
+    this.fall = new Fall(this, renderer, options.drops);
   }
 
   /** Marks one house: the shaders light it, its neighbours duck, a thread of light stands over it. */
@@ -250,6 +263,7 @@ export class City {
   /** Another hour, another season, another weather; `walk` = 1 for somebody in the street. */
   light(l: Light, g: Growth, walk = 0): void {
     const u = this.uniforms;
+    [this.sky, this.walk] = [l, walk];
     u.uNight.value = l.lamps;
     u.uSun.value.set(...l.sun);
     u.uSunLight.value.set(...l.sunLight);
@@ -649,9 +663,10 @@ export class City {
   /** Call before drawing. `pixels` = height of the picture in device pixels. */
   update(camera: PerspectiveCamera, time: number, pixels: number, focus: Vector3, reach: number): void {
     const u = this.uniforms;
-    u.uTime.value = time;
-    u.uCloud.value.y = (time * 0.00021) % 1;
-    u.uCloud.value.z = (time * 0.00008) % 1;
+    const clock = this.calm ? 0 : time;
+    u.uTime.value = clock;
+    u.uCloud.value.y = (clock * 0.00021) % 1;
+    u.uCloud.value.z = (clock * 0.00008) % 1;
     u.uEye.value.copy(camera.position);
     u.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / pixels;
     u.uUnproject.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
@@ -665,6 +680,7 @@ export class City {
     }
     const above = camera.position.z - this.height(camera.position.x, camera.position.y);
     u.uAbove.value = Math.max(above, 5);
+    this.fall.step(time, camera, this.sky, this.walk);
     this.beam.visible = u.uDuck.value > 0;
     this.painter.near(focus, reach);
     if (this.trees) {

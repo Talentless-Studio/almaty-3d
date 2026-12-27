@@ -74,7 +74,7 @@ const link = readLink(location.hash);
 const season = link.season ?? (shot ? 'winter' : seasonOf(new Date().getMonth()));
 const climate = new Climate({ season, hour: link.hour ?? (link.day ? DAY_HOUR : nightHour(season)), weather: link.weather ?? 'clear' });
 const { light, growth } = climate;
-const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], light, growth } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9], light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], light, growth });
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], drops: 16000, light, growth } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9], drops: 5000, light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], drops: 14000, light, growth });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 
@@ -494,7 +494,8 @@ function frame(now: number): void {
     reach = near.reach;
   }
   ui.heading(outside.down && near ? outside.down.mover.at.heading : rig.pose.heading);
-  city.update(rig.camera, calm.matches ? 0 : seconds, canvas.height, focus, reach);
+  city.calm = calm.matches;
+  city.update(rig.camera, seconds, canvas.height, focus, reach);
   view.render(city.scene, rig.camera);
 
   const still = !rig.moving && !outside.moving;

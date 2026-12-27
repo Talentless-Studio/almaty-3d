@@ -192,7 +192,7 @@ void main() {
   vPast = vec2(max(edge.x, edge.y) < 0.40 ? 1.0 : past(foot, p, egg), egg.z);
   // the whole tree leans with a gust, its twigs tremble
   float high = p.z / 14.0, t = uTime * 1.1 + aSpot.w * 3.0;
-  float gust = 0.6 + 0.4 * sin(uTime * 0.37 + foot.x * 0.05 + foot.y * 0.03);
+  float gust = (0.6 + 0.4 * sin(uTime * 0.37 + foot.x * 0.05 + foot.y * 0.03)) * (0.70 + 1.2 * uStorm.z);
   p.xy += (vec2(sin(t * 0.7), cos(t * 0.53)) * 0.045 * high * high + vec2(sin(t * 1.9 + aMore.x * 40.0 + p.z), sin(t * 2.3 + aMore.x * 70.0)) * 0.030 * aMore.z) * gust;
   p.z += sin(t * 2.1 + aMore.x * 55.0) * 0.022 * aMore.z * gust;
   vRel = aSpot.xyz + p;

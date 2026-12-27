@@ -121,6 +121,15 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - `Thaw.end()` has to reach hidden meshes as well, and the shadows are drawn once more after it: whoever had to wait for a turn throws a shadow too.
 - Whoever has not chosen a place comes down at Dostyk Avenue (`DOOR` in `main.ts`), with the hotel in front and the mountains behind it. A house that was found: at its door. The map from close by: where it is.
 
+### Rain, snow, storms
+
+- For a day the weather was only a sky, wet asphalt, umbrellas and a sound: `rain` and `flakes` were numbers that nobody drew. Now `city/fall.ts` does, over the map too.
+- No drop is stored. The graphics card makes its place out of its number, in boxes of 6, 12 and 24 m that hang before the eye. How far everything has fallen starts again after 192 m, which every box at every pace divides (test), so it never jumps and never loses precision.
+- In the street the drops stay where they are and the eye goes past them, up to 32 m/s; over the map they follow the camera, or every drag would be a hurricane.
+- A lightning is two strokes and never more: three flashes within a second can be dangerous. Whoever has asked for less movement sees none and hears the thunder. It strikes mostly inside the picture, and the thunder comes after 2 to 6 s, quicker than in life.
+- A shader that does not compile says nothing here, the thing is simply missing (`long` is a word that GLSL keeps for itself). `tests/shaders.test.ts` looks for such names.
+- 0.1 to 0.4 ms at 780 x 1688, 0.3 to 0.6 ms at 2880 x 1800.
+
 ### Walking, driving, flying
 
 - Legs do not know meshes, only `solid` and, at the landmarks, `feet.ts`: a floor and a wall found in the triangles of the model, from the ground up, no step higher than a knee.

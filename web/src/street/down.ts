@@ -137,6 +137,7 @@ export class Down {
     this.ride = new Ride(this.hands, () => this.lifts, (x, y) => street.roof(x, y), calm);
     this.ski = new Ski(this.hands, { height, room: (x, y) => street.room(x, y), snow: (x, y) => (!this.snowy(x, y) ? 'none' : (runAt(this.runs, x, y)?.far ?? 99) < RUN + 1 ? 'firm' : 'deep') }, calm);
     this.ski.onHit = (v) => this.audible && this.sound?.hit(v * 0.7);
+    city.fall.onStrike = (far) => this.audible && this.sound?.thunder(far);
     this.ride.onArrive = () => this.alight();
     this.ride.onMast = () => this.audible && this.sound?.clack();
     this.drive.onHit = (v) => this.audible && this.sound?.hit(v);
@@ -553,6 +554,8 @@ export class Down {
     const { eagle, wings } = this;
     eagle.visible = this.how === 'fly';
     if (eagle.visible) eagle.place(at.x, at.y, wings.z, wings.body.heading, wings.body.pitch, this.calm ? 0 : wings.body.bank, wings.effort, wings.beat);
+    // no rain through the roof of a cabin
+    this.city.fall.dry = this.how === 'ride' ? 1.7 : 0;
     if (this.audible) this.sound?.hear(this.ears(sky), dt);
     this.apples.update(camera);
     this.pick();

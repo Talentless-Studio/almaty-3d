@@ -76,7 +76,7 @@ export class Sound {
   private crickets: GainNode;
   private soles = new Map<string, AudioBuffer>();
   private strings = new Map<number, AudioBuffer>();
-  private last = { step: 0, beat: 0, bird: 0, drop: 0, thunder: 9 };
+  private last = { step: 0, beat: 0, bird: 0, drop: 0 };
   private gust = 0.5;
   private kuy = 0;
 
@@ -400,7 +400,8 @@ export class Sound {
     [[587, 2.35], [740, 2.6], [880, 2.85]].forEach(([f, late]) => this.voice([[0, f, 0], [0.012, f, 1], [0.7, f, 0]], { late, gain: 0.09, echo: 0.6 }));
   }
 
-  private thunder(): void {
+  /** After a lightning so many metres away. Sound needs three seconds for a kilometre; here it is quicker, or nobody would think of the flash any more. */
+  thunder(far: number): void {
     let [low, deep] = [0, 0];
     const cracks = Array.from({ length: 6 }, () => [this.random() * 1.6, 0.4 + this.random()]);
     const b = this.make(2.99, 1, (t, r) => {
@@ -409,7 +410,8 @@ export class Sound {
       const roll = cracks.reduce((s, [at, v]) => s + (t < at ? 0 : v * Math.exp(-(t - at) * 2.2) * Math.min((t - at) * 30, 1)), 0);
       return (low * 0.8 + deep * 0.6) * roll * Math.min((2.99 - t) * 1.2, 1);
     });
-    this.shot(b, { gain: 0.4 + this.random() * 0.4, rate: 0.55 + this.random() * 0.35, at: this.random() * 1.6 - 0.8, echo: 0.8 });
+    const near = clamp(1 - (far - 2000) / 6500);
+    this.shot(b, { gain: 0.3 + 0.55 * near, rate: 0.5 + 0.3 * near + this.random() * 0.12, at: this.random() * 1.2 - 0.6, late: far / 1300, echo: 0.8 });
   }
 
   private flap(effort: number): void {
@@ -543,11 +545,6 @@ export class Sound {
       if (r() < busy * 0.5) this.bird(e.season);
     }
     this.to(this.crickets.gain, Number(e.season === 'summer') * (1 - day) * (1 - aloft) * (1 - wet) * inside * (0.35 + 0.65 * e.leaves) * 0.02, 1);
-    last.thunder -= dt;
-    if (storm && last.thunder < 0) {
-      last.thunder = 7 + r() * 16;
-      this.thunder();
-    }
   }
 
   honkFrom(e: Pick<Ears, 'x' | 'y' | 'heading'>, x: number, y: number): void {

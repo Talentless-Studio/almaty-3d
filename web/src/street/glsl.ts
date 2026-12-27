@@ -241,10 +241,28 @@ void main() {
   colour += uSunLight * key * (pow(facing, 40.0) * gloss + wet * pow(facing, 160.0) * 0.5);
   if (wet > 0.0) {
     vec2 ripple = (textureLod(uNoise, m / 1.71429 + uTime * vec2(0.13, 0.09), 0.0).xy - 0.5) * 0.05 * uAir.w;
+    // where drops have fallen: a spark at first, then a ring that grows
+    float falls = uStorm.x * (1.0 - smoothstep(7.0, 22.0, far)) * hard;
+    vec3 spark = vec3(0.0);
+    if (falls > 0.0) {
+      for (int i = 0; i < 2; i++) {
+        vec2 q = m * (i == 0 ? 4.3 : 6.1) + float(i) * 9.7, cell = floor(q);
+        float r0 = hash(cell + float(i) * 311.0), r1 = hash(cell.yx + 77.0 + float(i) * 13.0);
+        float beat = uTime * (1.1 + 0.7 * r1) + r0 * 7.0, age = fract(beat), turn = hash(cell + floor(beat) * 7.0);
+        vec2 d = q - cell - 0.5 - (vec2(r1, turn) - 0.5) * 0.5;
+        float away = length(d), ring = away - age * 0.42;
+        ripple += d / max(away, 1e-3) * sin(ring * 48.0) * exp(-abs(ring) * 17.0) * (1.0 - age) * (1.0 - age) * 0.55 * falls * pool;
+        spark += (1.0 - smoothstep(0.02, 0.10, away)) * (1.0 - smoothstep(0.0, 0.16, age)) * step(turn, uStorm.x);
+      }
+    }
     vec3 up = reflect(look, normalize(vec3(bump.xy * 0.12 * (1.0 - pool) + ripple, 1.0)));
     float f = 0.02 + 0.98 * pow(clamp(1.0 + look.z, 0.0, 1.0), 5.0);
-    float mirror = mix(0.35 * hard * wet, 1.0, pool);
-    colour = mix(colour, skyColour(vec3(up.xy, abs(up.z))) + lampsAt(uv + up.xy * 5.0 * uWrap, 0.0) * 0.35, f * mirror);
+    float mirror = mix(0.45 * hard * wet, 1.0, pool);
+    // the lamps hang 8 m over the street: a wet road shows them where the mirrored look meets them, as long bright lanes
+    vec3 lane = lampsAt(uv + up.xy / max(abs(up.z), 0.12) * 8.0 * uWrap, 0.0);
+    lane *= lane / (lane + 0.45) * 1.9 * (1.0 - smoothstep(60.0, 160.0, far));
+    colour = mix(colour, skyColour(vec3(up.xy, abs(up.z))) + lane, f * mirror);
+    colour += spark * falls * (uUp * 0.30 + lamps * 0.12);
   }
   colour *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
   fragColour = vec4(air(colour, vPos), 1.0);

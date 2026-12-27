@@ -36,9 +36,12 @@ uniform sampler2D uNear;  // the same for the neighbourhood of the camera, sharp
 uniform vec4 uNearBox;
 uniform sampler2D uNoise; // tileable: gradient x, gradient y, value, fine value
 uniform vec4 uWindow;     // west, south, east, north of the blocks that are built in every detail
+uniform vec4 uStorm;      // rain and snow that fall, wind, the light of a lightning
+uniform vec4 uBolt;       // where it strikes: x, y, height of the ground; which one it is
 
 const vec3 LAMP = vec3(1.0, 0.53, 0.20);
 const vec3 LAMP_WHITE = vec3(1.0, 0.71, 0.41);
+const vec3 FLASH = vec3(0.66, 0.78, 1.0);
 
 float hash(vec2 p) {
   uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
@@ -66,7 +69,7 @@ vec3 skyColour(vec3 d) {
   c += uSky[3] * (s * s * toSun * 0.30 + pow(toSun, 60.0) * 0.55) * (0.30 + exp(-h * 5.0));
   // the last of the day over the ridge behind which the sun has gone
   float west = max(dot(d.xy, uDusk), 0.0);
-  return c + uSky[4] * west * west * west * exp(-h * 9.0);
+  return c + uSky[4] * west * west * west * exp(-h * 9.0) + FLASH * uStorm.w * (0.05 + 0.16 * exp(-h * 4.0));
 }
 
 /** Integral of exp(-z / size) between two heights, per metre of the way. */
@@ -147,7 +150,7 @@ float cityAt(vec2 p, float street) { return smoothstep(0.03, 0.42, textureLod(uM
 /** Light of the sky, the moon and the sun on a plain surface. */
 vec3 daylight(vec3 n, float moonShade, float sunShade, float open) {
   float up = 0.5 + 0.5 * n.z;
-  return uMoonLight * (max(dot(n, uMoon), 0.0) * moonShade) + uSunLight * (max(dot(n, uSun), 0.0) * sunShade) + uUp * (up * open) + uDown * (1.0 - up);
+  return uMoonLight * (max(dot(n, uMoon), 0.0) * moonShade) + uSunLight * (max(dot(n, uSun), 0.0) * sunShade) + uUp * (up * open) + uDown * (1.0 - up) + FLASH * (uStorm.w * (0.08 + 0.34 * up * open));
 }
 `;
 
@@ -985,6 +988,9 @@ void main() {
       float lit = clamp(0.62 + (cloudAt(at) - cloudAt(at + normalize(uSun.xy + 1e-4) * 620.0)) * 0.8 - 0.35 * cloudAt(at) + 0.25 * texture(uNoise, at / 1300.0).w, 0.0, 1.0);
       vec3 body = mix(uCloudDark, uCloudLit, lit) + uSunLight * pow(max(toSun, 0.0), 14.0) * (1.0 - c) * 0.22;
       body += LAMP * 0.010 * uNight * uDim;
+      // a lightning lights the clouds around it from inside
+      vec2 off = (at - uBolt.xy) / 4200.0;
+      body += FLASH * uStorm.w * (0.10 + 0.95 * exp(-dot(off, off))) * (0.55 + 0.9 * lit);
       colour = mix(colour, body, c * 0.94);
       sun *= 1.0 - c;
     }

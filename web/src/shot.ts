@@ -218,6 +218,7 @@ export async function shoot(script: string, size: string | null, { city, rig, vi
   const ready = (async () => {
     await city.addMarks();
     await city.addSmallRoads();
+    await city.fall.prepare();
     await Promise.all(city.index.tiles.map((_, i) => city.fetchTile(i)));
     for (const k of keys) houses.push(k.house === null ? null : await city.byId(k.house, k.pose.x, k.pose.y));
     // in the streets some things come over several pictures: signs, trees far away

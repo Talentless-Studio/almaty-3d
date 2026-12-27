@@ -143,13 +143,15 @@ export function lightAt(sun: Vec3, weather: Weather, was: Weather = weather, sha
   const light = { sun: at('sun'), moon: at('moon'), up: at('up'), down: at('down') };
   // a closed sky: one grey dome, a little darker than the blue one, and hardly any sun behind it
   const closed = smooth(0.55, 0.97, cover);
-  const grey = bright(sky.low) * mix(0.95, 0.62, smooth(0.94, 1, cover));
-  const dome = (k: number): Vec3 => [grey * 0.94 * k, grey * 1.0 * k, grey * 1.1 * k];
+  // the clouds of a storm are so thick that it gets dark by day, blue like slate, and the windows are lit
+  const heavy = smooth(0.945, 1, cover);
+  const grey = bright(sky.low) * mix(0.95, 0.27, heavy);
+  const dome = (k: number): Vec3 => [grey * mix(0.94, 0.78, heavy) * k, grey * k, grey * mix(1.1, 1.26, heavy) * k];
   const veil = (1 - 0.18 * smooth(0.2, 0.6, cover)) * (1 - 0.965 * closed);
-  const upGrey = bright(light.up) * 1.15 + bright(light.sun) * 0.105;
+  const upGrey = (bright(light.up) * 1.15 + bright(light.sun) * 0.105) * mix(1, 0.46, heavy);
   const lit = mix3(times(mix3(light.sun, sky.rim, 0.35), 0.3), dome(1.25), closed);
   // at night clouds and fog give the light of the city back: under them it never gets quite dark
-  const lamps = Math.min(mixLog(Math.max(a.lamps, 1e-4), Math.max(b.lamps, 1e-4), t) + 0.55 * closed * smooth(16, 3, height), 1);
+  const lamps = Math.min(mixLog(Math.max(a.lamps, 1e-4), Math.max(b.lamps, 1e-4), t) + 0.55 * closed * smooth(16, 3, height) + 0.45 * heavy * smooth(60, 20, height), 1);
   const back = Math.max(closed, smooth(0, 0.003, fog)) * lamps * smooth(4, -6, height);
   return {
     sun,
