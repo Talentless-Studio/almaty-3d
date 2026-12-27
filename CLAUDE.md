@@ -18,7 +18,7 @@ node scripts/measure.ts --port 9222     # sizes and frame times, needs npm run p
 
 ## Rules
 
-- The page lives at https://almaty.talentless.studio/ on the studio's own server, a push does not update it: the studio's deploy script ships a commit there. GitHub Pages keeps building as a spare, and its old address (it is on screen in the films) redirects to ours: keep the custom domain set.
+- The page lives at https://almaty.talentless.studio/ on the studio's own server, a push does not update it: the studio's deploy script ships a commit there. GitHub Pages keeps building as a spare, and its old address (it is in captions, letters and lists) redirects to ours: keep the custom domain set.
 - Built data (`public/data`, `data`, `stats.json`) is committed: GitHub Pages is built without downloading anything. Never edit it by hand. After `npm run data` the numbers in the three READMEs and in `web/index.html` have to follow, a test checks them.
 - `shared/address.ts` works on both sides: after a change there run `npm run data` as well.
 - Quote the city number (inside the boundary), never the whole map, and never round up.
