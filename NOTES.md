@@ -181,3 +181,4 @@ Working log: decisions, findings, traps. Newest at the bottom.
 ### Measured in the streets
 
 - Same Mac, 28 December, quiet, `scripts/measure.ts`: 0.5 to 1.4 ms at 780 x 1688, 0.9 to 2.0 ms at 1170 x 2532, 1.6 to 5.2 ms at 2880 x 1800, the most at the dam over Medeu (5.2 M triangles, 600 draw calls on a laptop, 2.8 M and 375 on a phone). First picture 1.08 MB, the map without the streets 7.4 MB, a walk in the centre 0.31 MB more, everything there is 11.5 MB.
+- The main thread needs 3 ms for a picture of the street and 4 ms from the air; with the processor slowed six times (`Emulation.setCPUThrottlingRate`) 6 and 10 ms, and no task over 50 ms while somebody runs or flies across blocks: they are built in the worker. What a weak phone lacks first is its graphics card, there the page lowers its own resolution.
