@@ -82,7 +82,7 @@ export async function answer(q: Question): Promise<Answer> {
         html, body { background: none !important }
         #city, .bottom, #compass { visibility: hidden }
         #search, #found .row { display: none !important }
-        .bottom .osm { visibility: visible; position: fixed; left: 18px; bottom: ${q.height > q.width ? 142 : 14}px; text-decoration: none; text-shadow: 0 0 10px rgb(var(--shade) / 0.9), 0 0 3px rgb(var(--shade)) }\`;
+        .bottom .osm[href*="openstreetmap"] { visibility: visible; position: fixed; left: 18px; bottom: ${q.height > q.width ? 142 : 14}px; text-decoration: none; text-shadow: 0 0 10px rgb(var(--shade) / 0.9), 0 0 3px rgb(var(--shade)) }\`;
       document.head.append(s);
     }`);
     const folder = mkdtempSync(join(tmpdir(), 'almaty-3d-'));
