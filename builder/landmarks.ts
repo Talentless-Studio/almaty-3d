@@ -62,6 +62,9 @@ function read(path: string): { json: Gltf; get: (accessor: number) => Float32Arr
   return { json, get };
 }
 
+/** So many colours of one model the shader keeps: `uColour` in web/src/city/marks.ts. */
+const SLOTS = 24;
+
 /** Slots whose texture coordinates mean something: a random number per window, the angle on the tower. */
 const MAPPED = new Set(['window_lit', 'led', 'floodlit']);
 
@@ -103,6 +106,7 @@ function pack(l: Source): { bytes: Uint8Array; triangles: number; radius: number
       if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) columns.index.push(...t);
     }
   }
+  if (json.materials.length > SLOTS) throw new Error(`${json.materials.length} materials, the page has room for ${SLOTS}`);
   const slots = json.materials.map((m) => {
     const strength = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
     return {
@@ -121,8 +125,8 @@ function pack(l: Source): { bytes: Uint8Array; triangles: number; radius: number
   return { bytes, triangles: columns.index.length / 3, radius };
 }
 
-/** Chosen by eye: Hotel Kazakhstan stands in front of the palace, and Medeu is an oval only from the corner. */
-const HEADINGS: Record<string, number> = { palace_republic: 100, medeu: 160 };
+/** Chosen by eye: Hotel Kazakhstan stands in front of the palace, Medeu is an oval only from the corner, and four houses turn their fronts to the mountains: the old House of Government, the station, the theatre and Nurly Tau. */
+const HEADINGS: Record<string, number> = { palace_republic: 100, medeu: 160, kbtu: 354, almaty2_station: 4, auezov_theatre: 5, nurly_tau: 25 };
 
 /**
  * Where the page looks when it shows the landmark, degrees from north. All models have their front at -y, and the front

@@ -236,7 +236,7 @@ class Geo:
         p, q = Vector(p), Vector(q); d = (q - p).normalized()
         u = d.cross(Vector((0, 0, 1)))
         u = Vector((1, 0, 0)) if u.length < 1e-3 else u.normalized()
-        t = u.cross(d).normalized()
+        t = d.cross(u).normalized()  # u, t, d right-handed, else every face looks inwards
         R = lambda c: [tuple(c + u * a * w / 2 + t * b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         self.loft([R(p), R(q)], mat, mat, mat)
 
