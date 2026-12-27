@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { Crew } from './crew.ts';
 import {
-  BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, NEAR_BOX_INDEX, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
+  BEAM_FRAGMENT, BEAM_VERTEX, BOX_INDEX, BOX_VERTEX, FOOTPRINT_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, HEAD, HOUSE_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, NEAR_BOX_INDEX, ROPES, SKY_FRAGMENT, SKY_VERTEX, STRIP_FRAGMENT, STRIP_VERTEX, TREE_FRAGMENT, TREE_VERTEX, WALL_VERTEX,
 } from './glsl.ts';
 import { type GroundData, type GroundMesh, groundAt, type Vec3 } from './ground.ts';
 import { type Growth, type Light, MOON } from './light.ts';
@@ -131,6 +131,7 @@ export class City {
     uGrass: { value: new Vector4() },
     uMeadow: { value: new Vector4() },
     uWindow: { value: new Vector4() },
+    uRopes: { value: Array.from({ length: ROPES }, () => new Vector4(1e6, 1e6, 1e6, 1e6)) },
     uMap: { value: null as unknown },
     uMapBox: { value: new Vector4() },
     uNear: { value: null as unknown },

@@ -8,6 +8,9 @@ const RAD = Math.PI / 180;
 const [SLOW, FAST] = [8, 55];
 /** It starts to beat its wings below this. */
 const EASY = 14.5;
+/** Off the ground it goes up steeply until the tops of the trees are below: metres, metres a second. */
+const TOPS = 27;
+const LEAP = 7;
 const LIMIT = { x: [-26000, 36000], y: [-27500, 30000], z: 5600 } as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
@@ -28,6 +31,8 @@ export class Wings implements Mover {
   /** 0..1 through one stroke, and how strong the strokes are */
   beat = 0;
   effort = 0;
+  /** 1 while it climbs off the ground by itself */
+  private leap = 0;
   readonly moving = true;
   private hands: Hands;
   private sky: Sky;
@@ -44,10 +49,12 @@ export class Wings implements Mover {
 
   /** Off the ground, or `over` metres above it when somebody comes by a link. */
   start(at: Stand, over = 1.6): void {
-    Object.assign(this.at, at, { pitch: clamp(Math.max(at.pitch, over < 20 ? 14 : -30), -30, 30) });
+    this.leap = over < 20 ? 1 : 0;
+    // eyes on the street that falls away under them
+    Object.assign(this.at, at, { pitch: clamp(at.pitch, this.leap ? 3 : -30, this.leap ? 8 : 30) });
     this.z = this.sky.height(at.x, at.y) + over;
-    this.speed = over < 20 ? 10 : EASY;
-    Object.assign(this.body, { heading: at.heading, pitch: over < 20 ? 18 : 0, bank: 0 });
+    this.speed = this.leap ? SLOW : EASY;
+    Object.assign(this.body, { heading: at.heading, pitch: this.leap * 18, bank: 0 });
     this.effort = 1;
   }
 
@@ -62,7 +69,9 @@ export class Wings implements Mover {
     const rate = clamp(turned(body.heading, at.heading) * 2.3, -72, 72);
     body.heading = (((body.heading + rate * dt) % 360) + 360) % 360;
     body.bank += (clamp(rate * 0.8, -56, 56) - body.bank) * (1 - Math.exp(-dt * 4));
-    body.pitch += (at.pitch - body.pitch) * (1 - Math.exp(-dt * 2.8));
+    // whoever steers down before has had enough of climbing
+    if (this.leap && (this.leap < 1 || this.over > TOPS || at.pitch < -8)) this.leap = Math.max(this.leap - dt / 0.8, 0);
+    body.pitch += (at.pitch + this.leap * 18 - body.pitch) * (1 - Math.exp(-dt * 2.8));
 
     const p = body.pitch * RAD;
     const push = hands.has('KeyW', 'ShiftLeft', 'ShiftRight') || Math.abs(hands.stick.y) > 0.96;
@@ -73,13 +82,13 @@ export class Wings implements Mover {
     if (push) a += 6.5;
     if (brake) a -= (this.speed - SLOW) * 0.9;
     this.speed = clamp(this.speed + a * dt, SLOW, FAST);
-    this.effort += ((push ? 1 : tired ? 0.8 : 0) - this.effort) * (1 - Math.exp(-dt * 3));
-    this.beat = (this.beat + dt * this.effort * (push ? 2.6 : 2.1)) % 1;
+    this.effort += ((push || this.leap ? 1 : tired ? 0.8 : 0) - this.effort) * (1 - Math.exp(-dt * 3));
+    this.beat = (this.beat + dt * this.effort * (push || this.leap ? 2.6 : 2.1)) % 1;
 
     const [h, flat] = [body.heading * RAD, Math.cos(p) * this.speed * dt];
     at.x = clamp(at.x + Math.sin(h) * flat, ...LIMIT.x);
     at.y = clamp(at.y + Math.cos(h) * flat, ...LIMIT.y);
-    this.z = Math.min(this.z + Math.sin(p) * this.speed * dt, LIMIT.z);
+    this.z = Math.min(this.z + (Math.sin(p) * this.speed + this.leap * LEAP) * dt, LIMIT.z);
 
     // over the roofs, and over the ones it is about to reach
     let low = -Infinity;

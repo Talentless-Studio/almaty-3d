@@ -1,8 +1,8 @@
 /** Everything that is needed down there, in one piece: the page loads it when somebody wants to go out. */
 import type { PerspectiveCamera } from 'three';
 import type { City } from '../city/city.ts';
+import { ROPES } from '../city/glsl.ts';
 import type { When } from '../city/climate.ts';
-import { json } from '../city/load.ts';
 import type { View } from '../city/view.ts';
 import type { Way } from '../link.ts';
 import type { Names } from '../search.ts';
@@ -13,7 +13,7 @@ import { Drive } from './drive.ts';
 import { Hands } from './hands.ts';
 import { type How, Hud } from './hud.ts';
 import { along, type Lift, Lifts, Ride, type Rope } from './lifts.ts';
-import { sightsOf } from './sights.ts';
+import { sightsOf, swathsOf } from './sights.ts';
 import { lengthOf, namesOf as runNames, Pair, placeOn, RUN, type Run, runAt, Ski } from './ski.ts';
 import type { Address } from './signs.ts';
 import { type Ears, Sound } from './sound.ts';
@@ -52,6 +52,12 @@ interface Stop extends Stand {
 export interface Written {
   notes: Note[];
   stops: Stop[];
+}
+/** What one can ride there: public/data/rides.json. */
+export interface Rides {
+  lifts: Lift[];
+  runs: Run[];
+  metro: Station[];
 }
 interface Station {
   names: [ru: string, kk: string, en: string];
@@ -114,10 +120,13 @@ export class Down {
   private fresh = 0;
   private told = new Set<string>();
 
-  constructor(city: City, view: View, camera: PerspectiveCamera, canvas: HTMLCanvasElement, base: string, phone: boolean, calm: boolean, { notes, stops }: Written, page: Page) {
+  constructor(city: City, view: View, camera: PerspectiveCamera, canvas: HTMLCanvasElement, base: string, phone: boolean, calm: boolean, { notes, stops }: Written, { lifts, runs, metro }: Rides, page: Page) {
     [this.city, this.camera, this.page, this.calm, this.phone, this.stops] = [city, camera, page, calm, phone, stops];
     const sights = sightsOf(city.marks.filter((m) => m.id !== 'yurt'), stops);
-    this.street = new Street(city, view.renderer, base, phone ? { texels: 256, cells: 25, stuff: 512, shadow: 1024, life: { cars: 44, cars_: 230, people: 34, people_: 90 }, sights } : { texels: 512, cells: 50, stuff: 1024, shadow: 2048, life: { cars: 100, cars_: 330, people: 80, people_: 150 }, sights });
+    const swaths = lifts.flatMap((l) => swathsOf(l.points));
+    // the woods of the map are cut along the same lines; every rope is straight but for a few metres
+    lifts.slice(0, ROPES).forEach(({ points: p }, i) => city.uniforms.uRopes.value[i].set(p[0], p[1], p.at(-2)!, p.at(-1)!));
+    this.street = new Street(city, view.renderer, base, phone ? { texels: 256, cells: 25, stuff: 512, shadow: 1024, life: { cars: 44, cars_: 230, people: 34, people_: 90 }, sights, swaths } : { texels: 512, cells: 50, stuff: 1024, shadow: 2048, life: { cars: 100, cars_: 330, people: 80, people_: 150 }, sights, swaths });
     const { street } = this;
     const height = (x: number, y: number) => street.height(x, y);
     this.hands = new Hands(canvas);
@@ -174,16 +183,11 @@ export class Down {
     };
     this.hud.onClose = () => this.shut();
     this.apples.notes = notes;
+    [this.runs, this.metro] = [runs, metro];
+    this.lifts = new Lifts(city, street.shadows, street.uniforms, lifts);
+    this.ropes = this.lifts.ropes.filter((r) => r.names.ru);
     this.lists();
     this.count();
-    void json<{ lifts: Lift[]; runs: Run[]; metro: Station[] }>(`${base}rides.json`).then(({ lifts, runs, metro }) => {
-      this.runs = runs;
-      this.lifts = new Lifts(city, street.shadows, street.uniforms, lifts);
-      street.hold();
-      this.ropes = this.lifts.ropes.filter((r) => r.names.ru);
-      this.metro = metro;
-      this.lists();
-    });
   }
 
   private lists(): void {
@@ -496,8 +500,9 @@ export class Down {
     if (this.guide || how === 'ride') return;
     const reach = how === 'fly' ? (this.wings.over < 14 ? BEAK : 0) : how === 'drive' || how === 'ski' ? HAND + 2 : HAND;
     const note = apples.at(at.x, at.y, reach);
-    if (this.passed && Math.hypot(this.passed.x - at.x, this.passed.y - at.y) > 7) this.passed = null;
-    if (note && note !== this.open && note !== this.passed) {
+    if (this.passed && Math.hypot(this.passed.x - at.x, this.passed.y - at.y) > reach + 4) this.passed = null;
+    // a core tells its story again to somebody who walks up to it, not to everybody who rushes by
+    if (note && note !== this.open && note !== this.passed && (how === 'walk' || !apples.eaten.has(note.id))) {
       this.open = note;
       if (apples.eat(note)) {
         if (this.audible) this.sound?.dombra();

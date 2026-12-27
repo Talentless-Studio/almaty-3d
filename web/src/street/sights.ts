@@ -67,6 +67,19 @@ export function sightsOf(marks: Mark[], stops: Stop[]): Sight[] {
   return all;
 }
 
+/** Half of the strip that is cut through the woods for a rope, metres: the cabins, the crowns at its edges, some wind. */
+export const SWATH = 8;
+/** What is cut for a rope: where no tree grows, though the ground stays as it is. */
+export function swathsOf(points: number[]): Sight[] {
+  const out: Sight[] = [];
+  for (let i = 2; i < points.length; i += 2) {
+    const [x, y, ex, ey] = points.slice(i - 2, i + 2);
+    const long = Math.hypot(ex - x, ey - y);
+    if (long > 0.1) out.push({ x, y, dx: (ex - x) / long, dy: (ey - y) / long, long: long + 4, near: SWATH, far: SWATH });
+  }
+  return out;
+}
+
 export function inSight(sights: Sight[], x: number, y: number): boolean {
   return sights.some((s) => {
     const [px, py] = [x - s.x, y - s.y];

@@ -32,9 +32,9 @@ export function planOf(tx: number, ty: number): Plan {
 }
 
 /** The block around a point, as sharp as on a phone. */
-export function blockAt(x: number, y: number, sights: Sight[] = []): BlockData {
+export function blockAt(x: number, y: number, sights: Sight[] = [], swaths: Sight[] = []): BlockData {
   const plan = planOf(Math.floor(x / STREET_TILE), Math.floor(y / STREET_TILE));
-  return buildBlock(plan, Math.floor(x / BLOCK), Math.floor(y / BLOCK), ground, { texels: 256, cells: 25, sights });
+  return buildBlock(plan, Math.floor(x / BLOCK), Math.floor(y / BLOCK), ground, { texels: 256, cells: 25, sights, swaths });
 }
 
 export function netOf(key: string): Net {

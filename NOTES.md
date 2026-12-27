@@ -91,6 +91,7 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 ### Trees
 
+- In winter the spruces of the map are dark from afar and powdered from nearer than about 700 m: 300 m away from a walker the trees of the street end and those of the map begin, and both have to look like one forest.
 - Six species, two shapes each, grown when the streets are loaded: branches by space colonization (`treegrow.ts`), twigs and leaves painted on the graphics card (`treesprays.ts`). Mirror, turn, width, size and tone make the rest of them. A species belongs to a place: poplars and elms along the avenues, oaks and birches in parks, spruces and birches in the mountains, apple trees in private gardens.
 - Up to 37 m (phone 20) a tree has real branches, then it fades into a picture from 8 sides (`treefar.ts`). The pictures hold no colours, only what is wood, leaf, snow and slope, so seasons, sun and lamps need no new pictures. In a dense wood the ring gets smaller until the near trees fit into 210,000 triangles (phone 60,000).
 - Near and far were matched in numbers: within 9 of 255 in four seasons at noon and in the evening. After a change to either look at 40 m again.
@@ -126,16 +127,20 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - Somebody who comes out of the metro or lands anywhere looks to where the view is free (`clearest`). Somebody who has asked for a house looks at its plate.
 - A place can be chosen in the list by somebody on skis, at the wheel or in the air. `go()` in `outside.ts` puts them on their feet first: blocks are built around whoever moves, and around the old mover the new street would never come.
 - A button that was clicked keeps the focus, and every key goes to it. `keys.ts` takes it away again after a mouse or a finger, and leaves it to somebody who walks through the page with Tab.
+- The plates of the map fade as soon as somebody goes down (`#ui[data-way]`) and come back when the streets are slow or lost.
 - Streets that take longer than 7 s say so, and streets that cannot be loaded say that too and leave the visitor on the map. A block that fails is asked for again after 1.5 s, not at once.
 - OpenStreetMap has gates across 318 streets with traffic, open in life. Those stand open here, and so do six in ten on service roads. A boom over a street is up.
 - Traffic knows roads and numbers only and runs on the main thread (0.1 ms). Lanes and parked cars share the width of a road: `parkingOf` in `block.ts` says on which sides cars are parked, the lanes get what is left. Before that, a third of the drivers on small streets went through parked cars.
 - A crossing of two avenues is several short edges in OpenStreetMap. Cars plan 45 m ahead and do not enter what they cannot leave.
-- The cable cars run by the time of the page. With a passenger the whole rope runs faster, so that a ride takes 10 to 17 seconds, forward doubles that; in life it is a quarter of an hour. Near a station it slows down to the speed of a walk.
+- The cable cars run by the time of the page. With a passenger the whole rope runs at 10 to 17 m/s, so that the longest ride takes four and a half minutes, forward doubles the speed; in life it is a quarter of an hour. Near a station it slows down to the speed of a walk.
+- The woods are cut under every rope: 8 m to each side in the blocks (`swathsOf` in `sights.ts`), 11 m among the trees of the map (`uRopes` in `glsl.ts`). OpenStreetMap has the forest and the rope, not the gap; without it spruces stood in the cabin.
+- An eagle that takes off climbs steeply until it is 27 m up, above the poplars, and then it goes where somebody steers. Steering down ends the climb. At the first try it rose 3 m a second and flew through the crowns.
 - Sound is synthesized (`sound.ts`): noise, filters, a few oscillators, a dombra by Karplus and Strong. It starts with a click only, browsers want it so.
 
 ### Notes and the tour
 
 - `content/*.json`: texts in three languages, the page a claim comes from and the sentence that says it. `builder/notes.ts` turns latitude and longitude into metres and drops the quotes. Jokes have no page and are marked as such on the screen.
+- A note that has been read opens again for somebody who walks up to it, not for somebody who flies, drives or skis by.
 - On a phone the card of the tour lies at the bottom, in the way of the thumbs: while it is open nobody walks anyway.
 - `content/stands.json` says where a visitor of the tour stands, beside the road and not on it (test). After a change of a model or of the rules for trees look at all twenty.
 - Not seen by a native editor yet: all Kazakh texts of the notes and of the streets.

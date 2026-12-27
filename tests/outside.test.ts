@@ -5,7 +5,8 @@ import { Outside, type Surroundings } from '../web/src/outside.ts';
 const WAYS = ['walk', 'fly', 'ride', 'drive', 'ski'] as const;
 type Said = 'slow' | 'lost' | null;
 
-Object.assign(globalThis, { innerWidth: 1, innerHeight: 1, document: { getElementById: () => ({ dataset: {} }) } });
+const ui: { dataset: { way?: string } } = { dataset: {} };
+Object.assign(globalThis, { innerWidth: 1, innerHeight: 1, document: { getElementById: () => ui } });
 
 const mover = () => ({ at: { x: 0, y: 0, heading: 0, pitch: 0 }, place() {}, start() {}, stand(to: object) { Object.assign(this.at, to); } });
 
@@ -71,4 +72,25 @@ test('streets that cannot be loaded leave the map as it was, and somebody is tol
   assert.equal(await outside.go({ x: 1, y: 2, heading: 0, pitch: 0 }), false);
   assert.equal(outside.stage, 'map');
   assert.deepEqual(said, [null, 'lost']);
+  assert.equal(ui.dataset.way, undefined, 'the map has to come back');
+});
+
+test('on the way down the plates of the map are gone, below they do not matter any more', async () => {
+  const { outside, down } = world('walk', false);
+  Object.assign(outside as unknown as Inside, { loading: Promise.resolve(down), module: { sightOf: () => ({}), between() {} }, down });
+  const arrived = outside.go({ x: 9000, y: 4000, heading: 90, pitch: 0 });
+  assert.equal(ui.dataset.way, '');
+  assert.ok(await run(outside, arrived));
+  assert.equal(ui.dataset.way, undefined);
+});
+
+test('whoever has to wait for the streets gets the map back', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { outside, said } = world('walk', true);
+  (outside as unknown as Inside).loading = new Promise(() => {});
+  void outside.go({ x: 1, y: 2, heading: 0, pitch: 0 });
+  t.mock.timers.tick(6900);
+  assert.deepEqual([said.at(-1), ui.dataset.way], [null, '']);
+  t.mock.timers.tick(200);
+  assert.deepEqual([said.at(-1), ui.dataset.way], ['slow', undefined]);
 });

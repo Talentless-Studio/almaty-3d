@@ -4,7 +4,8 @@ import { SPOT, STREET_TILE, WAY } from '../shared/street.ts';
 import { groundAt } from '../web/src/city/ground.ts';
 import { ROOF_STEP, ROOFS, THING } from '../web/src/street/block.ts';
 import { BLOCK, HALL } from '../web/src/street/plan.ts';
-import { inFace, inSight, type Sight, sightsNear, sightsOf } from '../web/src/street/sights.ts';
+import type { Lift } from '../web/src/street/lifts.ts';
+import { inFace, inSight, type Sight, sightsNear, sightsOf, SWATH, swathsOf } from '../web/src/street/sights.ts';
 import { blockAt, finite, ground, index, json, marks, planOf } from './streets.ts';
 
 /** Corners of the city that have little in common: squares, avenues, yards, private houses, a market, a gorge, a pass, open fields. */
@@ -117,6 +118,33 @@ test('nobody looks at a landmark through a tree', () => {
   assert.ok(inSight(sights, (1008 * 9 + palace.x) / 10, (603 * 9 + palace.y) / 10));
   assert.equal(inSight(sights, 5000, 5000), false);
   assert.ok(planOf(0, 0).things.some((t) => t.spot === SPOT.tree));
+});
+
+test('the woods are cut under a rope, and only there', () => {
+  const { lifts } = json('rides.json') as { lifts: Lift[] };
+  const rope = lifts.find((l) => l.names[0].includes('Медеу'))!.points;
+  const swaths = swathsOf(rope);
+  assert.ok(swaths.length > 5 && swaths.every((s) => Math.abs(Math.hypot(s.dx, s.dy) - 1) < 1e-6));
+  let near = 0;
+  let cut = 0;
+  for (const share of [0.03, 0.2, 0.45]) {
+    const [x, y] = [rope[0] + (rope.at(-2)! - rope[0]) * share, rope[1] + (rope.at(-1)! - rope[1]) * share];
+    const reach = (trees: Float32Array | undefined, far: number) => {
+      let n = 0;
+      for (let k = 0; k < (trees?.length ?? 0); k += THING) {
+        const [px, py] = [trees![k], trees![k + 1]];
+        const d = Math.min(...swaths.map((s) => ((px - s.x) * s.dx + (py - s.y) * s.dy > 0 && (px - s.x) * s.dx + (py - s.y) * s.dy < s.long ? Math.abs((px - s.x) * s.dy - (py - s.y) * s.dx) : 99)));
+        if (d < far) n++;
+      }
+      return n;
+    };
+    const [before, after] = [blockAt(x, y), blockAt(x, y, [], swaths)];
+    cut += reach(before.things.tree, SWATH - 0.1);
+    assert.equal(reach(after.things.tree, SWATH - 0.1), 0, `trees in the rope at ${share}`);
+    near += reach(after.things.tree, SWATH + 12);
+  }
+  assert.ok(cut > 10, 'there was nothing to cut');
+  assert.ok(near > 10, 'the woods beside it are gone too');
 });
 
 test('nobody parks a car before the eyes of whoever comes to see something', () => {

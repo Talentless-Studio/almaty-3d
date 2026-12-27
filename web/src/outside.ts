@@ -17,6 +17,7 @@ type Module = typeof import('./street/down.ts');
 type Down = InstanceType<Module['Down']>;
 type Stand = import('./street/down.ts').Stand;
 type Written = import('./street/down.ts').Written;
+type Rides = import('./street/down.ts').Rides;
 
 export interface Surroundings {
   city: City;
@@ -72,11 +73,15 @@ export class Outside {
   }
 
   private async fetch(): Promise<Down> {
-    // the places of the tour have to be known before the first tree is planted
-    const [module, written] = await Promise.all([this.module ?? import('./street/down.ts'), json<Written>(`${this.at.base}notes.json`).catch(() => ({ notes: [], stops: [] }))]);
+    // the places of the tour and the ropes of the cable cars have to be known before the first tree is planted
+    const [module, written, rides] = await Promise.all([
+      this.module ?? import('./street/down.ts'),
+      json<Written>(`${this.at.base}notes.json`).catch(() => ({ notes: [], stops: [] })),
+      json<Rides>(`${this.at.base}rides.json`).catch(() => ({ lifts: [], runs: [], metro: [] })),
+    ]);
     this.module = module;
     const { city, rig, view, canvas, base, phone, calm, text, tongue, address, wake, weather, winter, photo, speak, remember } = this.at;
-    const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), written, { text, tongue, weather, winter, photo, speak, wake, remember, toMap: () => void this.up(), travel: (to, over, loose) => this.travel(to, over, loose) });
+    const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), written, rides, { text, tongue, weather, winter, photo, speak, wake, remember, toMap: () => void this.up(), travel: (to, over, loose) => this.travel(to, over, loose) });
     const { street } = down;
     street.onChange = wake;
     void address().then((find) => (street.signs.address = find));
@@ -94,6 +99,7 @@ export class Outside {
   /** Down from the map to a place in the street. `direct` = without the flight there, `anywhere` = nobody has said where to look. */
   async go(to: Stand, { direct = false, way = 'walk' as Way, over = 60, door = null as [tile: number, slot: number] | null, anywhere = false } = {}): Promise<boolean> {
     const wish = ++this.wish;
+    this.bare(true);
     if (this.stage !== 'map') await this.up();
     if (wish !== this.wish) return false;
     const { rig, calm, leave, wake, say } = this.at;
@@ -102,13 +108,19 @@ export class Outside {
     const flown = still ? Promise.resolve(rig.set(above)) : rig.fly({ ...rig.pose, ...above });
     leave();
     say(null);
-    const late = setTimeout(() => wish === this.wish && say('slow'), PATIENCE);
+    // whoever has to wait gets the map back and may choose something else
+    const late = setTimeout(() => {
+      if (wish !== this.wish) return;
+      say('slow');
+      this.bare(false);
+    }, PATIENCE);
     // no connection, or a newer version of the page has taken the place of this one
     const down = await this.load().catch((error) => (console.warn(error), null));
     if (wish !== this.wish) return false;
     if (!down) {
       clearTimeout(late);
       say('lost');
+      this.bare(false);
       return false;
     }
     const { street, walk } = down;
@@ -126,6 +138,7 @@ export class Outside {
     clearTimeout(late);
     if (wish !== this.wish) return false;
     say(null);
+    this.bare(true);
     const plate = door && down.before(...door);
     if (way !== 'fly') down.settle(plate ?? to, anywhere && !plate);
     else down.wings.start(to, over);
@@ -134,7 +147,16 @@ export class Outside {
     this.fall.go(1, still ? 0 : 2.1);
     wake();
     await new Promise<void>((done) => (this.arrived = done));
-    return wish === this.wish;
+    if (wish !== this.wish) return false;
+    this.bare(false);
+    return true;
+  }
+
+  /** On the way nobody needs what belongs to the map. */
+  private bare(on: boolean): void {
+    const { dataset } = document.getElementById('ui')!;
+    if (on) dataset.way = '';
+    else delete dataset.way;
   }
   private fly = { way: 'walk' as Way, over: 60 };
 
@@ -143,17 +165,12 @@ export class Outside {
     const { down } = this;
     const { calm } = this.at;
     const near = down && this.stage === 'out' && Math.hypot(down.mover.at.x - to.x, down.mover.at.y - to.y) < 60;
-    // on the way nobody needs what belongs to the map
-    const ui = document.getElementById('ui')!;
-    const wish = this.wish + 1;
-    ui.dataset.way = '';
     if (over || near) {
       // through the dark, or a few steps
       if (over) await pause(350);
       this.cut();
       await this.go(to, { direct: true, anywhere: loose });
     } else await this.go(to, { direct: calm(), anywhere: loose });
-    if (this.wish === wish) delete ui.dataset.way;
   }
 
   /** At once back over the map, without a flight. */

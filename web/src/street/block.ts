@@ -33,6 +33,8 @@ export interface Setup {
   cells: number;
   /** where trees would stand in the way */
   sights: Sight[];
+  /** where they would grow into a rope */
+  swaths?: Sight[];
 }
 
 export interface BlockData {
@@ -193,6 +195,7 @@ export function buildBlock(plan: Plan, bx: number, by: number, ground: GroundDat
   // ---- lawns, woods, courts; what the map does not know is a yard with some grass, but before a landmark somebody mows it
   const sights = sightsNear(setup.sights, x0, y0, BLOCK);
   const visitors = [...sights];
+  const swaths = sightsNear(setup.swaths ?? [], x0, y0, BLOCK);
   if (sights.length) for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k++) if (inSight(sights, g.x + i * step, g.y + j * step)) green[k] = 0.95;
   for (const a of near.areas) {
     const f = a.field;
@@ -429,7 +432,7 @@ export function buildBlock(plan: Plan, bx: number, by: number, ground: GroundDat
   const trees: number[] = [];
   /** `much` = how close to each other they may stand */
   const plant = (x: number, y: number, sort: number, scale: number, much = 3.2): boolean => {
-    if (busy(x, y, 0.4) || around.wall(x, y) > -1.2 || inSight(sights, x, y) || (runs.length && toRun(x, y) < 16.5 + 3 * chance(x, y, 90))) return false;
+    if (busy(x, y, 0.4) || around.wall(x, y) > -1.2 || inSight(sights, x, y) || inSight(swaths, x, y) || (runs.length && toRun(x, y) < 16.5 + 3 * chance(x, y, 90))) return false;
     for (let i = 0; i < trees.length; i += 2) if (Math.abs(trees[i] - x) < much && Math.abs(trees[i + 1] - y) < much && Math.hypot(trees[i] - x, trees[i + 1] - y) < much) return false;
     trees.push(x, y);
     put('tree', x, y, chance(x * 7, y * 7, 1) * 2 * Math.PI, scale, chance(x * 7, y * 7, 2), sort);

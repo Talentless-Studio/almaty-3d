@@ -53,8 +53,9 @@ export interface StreetOptions {
   /** texels along a picture of the shadows */
   shadow: number;
   life: LifeOptions;
-  /** strips that trees leave free */
+  /** strips that trees leave free: before the landmarks, under the ropes */
   sights?: Sight[];
+  swaths?: Sight[];
 }
 
 interface Block {
@@ -124,10 +125,10 @@ export class Street {
   constructor(city: City, renderer: WebGLRenderer, base: string, options: StreetOptions) {
     [this.city, this.renderer, this.options] = [city, renderer, options];
     this.thaw = new Thaw(city.scene);
-    const { texels, cells, sights = [] } = options;
+    const { texels, cells, sights = [], swaths = [] } = options;
     this.crew = new Crew(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     const { tiles, streets } = city.index;
-    void this.crew.do({ kind: 'start', ground: city.ground, base, hidden: city.marks.flatMap((m) => m.ids), houses: tiles.map((t) => t.key), streets, setup: { texels, cells, sights } });
+    void this.crew.do({ kind: 'start', ground: city.ground, base, hidden: city.marks.flatMap((m) => m.ids), houses: tiles.map((t) => t.key), streets, setup: { texels, cells, sights, swaths } });
 
     this.maps = [texels, texels / 2, texels / 2].map((n) => {
       const t = new DataTexture(null, ROW * n, ROW * n, RGBAFormat, UnsignedByteType);

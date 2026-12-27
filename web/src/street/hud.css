@@ -2,10 +2,6 @@
 #ui[data-out] > :is(.top, .bottom) {
   display: none;
 }
-/* from one place in the streets to another */
-#ui[data-way] > :is(.top, .bottom) {
-  visibility: hidden;
-}
 #out {
   position: absolute;
   inset: 0;

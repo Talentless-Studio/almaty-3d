@@ -1,6 +1,9 @@
 /** Shader code shared by everything that is drawn: air, smog, sky, light, noise. */
 import { RISE } from './tiles.ts';
 
+/** How many cable cars and chair lifts the woods of the map can make room for. */
+export const ROPES = 12;
+
 export const HEAD = /* glsl */ `
 precision highp float;
 precision highp int;
@@ -801,9 +804,17 @@ uniform vec4 uField;      // corner of the grid (cells), size of a cell, trees i
 uniform float uReach;     // how far from the eye trees are drawn
 uniform highp sampler2D uHeight;
 uniform vec4 uGrid;       // of the ground: west, south, step, nodes
+uniform vec4 uRopes[${ROPES}];  // cable cars from station to station: the woods are cut under them
 out vec3 vPos;
 out vec3 vNormal;
 flat out vec3 vTree;      // random, spruce, light of the street
+bool cut(vec2 p) {
+  for (int i = 0; i < ${ROPES}; i++) {
+    vec2 q = p - uRopes[i].xy, d = uRopes[i].zw - uRopes[i].xy;
+    if (length(q - d * clamp(dot(q, d) / max(dot(d, d), 1.0), 0.0, 1.0)) < 11.0) return true;
+  }
+  return false;
+}
 float groundAt(vec2 p) {
   vec2 q = clamp((p - uGrid.xy) / uGrid.z, vec2(0.0), vec2(uGrid.w - 1.001));
   ivec2 i = ivec2(q);
@@ -833,7 +844,7 @@ void main() {
   float yard = smoothstep(0.02, 0.10, dense) * (1.0 - smoothstep(0.42, 0.60, dense)) * step(land.g, 0.3) * step(land.a, 0.2) * step(land.r, 0.1) * step(z, 1400.0) * 0.52;
   // woods are dense, parks and streets are not
   float chance = max(max(land.r > 0.8 ? 0.80 : land.r > 0.57 ? 0.45 : land.r > 0.5 ? 0.95 : land.r * 0.8, wild), yard);
-  if (r > chance || land.b > 0.02) return;
+  if (r > chance || land.b > 0.02 || cut(foot)) return;
   bool spruce = z > 1250.0 ? r2 < 0.86 : land.r > 0.58 && r3 < 0.24;
   bool tall = land.r > 0.1 || r2 > 0.62;
   float size = (spruce ? 8.0 + 9.0 * r3 : tall ? 7.5 + 7.0 * r3 : 3.6 + 2.6 * r3) * smoothstep(uReach, uReach * 0.72, away);
@@ -866,13 +877,15 @@ void main() {
   n /= max(length(n), 1e-9);
   bool trunk = vTree.x < 0.0;
   float r = fract(vTree.x * 7.7);
-  // after a snowfall: bare crowns full of snow, twigs showing through from below; spruces keep their green
+  // after a snowfall: bare crowns full of snow, twigs showing through from below; from afar spruces are dark and
+  // green, from near they are powdered all over like the trees of the street, which begin where these end
+  float near = smoothstep(1300.0, 450.0, distance(vPos, uEye));
   float white = snowAt(vPos.z, 0.5);
   vec3 bark = mix(vec3(0.120, 0.090, 0.072), vec3(0.190, 0.155, 0.130), r);
   vec3 leaf = mix(uLeaf.rgb, uLeaf2.rgb, step(0.62, fract(vTree.x * 31.3))) * (0.75 + 0.5 * r);
   leaf = mix(leaf, vec3(0.62, 0.50, 0.52), uLeaf2.a * step(0.80, fract(vTree.x * 57.1)) * 0.85); // apricots and apples in bloom
   vec3 crown = vTree.y > 0.5 ? mix(vec3(0.018, 0.046, 0.030), vec3(0.030, 0.070, 0.056), r) : mix(bark, leaf, uLeaf.a);
-  float snow = trunk ? 0.0 : vTree.y > 0.5 ? smoothstep(0.10, 0.90, n.z) * (0.5 + 0.6 * r) : smoothstep(-0.55, 0.45, n.z + (vNormal.z - 0.5) * 0.9) * (0.62 + 0.38 * r);
+  float snow = trunk ? 0.0 : vTree.y > 0.5 ? smoothstep(0.10, 0.90, n.z) * (0.5 + 0.6 * r) + near * (0.12 + 0.10 * r) : mix(near * 0.45, 1.0, smoothstep(-0.55, 0.45, n.z + (vNormal.z - 0.5) * 0.9)) * (0.62 + 0.38 * r);
   crown *= 0.60 + 0.5 * vNormal.z; // light comes from above
   vec3 base = trunk ? vec3(0.060, 0.050, 0.045) : mix(crown, vec3(0.64, 0.70, 0.79), snow * 0.92 * white);
   // light goes through a crown, so its dark side is never quite dark
