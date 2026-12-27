@@ -394,7 +394,7 @@ h1 small {
   z-index: 3;
   left: var(--edge);
   right: var(--edge);
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(37px + env(safe-area-inset-bottom));
   max-width: 372px;
   padding: 15px 18px 9px;
   color: #10254d;
@@ -437,6 +437,11 @@ h1 small {
 }
 #sky :is(button, input):focus-visible {
   outline-color: var(--enamel);
+}
+/* under the sheet no half words, only the whole line that says whose data this is */
+#ui[data-sky] :is(.bottom, .under) > :not(.small),
+#ui[data-sky] :is(.bottom, .under) > .small > :not([href*='openstreetmap']) {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- compass: the mountains are up */
@@ -544,9 +549,18 @@ dialog[open] {
   display: none !important;
 }
 
+@media (max-width: 500px) {
+  /* the sheet is as wide as the screen */
+  #ui[data-sky] #compass {
+    visibility: hidden;
+  }
+}
 @media (min-width: 760px) {
   :root {
     --edge: 26px;
+  }
+  #sky {
+    bottom: 50px;
   }
   .top {
     top: 24px;
@@ -569,7 +583,11 @@ dialog[open] {
   }
 }
 @media (max-height: 520px) {
-  /* a phone on its side: the list needs the whole height */
+  /* a phone on its side: the sheet reaches up to the plate */
+  #ui[data-sky] #hunt {
+    visibility: hidden;
+  }
+  /* the list needs the whole height */
   [data-state='typing'] .bottom {
     visibility: hidden;
   }
