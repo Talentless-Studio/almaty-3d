@@ -18,6 +18,8 @@ export interface Line {
   tags: Tags;
   /** x, y, x, y… */
   points: number[];
+  /** ids of the nodes behind the points: two roads meet where they share one */
+  refs: number[];
 }
 
 export interface Place {
@@ -42,12 +44,15 @@ export interface Extract {
   areas: Shape[];
   lines: Line[];
   places: Place[];
+  /** what stands in the street: trees, benches, stops, doors, shops */
+  spots: Place[];
   /** buildings of the map that could not be used: open or incomplete outlines, specks under 1 m², outlines that a relation repeats */
   dropped: { broken: number; tiny: number; outlineOfRelation: number };
 }
 
-const LINE_KEYS = ['highway', 'waterway', 'railway', 'aerialway', 'aeroway'];
-const AREA_KEYS = ['natural', 'leisure', 'landuse', 'water', 'amenity', 'waterway', 'aeroway'];
+const LINE_KEYS = ['highway', 'waterway', 'railway', 'aerialway', 'aeroway', 'barrier', 'piste:type'];
+const AREA_KEYS = ['natural', 'leisure', 'landuse', 'water', 'amenity', 'waterway', 'aeroway', 'area:highway', 'place'];
+const SPOT_KEYS = ['amenity', 'shop', 'tourism', 'historic', 'office', 'craft', 'healthcare', 'leisure', 'playground', 'highway', 'barrier', 'entrance', 'advertising', 'man_made', 'aerialway', 'power', 'emergency', 'beauty'];
 
 export const inBox = (lon: number, lat: number) =>
   lat >= BBOX.south && lat <= BBOX.north && lon >= BBOX.west && lon <= BBOX.east;
@@ -99,6 +104,7 @@ export function extract(path: string): Extract {
   const ways = new Map<number, { refs: Float64Array; tags: Tags }>();
   const relations: { id: number; members: Member[]; tags: Tags }[] = [];
   const places: Place[] = [];
+  const spots: Place[] = [];
 
   const { timestamp } = readPbf(path, {
     node(id, lat, lon, tags) {
@@ -107,7 +113,9 @@ export function extract(path: string): Extract {
       if (lat < south || lat > north || lon < west || lon > east) return;
       const [x, y] = project(lon, lat);
       nodes.add(id, x, y);
-      if (tags && (tags['addr:housenumber'] || tags.place || tags.natural === 'peak' || tags.railway)) places.push({ id, tags, x, y });
+      if (!tags) return;
+      if (tags['addr:housenumber'] || tags.place || tags.natural === 'peak' || tags.railway) places.push({ id, tags, x, y });
+      if (tags.natural === 'tree' || tags.railway === 'subway_entrance' || SPOT_KEYS.some((k) => tags[k])) spots.push({ id, tags, x, y });
     },
     way(id, refs, tags) {
       for (const ref of refs) {
@@ -197,7 +205,7 @@ export function extract(path: string): Extract {
 
   const isBuilding = (t: Tags) => !!t.building && t.building !== 'no';
   const isPart = (t: Tags) => !!t['building:part'] && t['building:part'] !== 'no';
-  const isArea = (t: Tags) => AREA_KEYS.some((k) => t[k]);
+  const isArea = (t: Tags) => AREA_KEYS.some((k) => t[k]) || (!!t.highway && t.area === 'yes');
 
   const outlines = new Set<number>();
   for (const { id, members, tags } of relations) {
@@ -247,15 +255,18 @@ export function extract(path: string): Extract {
         else (building ? buildings : part ? parts : areas).push({ id, relation: false, tags, polygons: [[ring]] });
       }
     }
-    if (LINE_KEYS.some((k) => tags[k]) && tags.area !== 'yes') {
+    if ((LINE_KEYS.some((k) => tags[k]) || tags.natural === 'tree_row') && tags.area !== 'yes') {
       const points: number[] = [];
+      const known: number[] = [];
       for (const ref of refs) {
         const k = nodes.find(ref);
-        if (k >= 0) points.push(nodes.xy[2 * k], nodes.xy[2 * k + 1]);
+        if (k < 0) continue;
+        points.push(nodes.xy[2 * k], nodes.xy[2 * k + 1]);
+        known.push(ref);
       }
-      if (points.length >= 4 && wanted(points)) lines.push({ id, tags, points });
+      if (points.length >= 4 && wanted(points)) lines.push({ id, tags, points, refs: known });
     }
   }
 
-  return { timestamp, city, districts, buildings, parts, areas, lines, places, dropped };
+  return { timestamp, city, districts, buildings, parts, areas, lines, places, spots: spots.filter((s) => wanted([s.x, s.y])), dropped };
 }

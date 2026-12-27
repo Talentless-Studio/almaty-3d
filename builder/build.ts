@@ -3,6 +3,7 @@
  *   public/data  what the browser loads,
  *   data         the finer terrain, lines and areas for Blender,
  *   stats.json   the numbers quoted in the README.
+ * With --street it writes only public/data/street and rides.json.
  */
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -11,6 +12,7 @@ import { encode, type Column } from '../shared/container.ts';
 import { ORIGIN, unproject } from '../shared/projection.ts';
 import { type Addressed, buildStreets } from './addresses.ts';
 import { AREA_CLASSES, type AreaClass, areaClass, LINE_CLASSES, type LineClass, lineClass, ROAD_CLASSES } from './classes.ts';
+import { colour565, roofShape, wallMaterial } from './colours.ts';
 import { BBOX, GROUND, OSM_URL, TERRAIN } from './config.ts';
 import { cached, md5 } from './download.ts';
 import { drape } from './drape.ts';
@@ -19,6 +21,7 @@ import { buildGrounds } from './grounds.ts';
 import { Estimator, fromLevels, parseHeight, parseLevels, type Sample, SOURCE, type Source, type Type, TYPES, typeOf } from './heights.ts';
 import { extract, inBox } from './osm.ts';
 import type { Tags } from './pbf.ts';
+import { buildRides, buildStreetTiles, countSpots, type Sign } from './streets.ts';
 import { loadTerrain, type Terrain } from './terrain.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -59,7 +62,8 @@ const inCity = (x: number, y: number) => osm.city.some((ring) => inside(ring, x,
 interface Building {
   id: number;
   tags: Tags;
-  polygons: Ring[][];
+  /** the outline, or the parts that somebody has drawn with heights of their own; the largest first */
+  shapes: { rings: Ring[]; height: number; raise: number; tags: Tags }[];
   type: Type;
   height: number;
   source: Source;
@@ -79,17 +83,53 @@ const drafts = osm.buildings.map((shape) => {
   return { shape, x, y, size, type, levels, height: parseHeight(shape.tags.height) };
 });
 const estimator = new Estimator(samples);
-const buildings: Building[] = drafts.map(({ shape, x, y, size, type, levels, height }) => ({
-  id: shape.relation ? -shape.id : shape.id,
-  tags: shape.tags,
-  polygons: shape.polygons,
-  type,
-  height: height ?? (levels !== null ? fromLevels(levels) : estimator.height(type, size, x, y)),
-  source: height !== null ? SOURCE.height : levels !== null ? SOURCE.levels : SOURCE.guess,
-  city: inCity(x, y),
-  x,
-  y,
-}));
+
+const PARTS = 200; // m, cells to find them by
+const parts = new Map<string, { rings: Ring[]; tags: Tags; x: number; y: number }[]>();
+for (const { tags, polygons } of osm.parts) {
+  for (const rings of polygons) {
+    const [x, y] = centroid(rings[0]);
+    const key = `${Math.floor(x / PARTS)}/${Math.floor(y / PARTS)}`;
+    parts.set(key, [...(parts.get(key) ?? []), { rings, tags, x, y }]);
+  }
+}
+/** A tower on a podium is drawn in OpenStreetMap as parts of one building. Parts that cover most of the outline replace it, otherwise the taller ones stand on it. */
+function shapesOf(polygons: Ring[][], tags: Tags, height: number, size: number): Building['shapes'] {
+  const whole = polygons.map((rings) => ({ rings, height, raise: 0, tags }));
+  const found: Building['shapes'] = [];
+  for (const [outer] of polygons) {
+    const [xs, ys] = [0, 1].map((o) => outer.filter((_, i) => i % 2 === o));
+    for (let i = Math.floor(Math.min(...xs) / PARTS); i <= Math.floor(Math.max(...xs) / PARTS); i++) {
+      for (let j = Math.floor(Math.min(...ys) / PARTS); j <= Math.floor(Math.max(...ys) / PARTS); j++) {
+        for (const p of parts.get(`${i}/${j}`) ?? []) {
+          if (p.tags['building:part'] === 'roof' || !inside(outer, p.x, p.y)) continue;
+          const levels = parseLevels(p.tags['building:levels']);
+          const low = Number.parseFloat(p.tags.min_height ?? '') || (Number.parseFloat(p.tags['building:min_level'] ?? '') || 0) * 3;
+          const high = parseHeight(p.tags.height) ?? (levels !== null ? fromLevels(levels) : height);
+          if (high - low >= 1.5) found.push({ rings: p.rings, height: high, raise: low, tags: { ...tags, ...p.tags } });
+        }
+      }
+    }
+  }
+  const covered = found.filter((p) => p.raise < 4).reduce((s, p) => s + area(p.rings[0]), 0);
+  const list = found.length && covered > size * 0.6 ? found : [...whole, ...found.filter((p) => p.height > height + 1.5)];
+  return list.sort((a, b) => area(b.rings[0]) - area(a.rings[0]) || b.height - a.height);
+}
+
+const buildings: Building[] = drafts.map(({ shape, x, y, size, type, levels, height: tagged }) => {
+  const height = tagged ?? (levels !== null ? fromLevels(levels) : estimator.height(type, size, x, y));
+  return {
+    id: shape.relation ? -shape.id : shape.id,
+    tags: shape.tags,
+    shapes: shapesOf(shape.polygons, shape.tags, height, size),
+    type,
+    height,
+    source: tagged !== null ? SOURCE.height : levels !== null ? SOURCE.levels : SOURCE.guess,
+    city: inCity(x, y),
+    x,
+    y,
+  };
+});
 say(`heights: ${buildings.filter((b) => b.source !== SOURCE.guess).length} known`);
 
 const tiles = new Map<string, Building[]>();
@@ -108,19 +148,21 @@ const order = [...tiles].sort(([a], [b]) => {
 const index: { key: string; x: number; y: number; n: number; top: number; low: number; bytes: number }[] = [];
 const addressed: Addressed[] = [];
 const pois: { names: [string, string, string]; tile: number; slot: number; volume: number }[] = [];
+const signs: Sign[] = [];
 for (const [key, list] of order) {
   // OSM ids of neighbours are often consecutive, which keeps both id and position deltas short
   list.sort((a, b) => a.id - b.id);
   const [tx, ty] = key.split('_').map(Number);
   const [ox, oy] = [tx * TILE, ty * TILE];
-  const c = { id: [] as number[], info: [] as number[], rings: [] as number[], corners: [] as number[], x: [] as number[], y: [] as number[], base: [] as number[], height: [] as number[] };
+  const c = { id: [] as number[], info: [] as number[], rings: [] as number[], corners: [] as number[], x: [] as number[], y: [] as number[], base: [] as number[], height: [] as number[], raise: [] as number[], wall: [] as number[], roof: [] as number[], shape: [] as number[] };
   let top = -Infinity;
   let low = Infinity;
   for (const b of list) {
     const place = { tile: index.length, slot: c.id.length };
     if (b.tags['addr:housenumber']) addressed.push({ tags: b.tags, x: b.x, y: b.y, ...place });
-    if (b.tags.name) pois.push({ names: [b.tags['name:ru'] ?? b.tags.name, b.tags['name:kk'] ?? b.tags.name, b.tags['name:en'] ?? ''], volume: b.height * area(b.polygons[0][0]), ...place });
-    b.polygons.forEach((rings, part) => {
+    if (b.tags.name) pois.push({ names: [b.tags['name:ru'] ?? b.tags.name, b.tags['name:kk'] ?? b.tags.name, b.tags['name:en'] ?? ''], volume: b.height * area(b.shapes[0].rings[0]), ...place });
+    if (b.tags.name) signs.push({ tile: key, slot: place.slot, tags: b.tags });
+    b.shapes.forEach(({ rings, height, raise, tags }, part) => {
       let base = Infinity;
       for (const ring of rings) {
         c.corners.push(ring.length / 2);
@@ -134,8 +176,12 @@ for (const [key, list] of order) {
       c.info.push(b.source | (b.city ? 4 : 0) | (part ? 8 : 0) | (TYPES.indexOf(b.type) << 4));
       c.rings.push(rings.length);
       c.base.push(Math.round(base * 10));
-      c.height.push(Math.round(b.height * 10));
-      top = Math.max(top, base + b.height);
+      c.height.push(Math.round((height - raise) * 10));
+      c.raise.push(Math.round(raise * 10));
+      c.wall.push(colour565(tags['building:colour']));
+      c.roof.push(colour565(tags['roof:colour']));
+      c.shape.push(roofShape(tags['roof:shape']) | (wallMaterial(tags['building:material'] ?? tags['building:facade:material']) << 3));
+      top = Math.max(top, base + height);
       low = Math.min(low, base);
     });
   }
@@ -148,11 +194,32 @@ for (const [key, list] of order) {
     y: { type: 'i16', values: c.y, delta: true, scale: 0.1 },
     base: { type: 'i16', values: c.base, delta: true, scale: 0.1, bias: Math.floor(low * 10) },
     height: { type: 'u16', values: c.height, scale: 0.1 },
+    // what is known of its looks, 0 for most: how high its foot hangs, colours (RGB565), shape of the roof and material (3 bits each)
+    raise: { type: 'u16', values: c.raise, scale: 0.1 },
+    wall: { type: 'u16', values: c.wall },
+    roof: { type: 'u16', values: c.roof },
+    shape: { type: 'u8', values: c.shape },
   };
   save(`buildings/${key}`, encode('buildings', { origin: [ox, oy], size: TILE, types: TYPES }, columns));
   index.push({ key, x: ox, y: oy, n: c.id.length, top: Math.ceil(top), low: Math.floor(low), bytes: sizes[`buildings/${key}`] });
 }
 say(`${index.length} building tiles, ${(index.reduce((s, t) => s + t.bytes, 0) / 1e6).toFixed(2)} MB`);
+
+// ---------------------------------------------------------------- what a pedestrian sees
+
+const streetTiles = buildStreetTiles(osm.lines, osm.areas, osm.spots, signs);
+for (const [key, bytes] of streetTiles) save(`street/${key}`, bytes);
+const streetBytes = [...streetTiles.keys()].reduce((s, key) => s + sizes[`street/${key}`], 0);
+const rides = buildRides(osm.lines, osm.spots, osm.places, (x, y) => terrain.at(x, y));
+writeFileSync(join(FRESH.web, 'rides.json'), JSON.stringify(rides));
+say(`${streetTiles.size} street tiles, ${(streetBytes / 1e6).toFixed(2)} MB, the largest ${(Math.max(...[...streetTiles.keys()].map((key) => sizes[`street/${key}`])) / 1e3).toFixed(0)} KB; ${rides.lifts.length} lifts, ${rides.runs.length} ski runs, ${rides.metro.length} metro stations`);
+if (process.argv.includes('--street')) {
+  // half a minute shorter: everything else stays as it is
+  rmSync(join(FINAL.web, 'street'), { recursive: true, force: true });
+  for (const name of ['street', 'rides.json']) renameSync(join(FRESH.web, name), join(FINAL.web, name));
+  for (const dir of Object.values(FRESH)) rmSync(dir, { recursive: true });
+  process.exit();
+}
 
 // ---------------------------------------------------------------- lines
 
@@ -258,9 +325,25 @@ save(
       }
     }
   }
+  // ski runs are lanes in the woods: a piece for every straight part, a little longer than it is
+  for (const { points, lit } of rides.runs) {
+    const p = simplify(points, 3);
+    for (let i = 2; i < p.length; i += 2) {
+      const [ax, ay, bx, by] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+      const d = Math.hypot(bx - ax, by - ay);
+      const [ux, uy] = [(bx - ax) / d, (by - ay) / d];
+      c.class.push(AREA_CLASSES.length + Number(lit));
+      c.rings.push(1);
+      c.corners.push(4);
+      for (const [x, y, along, side] of [[ax, ay, -6, 1], [ax, ay, -6, -1], [bx, by, 6, -1], [bx, by, 6, 1]]) {
+        c.x.push(x + ux * along - uy * side * 16);
+        c.y.push(y + uy * along + ux * side * 16);
+      }
+    }
+  }
   save(
     'land',
-    encode('land', { classes: AREA_CLASSES }, {
+    encode('land', { classes: [...AREA_CLASSES, 'run', 'lit run'] }, {
       class: { type: 'u8', values: c.class },
       rings: { type: 'u8', values: c.rings },
       corners: { type: 'u16', values: c.corners },
@@ -345,18 +428,19 @@ const stats = {
     namedAreas: grounds.length,
   },
   guess: { ...estimator.check(samples), table: estimator.table() },
+  street: { tiles: streetTiles.size, lifts: rides.lifts.length, metroStations: rides.metro.length, things: countSpots(osm.spots) },
   roadKmByClass: Object.fromEntries(Object.entries(km).map(([k, v]) => [k, { map: round(v.all), city: round(v.city) }])),
   areasKm2: km2,
   dropped: osm.dropped,
   bytes: {
-    browser: Object.fromEntries([['buildings', index.reduce((s, t) => s + t.bytes, 0)], ...['ground', 'land', 'roads-main', 'roads-street', 'roads-service', 'addresses'].map((n) => [n, sizes[n]])]),
+    browser: Object.fromEntries([['buildings', index.reduce((s, t) => s + t.bytes, 0)], ['street', streetBytes], ...['ground', 'land', 'roads-main', 'roads-street', 'roads-service', 'addresses'].map((n) => [n, sizes[n]])]),
     blender: { terrain: sizes.terrain, lines: sizes.lines, areas: sizes.areas },
   },
 };
 writeFileSync(join(root, 'stats.json'), `${JSON.stringify(stats, null, 2)}\n`);
 writeFileSync(
   join(FRESH.web, 'index.json'),
-  JSON.stringify({ timestamp: stats.data.timestamp, origin: ORIGIN, tile: TILE, city: { buildings: stats.city.buildings, guessed: stats.city.guessed }, map: { buildings: stats.map.buildings, guessed: stats.map.guessed }, tiles: index }),
+  JSON.stringify({ timestamp: stats.data.timestamp, origin: ORIGIN, tile: TILE, city: { buildings: stats.city.buildings, guessed: stats.city.guessed }, map: { buildings: stats.map.buildings, guessed: stats.map.guessed }, tiles: index, streets: [...streetTiles.keys()] }),
 );
 for (const where of ['web', 'blender'] as const) {
   if (existsSync(FINAL[where])) rmSync(FINAL[where], { recursive: true });

@@ -11,7 +11,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "data": "node builder/build.ts && node builder/landmarks.ts",
+    "data": "node builder/build.ts && node builder/landmarks.ts && node builder/notes.ts",
+    "notes": "node builder/notes.ts",
     "landmarks": "node builder/landmarks.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

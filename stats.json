@@ -115,6 +115,62 @@
       "shop/8": 2
     }
   },
+  "street": {
+    "tiles": 421,
+    "lifts": 9,
+    "metroStations": 12,
+    "things": {
+      "crossing": 6332,
+      "poi": 5780,
+      "gate": 4852,
+      "tree": 3633,
+      "stair": 3400,
+      "bench": 3186,
+      "stop": 2248,
+      "barrier": 2025,
+      "bin": 1468,
+      "door": 1180,
+      "tower": 1073,
+      "atm": 851,
+      "signals": 841,
+      "bikes": 361,
+      "board": 324,
+      "dump": 292,
+      "entry": 266,
+      "lamp": 262,
+      "billboard": 253,
+      "pole": 209,
+      "bollard": 206,
+      "charger": 166,
+      "shelter": 153,
+      "sculpture": 150,
+      "picnic": 140,
+      "shopdoor": 133,
+      "parcel": 127,
+      "toilets": 119,
+      "memorial": 108,
+      "drink": 104,
+      "plaque": 104,
+      "view": 102,
+      "statue": 99,
+      "mural": 78,
+      "pylon": 67,
+      "conifer": 61,
+      "metro": 45,
+      "recycling": 42,
+      "chimney": 40,
+      "fitness": 32,
+      "hydrant": 30,
+      "swing": 27,
+      "table": 25,
+      "flag": 21,
+      "fountain": 19,
+      "play": 14,
+      "kiosk": 11,
+      "post": 6,
+      "slide": 4
+    }
+  },
   "roadKmByClass": {
     "motorway": {
       "map": 123.3,
@@ -170,7 +226,7 @@
     }
   },
   "areasKm2": {
-    "water": 7.22,
+    "water": 7.76,
     "park": 21.6,
     "wood": 201.49,
     "grass": 44.19,
@@ -183,18 +239,19 @@
   },
   "bytes": {
     "browser": {
-      "buildings": 4143822,
+      "buildings": 4203743,
+      "street": 4052712,
       "ground": 511773,
-      "land": 202568,
+      "land": 204462,
       "roads-main": 117746,
       "roads-street": 279764,
       "roads-service": 338174,
-      "addresses": 451411
+      "addresses": 451467
     },
     "blender": {
       "terrain": 2251968,
       "lines": 1006466,
-      "areas": 3127206
+      "areas": 3132417
     }
   }
 }
