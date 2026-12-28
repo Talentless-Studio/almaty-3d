@@ -1,9 +1,13 @@
 /** How people and dogs move and what they are made of. A person is worked out bone by bone from how far they have walked. */
-import { ANKLE, BONE, ELBOW, HAND, HEEL, HIP, KNEE, NECK, SHOULDER, SLOT } from './folk-body.ts';
+import { ANKLE, BONE, ELBOW, HAND, HEEL, HIP, KNEE, NECK, SHOULDER, SLOT, type Slot } from './folk-body.ts';
+import { CHAPAN, COMPLEXION, KAMZOL, PAINT } from './folk-guests.ts';
 import { STREET } from './glsl.ts';
 import { LAID, LAMPWARD } from './vehicle-ground.ts';
 
 const n = (v: number) => v.toFixed(4);
+const list = (name: string, all: readonly (readonly number[])[]) => `const vec3 ${name}[${all.length}] = vec3[${all.length}](${all.map((c) => `vec3(${c.map(n).join(', ')})`).join(', ')});`;
+/** What the guests are painted with, by slot, and their skin, one by one. */
+const COLOURS = [list('PAINT', Array.from({ length: Math.max(...Object.values(SLOT)) + 1 }, (_, i) => PAINT[Object.keys(SLOT)[i] as Slot] ?? [0.5, 0.5, 0.5])), list('COMPLEXION', COMPLEXION)].join('\n');
 /** Metres of a whole cycle of two steps for somebody 1.72 m tall, walking and running; a dog of half a metre. */
 export const STRIDE = [1.34, 2.3, 0.66] as const;
 
@@ -44,6 +48,7 @@ in vec4 aSpot;            // x, y, z from the anchor, turned clockwise from nort
 in vec4 aGait;            // place in the cycle 0..1, metres a second, size (less than nothing: sits), dice
 in vec4 aInk;             // colours: above, below, hair, hat or bag
 in vec4 aKind;            // woman 0..1, girth, what the arms do (four digits: left and right of somebody who stands, left and right of somebody who walks), old 0..1; a dog: 1 = on a leash
+// a guest (GUEST is defined): aInk = who it is, how far it stoops, how far it holds the head down, how far the arms are off the body; aKind.x = how deep it goes into the knees, metres
 uniform mat4 modelMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
@@ -53,7 +58,10 @@ out vec3 vTone;
 out vec4 vRun;            // place in the pattern, light in the hollows, height over the feet
 out vec3 vRest;           // place on somebody who stands still
 flat out int vSlot;
-flat out vec4 vWho;       // dice, woman, what the right arm does, old
+flat out vec4 vWho;       // dice, woman (or which guest), what the right arm does, old
+#ifdef GUEST
+${COLOURS}
+#endif
 ${GAIT}
 const float L1 = ${n(HIP - KNEE)}, L2 = ${n(KNEE - ANKLE)};
 float phase, speed, dice, go, run, old, sits, hips;
@@ -75,6 +83,12 @@ Leg legOf(float side) {
   return l;
 }
 float lean, sway, yaw, twist = 0.0;
+/** How far somebody stoops, holds the head down and keeps the arms off the body: ordinary people do none of it. */
+#ifdef GUEST
+#define STOOP aInk.yzw
+#else
+#define STOOP vec3(0.0)
+#endif
 /** What an arm does, walking or not: see ARMS in folk.ts. */
 int does(bool walking, float side) {
   int code = int(aKind.z + 0.5) / (walking ? 1 : 100);
@@ -94,6 +108,9 @@ vec3 armOf(int what, float way) {
   if (what == 4) return vec3(0.10 * way, 0.06, 0.0);
   if (what == 5) return vec3(0.16, 1.36, 1.05);
   if (what == 6) return vec3(0.36, 0.42, 0.05);
+  if (what == 7) return vec3(0.10, 0.12, 0.0);
+  if (what == 8) return vec3(0.12, 1.30, 0.04);
+  if (what == 9) return vec3(-0.58 + 0.06 * way, 0.16, 0.06);
   if (sits > 0.5) {
     // the wrists lie on the thighs, the elbows find their place
     Leg l = legOf(1.0);
@@ -111,6 +128,9 @@ vec3 gripOf(int what) {
   if (what == 2 || what == 4) return vec3(0.0, 0.0, 1.5);
   if (what == 5) return vec3(0.35, 0.0, 0.2);
   if (what == 6) return vec3(0.9, 0.0, 1.45);
+  if (what == 7) return vec3(-1.45, 0.0, 0.05);
+  if (what == 8) return vec3(-0.55, 0.0, 0.55);
+  if (what == 9) return vec3(0.4, 0.0, 1.5);
   if (sits > 0.5) return vec3(1.45, 0.42, 0.13);
   return vec3(0.5, 0.0, 0.34 + 0.2 * fract(dice * 3.7) + 0.6 * run);
 }
@@ -131,7 +151,7 @@ void move(int bone, float side, inout vec3 p, inout vec3 f) {
   } else if (bone == ${BONE.head}) {
     // whoever looks at a phone looks down; whoever waits looks about
     float idle = 1.0 - go, about = sin(uTime * 0.31 + dice * 50.0) + sin(uTime * 0.53 + dice * 90.0), reads = mix(does(false, 1.0) == 1 ? 1.0 : 0.0, does(true, 1.0) == 1 ? 1.0 : 0.0, go);
-    float nod = mix(0.02 + 0.05 * sin(uTime * 0.7 + dice * 70.0) * idle, -0.42, reads) + 0.5 * lean * old - 0.12 * old, turn = (1.0 - reads) * clamp(about, -1.2, 1.2) * mix(0.10, 0.52, idle);
+    float nod = mix(0.02 + 0.05 * sin(uTime * 0.7 + dice * 70.0) * idle, -0.42, reads) + 0.5 * lean * old - 0.12 * old - STOOP.y, turn = (1.0 - reads) * clamp(about, -1.2, 1.2) * mix(0.10, 0.52, idle);
     vec3 neck = vec3(0.0, -0.008, ${n(NECK)}), q = p - neck;
     q.yz = spin(q.yz, nod);
     q.xy = spin(q.xy, turn);
@@ -146,6 +166,11 @@ void move(int bone, float side, inout vec3 p, inout vec3 f) {
     vec3 s = vec3(side * ${n(SHOULDER[0])} + more, ${n(SHOULDER[1])}, ${n(SHOULDER[2])}), e = vec3(side * ${n(ELBOW[0])} + more, ${n(ELBOW[1])}, ${n(ELBOW[2])});
     vec3 hand = vec3(side * ${n(HAND.grip[0])} + more, ${n(HAND.grip[1])}, ${n(HAND.grip[2])}), q = bone == ${BONE.hang} ? hand - e : p - e;
     bool below = bone == ${BONE.hand} || bone == ${BONE.hand + 1} || bone == ${BONE.hang};
+#ifdef GUEST
+    // who waves lifts the arm sideways and bends it up
+    float waves = mix(does(false, side) == 7 ? 1.0 : 0.0, does(true, side) == 7 ? 1.0 : 0.0, go);
+    vec2 aside = side * vec2(STOOP.z + 1.50 * waves, (0.92 + 0.34 * sin(uTime * 5.0)) * waves);
+#endif
     if (below) {
       // the forearm turns with the hand
       float t = bone == ${BONE.hang} ? side * twist : side * twist * smoothstep(1.12, 0.92, p.z);
@@ -156,10 +181,24 @@ void move(int bone, float side, inout vec3 p, inout vec3 f) {
       q.xy = spin(q.xy, side * a.z);
       f.yz = bone == ${BONE.hang} ? f.yz : spin(f.yz, a.y);
       f.xy = bone == ${BONE.hang} ? f.xy : spin(f.xy, side * a.z);
+#ifdef GUEST
+      q.xz = spin(q.xz, aside.y);
+      if (bone != ${BONE.hang}) f.xz = spin(f.xz, aside.y);
+#endif
       q += e - s;
     } else q = p - s;
     q.yz = spin(q.yz, a.x);
     if (bone != ${BONE.hang}) f.yz = spin(f.yz, a.x);
+#ifdef GUEST
+    q.xz = spin(q.xz, aside.x);
+    if (bone != ${BONE.hang}) f.xz = spin(f.xz, aside.x);
+    if (bone == ${BONE.hang} && does(true, 1.0) == 8) {
+      // in both hands: it lies between them and goes with the shoulders
+      p = chest(vec3(0.0, s.yz)) + vec3(spin(p.xy - vec2(0.0, hand.y), yaw) + vec2(0.0, q.y), q.z + p.z - hand.z);
+      f.xy = spin(f.xy, yaw);
+      return;
+    }
+#endif
     q = chest(s) + q;
     p = bone == ${BONE.hang} ? q + p - hand : q;
   } else if (bone < ${BONE.skirt}) {
@@ -234,6 +273,10 @@ void main() {
     // a shirt does not follow the legs of somebody who sits
     if (sits > 0.5 && other == ${BONE.skirt}) weight = 0.0;
 
+#ifdef GUEST
+    // they are built as they are, only their breath moves them
+    if (bone <= ${BONE.chest}) p.y += 0.010 * (1.0 - go) * sin(uTime * 1.4 + dice * 40.0) * exp(-pow((p.z - 1.25) / 0.15, 2.0)) * step(0.0, f.y);
+#else
     // ---- a person: first how they are built
     float woman = aKind.x, girth = aKind.y, young = clamp((0.93 - size) / 0.33, 0.0, 1.0);
     if (bone <= ${BONE.chest} || bone == ${BONE.skirt}) {
@@ -248,15 +291,19 @@ void main() {
       p.x += side * ((girth - 1.0) * 0.13 - woman * 0.020);
     }
     else if (bone < ${BONE.foot}) p.x = side * 0.087 + (p.x - side * 0.087) * mix(1.0, girth, 0.6);
+#endif
 
     // cloth goes on from the breast to the arm, without an edge
     if (other == ${BONE.arm} || other == ${BONE.arm + 1}) f.x = mix(f.x, side * max(side * f.x, 0.05), smoothstep(1.18, 1.32, p.z));
 
     // ---- then how they move
     hips = sits > 0.5 ? 0.535 : ${n(HIP)} - 0.002 - go * (1.0 - run) * (1.0 - 0.6 * old) * (0.002 + 0.031 * (0.5 + 0.5 * cos(2.0 * TAU * (phase - 0.04)))) - run * (0.05 - 0.045 * cos(2.0 * TAU * (phase + 0.07)));
+#ifdef GUEST
+    hips -= aKind.x;
+#endif
     sway = mix(0.014 * sin(uTime * 0.45 + dice * 30.0) * (1.0 - sits), -0.016 * cos(TAU * (phase - 0.31)), go);
     yaw = 0.085 * cos(TAU * phase) * go;
-    lean = 0.035 * go + 0.11 * run + 0.20 * old + (does(go > 0.5, 1.0) == 1 ? 0.05 : 0.0) + sits * (dice < 0.4 ? 0.30 : -0.10);
+    lean = 0.035 * go + 0.11 * run + 0.20 * old + (does(go > 0.5, 1.0) == 1 ? 0.05 : 0.0) + sits * (dice < 0.4 ? 0.30 : -0.10) + STOOP.x;
     vec3 p2 = p, f2 = f;
     move(bone, side, p, f);
     if (other != bone && weight > 0.0) {
@@ -309,6 +356,11 @@ void main() {
   vPos = at.xyz;
 
   // ---- colours
+#ifdef GUEST
+  vTone = slot <= ${SLOT.face} ? COMPLEXION[int(aInk.x + 0.5)] : PAINT[slot];
+  vSlot = slot;
+  vWho = vec4(dice, aInk.x, 0.0, old);
+#else
   const vec3 SKIN[5] = vec3[5](vec3(0.50, 0.345, 0.260), vec3(0.45, 0.300, 0.218), vec3(0.40, 0.258, 0.182), vec3(0.335, 0.208, 0.142), vec3(0.475, 0.318, 0.232));
   float third = fract(dice * 37.7);
   bool snow = uGrass.w < 700.0;
@@ -323,6 +375,7 @@ void main() {
   else vTone = slot == ${SLOT.dark} ? vec3(0.016) : vec3(0.6);
   vSlot = slot;
   vWho = vec4(dice, aKind.x, bone < ${BONE.trunk} ? float(does(go > 0.5, 1.0)) : 0.0, old);
+#endif
   gl_Position = projectionMatrix * (viewMatrix * at);
 }
 `;
@@ -477,6 +530,332 @@ void main() {
   c += (skyColour(vec3(away.xy, max(away.z, 0.0))) * rim * 0.5 + uSunLight * key * pow(max(dot(away, uSun), 0.0), 24.0) * 0.35 + lamps * pow(max(dot(away, to), 0.0), 24.0) * 0.6) * gloss * shade;
   // whoever looks at a phone at night has a blue face
   if (vWho.z > 0.5 && vWho.z < 1.5 && vSlot <= ${SLOT.face} && uNight > 0.0) c += body * vec3(0.35, 0.45, 0.62) * uNight * uDim * 0.24 * smoothstep(0.0, 0.09, vRest.y) * smoothstep(1.4, 1.5, vRest.z) * smoothstep(1.76, 1.54, vRest.z);
+  c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
+  fragColour = vec4(air(c + own, vPos), 1.0);
+}
+`;
+
+/** The face of a guest: 0 a Saka prince, 3 the trickster who laughs, 4 nobody in the shade, 5 a grandmother who smiles. Reads r, e, who, old, b; paints body. */
+const GUEST_FACE = /* glsl */ `{
+      vec2 q = vec2(abs(r.x), r.y);
+      float seen = 1.0 - smoothstep(0.0035, 0.009, e), soft = e * 0.7, smile = who == 3 ? 1.0 : who == 5 ? 0.8 : 0.12;
+      if (who == 4) body *= mix(0.35, 0.6, smoothstep(0.0, -0.10, r.y));
+      else if (who == 1) {
+        // skin like an old glove, lighter around a mouth that smiles
+        body *= 0.75 + 0.55 * b.z;
+        body = mix(body, body * vec3(1.75, 1.62, 1.55), exp(-dot(vec2(q.x / 0.040, (q.y + 0.056) / 0.022), vec2(q.x / 0.040, (q.y + 0.056) / 0.022))) * 0.6);
+        float line = -0.0600 + 6.5 * q.x * q.x, ends = smoothstep(0.047, 0.040, q.x);
+        body *= 1.0 - 0.85 * smoothstep(0.0022 + soft, 0.0008, abs(q.y - line)) * ends * seen;
+        body *= 1.0 - 0.8 * smoothstep(0.0052 + soft, 0.0035, length((q - vec2(0.0105, -0.0305)) * vec2(0.8, 1.2))) * seen;
+      }
+      else {
+        body *= 1.0 - 0.26 * exp(-dot((q - vec2(0.030, 0.003)) * vec2(38.0, 58.0), (q - vec2(0.030, 0.003)) * vec2(38.0, 58.0)));
+        body *= mix(vec3(1.0), vec3(1.16, 0.80, 0.76), (0.35 + 0.45 * smile) * exp(-dot((q - vec2(0.045, -0.030)) * vec2(48.0, 60.0), (q - vec2(0.045, -0.030)) * vec2(48.0, 60.0))));
+        // an eye like an almond, the outer corner a little higher; who smiles narrows it
+        vec2 p = spin(q - vec2(0.0310, -0.0005), -0.10);
+        float w = 0.0142, arc = max(1.0 - p.x * p.x / (w * w), 0.0), lid = mix(0.0062, 0.0040, smile) * arc, low = -mix(0.0048, 0.0022, smile) * arc;
+        float slit = smoothstep(soft, -soft, max(p.y - lid, low - p.y)) * step(abs(p.x), w);
+        float iris = smoothstep(soft, -soft, length(p - vec2(0.0, 0.0006)) - 0.0060), spark = smoothstep(soft, -soft, length(p - vec2(sign(r.x) * 0.0016, 0.0026)) - 0.0012);
+        body = mix(body, mix(vec3(0.44, 0.41, 0.38), vec3(0.016, 0.009, 0.006), iris) + spark * 0.5, slit * seen);
+        body = mix(body, vec3(0.018, 0.012, 0.010), smoothstep(0.0012 + soft, 0.0004, abs(p.y - lid - 0.0006)) * step(abs(p.x), w + 0.0015) * seen);
+        body *= 1.0 - 0.30 * smoothstep(0.0012 + soft, 0.0002, abs(p.y - lid - 0.0050 + 14.0 * p.x * p.x)) * step(abs(p.x), 0.013) * seen;
+        // brows
+        float bow = 0.0205 + 0.0035 * smile - 9.0 * (q.x - 0.036) * (q.x - 0.036), thick = mix(0.0030, 0.0016, smoothstep(0.026, 0.050, q.x));
+        body = mix(body, mix(vec3(0.020, 0.014, 0.011), vec3(0.32, 0.31, 0.30), old * 0.85), smoothstep(thick + soft, thick - soft, abs(q.y - bow)) * smoothstep(0.013, 0.018, q.x) * smoothstep(0.055, 0.046, q.x) * 0.78);
+        // a mouth: its corners go up, and who laughs shows the teeth
+        float line = -0.0615 + smile * (9.0 * q.x * q.x - 0.0015), wide = mix(0.0235, 0.0300, smile), m = clamp(1.0 - q.x * q.x / (wide * wide), 0.0, 1.0), gape = who == 3 ? 0.0088 * m : who == 5 ? 0.0024 * m : 0.0;
+        float upper = q.y - line, lower = line - gape - q.y, lips = smoothstep(0.0, 0.25, m);
+        float red = max(smoothstep(0.0060 * sqrt(m) + soft, 0.0045 * sqrt(m), upper) * step(0.0, upper), smoothstep(0.0072 * sqrt(m) + soft, 0.0050 * sqrt(m), lower) * step(0.0, lower)) * lips;
+        body = mix(body, body * vec3(0.94, 0.50, 0.46), red * 0.85);
+        float mouth = step(upper, 0.0) * step(lower, 0.0) * lips;
+        if (gape > 0.0) body = mix(body, mix(vec3(0.62, 0.59, 0.54) * (0.75 + 0.25 * smoothstep(0.0004, 0.0012, abs(fract(q.x / 0.0072) - 0.5) * 0.0072)), vec3(0.05, 0.010, 0.010), smoothstep(-0.0052, -0.0066, upper)), mouth * seen);
+        else body *= 1.0 - 0.55 * smoothstep(0.0011 + soft, 0.0003, abs(upper)) * lips * seen;
+        body *= 1.0 - 0.35 * smoothstep(0.004, 0.001, length((q - vec2(wide + 0.001, line + 0.0004)) * vec2(1.0, 0.8))) * seen;
+        // the fold from the nose to the corner of the mouth, crow's feet, lines of eighty summers
+        float fold = abs(q.x - 0.0205 - (0.55 + 0.25 * smile) * max(-0.034 - q.y, 0.0)) * smoothstep(-0.032, -0.040, q.y) + 9.0 * (step(q.y, -0.068) + step(-0.032, q.y));
+        body *= 1.0 - (0.08 + 0.10 * smile + 0.16 * old) * smoothstep(0.0060, 0.0005, fold) * seen;
+        float crow = abs(fract(atan(q.y + 0.002, q.x - 0.040) * 2.6) - 0.5);
+        body *= 1.0 - (0.24 * old + 0.06 * smile) * smoothstep(0.16, 0.02, crow) * smoothstep(0.046, 0.051, q.x) * smoothstep(0.068, 0.058, q.x) * smoothstep(0.018, 0.008, abs(q.y + 0.002)) * seen;
+        body *= 1.0 - 0.16 * old * smoothstep(0.35, 0.1, abs(fract(q.y / 0.0105 + 0.5 * b.x) - 0.5)) * (smoothstep(0.030, 0.036, q.y) + 0.6 * smoothstep(-0.012, -0.018, q.y) * step(0.030, q.x) * smoothstep(-0.05, -0.03, q.y)) * seen;
+      }
+      }`;
+
+/** What the guests of folk-guests.ts are made of: gold, fur, velvet, felt, a space suit. */
+export const GUEST_FRAGMENT = /* glsl */ `
+in vec3 vPos;
+in vec3 vNormal;
+in vec3 vTone;
+in vec4 vRun;
+in vec3 vRest;
+flat in int vSlot;
+flat in vec4 vWho;
+out vec4 fragColour;
+${STREET}
+const vec3 PLATE = vec3(${PAINT.gold!.map(n).join(', ')});
+vec2 spin(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+/** The horns of a ram, the oldest ornament of the steppe: a stem and two curls. p = -1..1, e = a pixel in the same measure. */
+float horns(vec2 p, float e) {
+  p.x = abs(p.x);
+  vec2 q = p - vec2(0.50, 0.22);
+  float r = length(q), a = atan(q.y, -q.x + step(r, 1e-4));
+  a += 6.2831853 * step(a, -0.12);
+  // from the stem up, around and inwards
+  float curl = min(abs(r - 0.40 + 0.036 * a) - 0.105 + 0.007 * a, abs(r - 0.174 + 0.036 * a) - 0.061 + max(a - 2.2, 0.0));
+  float stem = max(abs(p.x - 0.085) - 0.085, abs(p.y + 0.38) - 0.62);
+  float foot = max(p.x + 0.9 * abs(p.y + 0.80) - 0.42, -p.y - 0.96);
+  float bud = abs(p.x) + 0.8 * abs(p.y - 0.62) - 0.17;
+  return smoothstep(e, -e, min(min(curl, stem), min(foot, bud)));
+}
+/** A border of them between two lines, h metres wide; r = metres along it and up from its lower edge. */
+float frieze(vec2 r, float h, float e) {
+  float wide = h * 0.94, k = floor(r.x / wide);
+  vec2 p = vec2(fract(r.x / wide) * 2.0 - 1.0, (r.y / h * 2.0 - 1.0) * 1.38);
+  // every other one hangs down
+  if (mod(k, 2.0) > 0.5) p.y = -p.y;
+  float soft = max(e * 2.0 / h, 0.03), line = smoothstep(0.045 + soft * 0.5, 0.045 - soft * 0.5, abs(abs(r.y / h - 0.5) - 0.44));
+  return mix(max(horns(p * 1.04, soft) * step(abs(r.y / h - 0.5), 0.40), line), 0.42, smoothstep(0.20, 0.60, soft)) * step(0.0, r.y) * step(r.y, h);
+}
+/** Plaques sewn on in rows, the tip of each up, every one a small pyramid that does not lie quite flat. Gives how much of it is metal; bend = the slope of what one sees. */
+float plaques(vec2 r, vec2 size, float e, out vec2 bend) {
+  // far away several melt into one, so that they go on glinting
+  float many = exp2(ceil(max(log2(e * 2.4 / size.x), 0.0)));
+  vec2 g = r / (size * many);
+  float row = floor(g.y);
+  g.x += 0.5 * mod(row, 2.0);
+  vec2 k = vec2(floor(g.x), row), q = vec2(fract(g.x) - 0.5, fract(g.y)), tilt = vec2(hash(k + 40.0), hash(k + 77.0)) - 0.5;
+  float soft = e / (size.x * many) * 0.7, side = (0.485 * (1.0 - (q.y - 0.05) / 0.93) - abs(q.x)) * 0.89, low = q.y - 0.05;
+  bend = tilt * vec2(0.85, 0.75) + (low < side ? vec2(0.0, -0.40) : vec2(sign(q.x) * 0.42, 0.20)) * smoothstep(0.24, 0.20, min(side, low));
+  return mix(smoothstep(-soft, soft, min(side, low)), 0.62, step(1.5, many));
+}
+/** What metal and glass show in a direction: the sky, houses and trees along the horizon, the ground, and the lamps eight metres up, wherever in the street they hang. */
+vec3 shown(vec3 d, vec2 uv, vec3 ground, float fine) {
+  vec3 sky = skyColour(vec3(d.xy, max(d.z, 0.03)));
+  float roofs = 0.16 + 0.20 * sin(d.x * 7.0 + 1.0) * sin(d.y * 5.0) + 0.08 * sin(d.x * 23.0 + d.y * 17.0);
+  vec3 c = mix(sky, ground * 1.3 + uUp * 0.10, 0.75 * smoothstep(0.10, -0.06, d.z - roofs));
+  c = mix(ground, c, smoothstep(-0.14, 0.05, d.z));
+  if (uNight > 0.0) {
+    vec3 lane = lampsAt(uv + d.xy / max(d.z, 0.16) * 7.0 * uWrap, 0.0);
+    float x = clamp(max(lane.r, max(lane.g, lane.b)) * 0.85, 0.0, 1.0);
+    c += lane * (0.35 * x + 7.0 * pow(x, fine)) * smoothstep(0.02, 0.2, d.z);
+  }
+  return c;
+}
+void main() {
+  // a lock of fur is lit the same from both sides
+  vec3 n = vNormal / max(length(vNormal), 1e-4) * (gl_FrontFacing || vSlot == ${SLOT.wool} ? 1.0 : -1.0);
+  vec3 way = vPos - uEye;
+  float far = length(way), dice = vWho.x, old = vWho.w, e = max(far * 0.0011, 5e-4), up = vRun.w, shade = vRun.z;
+  vec3 look = way / max(far, 1e-3), body = vTone, own = vec3(0.0);
+  int who = int(vWho.y + 0.5);
+  // how much of a mirror it is and how sharp, how it shines at the edge, how far light goes into it
+  float detail = 1.0 - smoothstep(12.0, 40.0, far), metal = 0.0, fine = 6.0, gloss = 0.0, nap = 0.0, warm = 0.0;
+  vec2 bend = vec2(0.0), glint = vec2(0.0), r = vRun.xy;
+  vec4 a = texture(uNoise, r * 1.7 + dice * 9.0), b = texture(uNoise, r * 7.3 + dice);
+  if (vSlot <= ${SLOT.face}) {
+    warm = 1.0;
+    body *= 0.93 + 0.14 * b.z;
+    if (vSlot == ${SLOT.face} && vRest.y > 0.02 && detail > 0.0) {
+      ${GUEST_FACE}
+    }
+  } else if (vSlot == ${SLOT.plaques}) {
+    float tall = r.y;
+    metal = plaques(r, vec2(0.036, 0.033), e, glint);
+    vec3 hide = vec3(0.150, 0.0085, 0.0075) * (0.7 + 0.6 * a.z);
+    // rows of square plaques along the seams: down the front, around the neck, along hem and cuffs
+    float x = abs(vRest.x), front = step(0.0, vRest.y) * step(0.55, vRest.z) * step(x, 0.18);
+    float vee = max(vRest.z - 1.285, 0.0) * 0.42, seam = min(abs(x - vee) - 0.0165, 9.0) * front + 9.0 * (1.0 - front);
+    seam = min(seam, abs(r.y - 0.016) - 0.016);
+    if (seam < 0.0) {
+      vec2 g = vec2((seam > abs(r.y - 0.016) - 0.0161 ? r.x : vRest.z) / 0.024, 0.0);
+      float gap = abs(fract(g.x) - 0.5) * 0.024;
+      metal = smoothstep(0.0115 + e * 0.5, 0.0115 - e * 0.5, gap) * smoothstep(0.0, -0.002 - e * 0.5, seam);
+      glint = vec2(hash(vec2(floor(g.x), 3.0)) - 0.5, hash(vec2(floor(g.x), 8.0)) - 0.5) * 0.6 + (a.xy - 0.5) * 0.4;
+    }
+    body = mix(hide, body, metal);
+    fine = 5.0;
+  } else if (vSlot == ${SLOT.gold} || vSlot == ${SLOT.silver} || vSlot == ${SLOT.steel}) {
+    // beaten by hand, all but the steel
+    float hammered = vSlot == ${SLOT.steel} ? 0.15 : 0.9;
+    glint = ((b.xy - 0.5) * 0.9 + (a.xy - 0.5) * 0.6) * hammered * detail;
+    metal = vSlot == ${SLOT.steel} ? 0.8 : 1.0;
+    body *= mix(1.0, 0.45, smoothstep(0.95, 0.5, shade));
+    fine = vSlot == ${SLOT.steel} ? 12.0 : 6.0;
+  } else if (vSlot == ${SLOT.hide} || vSlot == ${SLOT.boot} || vSlot == ${SLOT.sheath}) {
+    body *= 0.72 + 0.56 * a.z;
+    bend = (a.xy - 0.5) * vec2(0.5, 0.9) + (b.xy - 0.5) * 0.25;
+    gloss = vSlot == ${SLOT.hide} ? 0.10 : 0.45;
+    nap = vSlot == ${SLOT.hide} ? 0.35 : 0.0;
+    if (vSlot == ${SLOT.hide} && who == 0) {
+      // foil on it: a seam down the trousers; mountains and leaves up the tall hat
+      float foil = 0.0;
+      if (vRest.z < 0.95) {
+        foil = smoothstep(0.011 + e * 0.5, 0.011 - e * 0.5, abs(r.x)) * smoothstep(0.0125 + e * 0.5, 0.0115 - e * 0.5, abs(fract(r.y / 0.026) - 0.5) * 0.026);
+        glint = vec2(hash(vec2(floor(r.y / 0.026), 5.0)) - 0.5, hash(vec2(floor(r.y / 0.026), 9.0)) - 0.5) * 0.7;
+      } else if (vRest.z > 1.66) {
+        float h = vRest.z - 1.70, peaks = abs(fract(r.x / 0.052) - 0.5) * 0.10;
+        foil = max(smoothstep(e, -e, abs(h - 0.035 + peaks) - 0.007), smoothstep(e, -e, abs(h - 0.150 + peaks) - 0.006));
+        vec2 g = vec2(r.x / 0.044, h / 0.056), k = floor(g + vec2(0.5 * mod(floor(g.y), 2.0), 0.0)), q = fract(g + vec2(0.5 * mod(floor(g.y), 2.0), 0.0)) - 0.5;
+        foil = max(foil, smoothstep(e * 14.0, -e * 14.0, abs(q.x) + 0.55 * abs(q.y) - 0.21) * step(0.19, h));
+        glint = vec2(hash(k) - 0.5, hash(k + 31.0) - 0.5) * 0.9;
+      }
+      metal = foil;
+      body = mix(body, PLATE, foil);
+    }
+  } else if (vSlot == ${SLOT.wool}) {
+    // locks: dark at the root, bleached at the tip, thinner and thinner until there is nothing
+    float strand = texture(uNoise, vec2(r.x * 9.0 + dice, r.y * 0.5)).w, thin = texture(uNoise, vec2(r.x * 21.0, r.y * 0.8 + 0.3)).w, tip = max(shade - 0.62, 0.0) / 0.38;
+    if (strand * 0.6 + thin * 0.4 < (0.16 + 0.56 * tip * tip) * step(0.01, tip) * detail) discard;
+    body *= (0.80 + 0.26 * strand + 0.18 * thin) * mix(0.30, 1.0, smoothstep(0.25, 0.90, shade));
+    body = mix(body, body * vec3(1.0, 0.92, 0.78), a.z * 0.8 * (1.0 - tip));
+    bend = vec2((strand - 0.5) * 0.8 + (thin - 0.5) * 0.7, (a.y - 0.5) * 0.3);
+    warm = 0.35; nap = 0.55;
+    shade = mix(0.45, 1.0, shade);
+  } else if (vSlot == ${SLOT.bare}) {
+    body *= 0.75 + 0.5 * b.z;
+    bend = (b.xy - 0.5) * 0.7;
+    gloss = 0.30; warm = 0.4;
+  } else if (vSlot == ${SLOT.eye}) {
+    // a wet dark ball with a window in it
+    vec3 over = normalize(cross(vec3(0.0, 0.0, 1.0), look) * 0.35 - look + vec3(0.0, 0.0, 0.55));
+    own = (uUp + uSunLight * 0.12 + lampsAt(vPos.xy * uWrap, up) * 2.5) * smoothstep(0.955, 0.985, dot(n, over)) * 0.9;
+    body = mix(body, vec3(0.10, 0.045, 0.018), smoothstep(0.80, 0.90, -dot(n, look)) * smoothstep(0.985, 0.95, -dot(n, look)));
+    gloss = 0.8;
+  } else if (vSlot == ${SLOT.pass}) {
+    // a card on a ribbon: mountains, a name nobody can read
+    float peak = 0.012 - abs(fract(r.x / 0.05 + 0.2) - 0.5) * 0.045;
+    body = mix(vec3(0.03, 0.22, 0.55), vec3(0.8), smoothstep(e, -e, r.y - peak));
+    body = mix(body, vec3(0.75, 0.05, 0.04), step(r.y, -0.030));
+    body = mix(body, vec3(0.05), step(abs(r.y + 0.015), 0.006) * step(0.5, fract(r.x / 0.008)) * 0.8);
+    gloss = 0.8;
+  } else if (vSlot == ${SLOT.suit} || vSlot == ${SLOT.trim}) {
+    // stiff cloth under pressure: broad folds, seams with stitches
+    float seam = smoothstep(0.004 + e, 0.001, abs(r.x));
+    bend = (a.xy - 0.5) * vec2(0.35, 0.70) + (b.xy - 0.5) * 0.07;
+    body *= (0.93 + 0.11 * a.z) * (1.0 - 0.35 * seam);
+    gloss = 0.12;
+    // the flag on the shoulder: the sky, the sun, an eagle under it
+    vec2 p = vec2(vRest.y, vRest.z - 1.300) / 0.048;
+    if (vRest.x < -0.24 && abs(p.x) < 1.0 && abs(p.y) < 0.56) {
+      float d = length(p - vec2(0.0, 0.10)), ray = d + 0.05 * step(0.5, fract(atan(p.y - 0.10, p.x + 1e-5) * 5.093));
+      float wing = abs(p.y + 0.20 - 0.34 * p.x * p.x) - 0.055 * (1.0 - abs(p.x) * 1.6);
+      body = mix(vec3(0.0, 0.33, 0.42), vec3(0.78, 0.52, 0.03), max(smoothstep(e * 21.0, -e * 21.0, ray - 0.27), smoothstep(e * 21.0, -e * 21.0, wing) * step(abs(p.x), 0.62)));
+    }
+  } else if (vSlot == ${SLOT.visor}) {
+    metal = 0.92; fine = 26.0; gloss = 1.0;
+  } else if (vSlot == ${SLOT.hose} || vSlot == ${SLOT.rubber}) {
+    body *= vSlot == ${SLOT.hose} ? 0.55 + 0.45 * smoothstep(0.1, 0.4, abs(fract(r.y / 0.016) - 0.5)) : 0.9 + 0.2 * a.z;
+    gloss = 0.35;
+  } else if (vSlot == ${SLOT.felt}) {
+    // white felt, dark horns sewn on the brim
+    body *= 0.90 + 0.18 * b.z;
+    bend = (b.xy - 0.5) * 0.35 + (a.xy - 0.5) * 0.3;
+    nap = 0.5;
+    body = mix(body, vec3(0.020, 0.018, 0.035), frieze(r - vec2(0.0, 0.006), 0.092, e));
+  } else if (vSlot == ${SLOT.chapan} || vSlot == ${SLOT.kamzol}) {
+    // velvet, and on it horns in gold or silver thread: along the hem and the opening, at the cuffs, on breast and back
+    bool sleeve = r.x > 5.0;
+    float round_ = who == 3 ? ${n(CHAPAN.round)} : ${n(KAMZOL.round)}, x = abs(r.x - 0.5 * round_), thread;
+    if (sleeve) thread = frieze(r - vec2(0.0, 0.006), 0.075, e);
+    else {
+      float edge = who == 3 ? 0.062 : 0.050, over = max(r.y - 0.125, 0.0);
+      thread = max(frieze(r - vec2(0.0, 0.008), 0.115, e), frieze(vec2(r.y, x - 0.008), edge, e) * step(0.125, r.y));
+      vec2 q = vec2(x - 0.142, r.y - (who == 3 ? 0.80 : 0.52)) / 0.062;
+      if (max(abs(q.x), abs(q.y)) < 1.0) thread = max(thread, horns(q, max(e / 0.062, 0.03)));
+      q = vec2(min(r.x, round_ - r.x), r.y - (who == 3 ? 0.76 : 0.50)) / 0.115;
+      if (max(abs(q.x), abs(q.y)) < 1.0) thread = max(thread, max(horns(q, max(e / 0.115, 0.02)), horns(vec2(q.x, -q.y - 0.9) * 1.5, 0.03)));
+    }
+    bend = (a.xy - 0.5) * vec2(0.9, 0.5) * (1.0 - thread) + (b.xy - 0.5) * 0.15;
+    body *= 0.75 + 0.5 * a.z;
+    metal = thread * 0.85;
+    glint = (b.xy - 0.5) * 1.3;
+    body = mix(body, who == 3 ? PLATE : vec3(0.62, 0.63, 0.66), thread);
+    nap = 1.0 - thread;
+  } else if (vSlot == ${SLOT.lacquer} || vSlot == ${SLOT.neck} || vSlot == ${SLOT.wood}) {
+    float grain = texture(uNoise, vec2(r.x * 14.0, r.y * 0.9 + dice)).w;
+    body *= 0.62 + 0.72 * grain;
+    gloss = 0.7;
+    if (vSlot == ${SLOT.lacquer} && r.x > 5.0) {
+      // the front of a dombra: a small hole, a carved band around it
+      float d = length(vec2(r.x - 10.0, r.y));
+      body = mix(body, vec3(0.012), smoothstep(0.0135 + e, 0.0135 - e, d));
+      body = mix(body, vec3(0.05, 0.018, 0.008), smoothstep(0.003 + e, 0.001, abs(d - 0.021)));
+    } else if (vSlot == ${SLOT.wood}) body = mix(body, body * 0.35, frieze(r, 0.045, e) * step(5.0, r.x));
+  } else if (vSlot == ${SLOT.dough}) {
+    // fried in oil: gold with darker cheeks
+    float brown = smoothstep(0.35, 0.75, b.z * 0.6 + a.w * 0.4);
+    body = mix(body, body * vec3(0.55, 0.36, 0.22), brown * 0.8) * mix(0.55, 1.0, shade);
+    bend = (b.xy - 0.5) * 0.5;
+    gloss = 0.35; warm = 0.5;
+  } else if (vSlot == ${SLOT.linen}) {
+    // white cotton; around the face and along its edge red, green and gold thread, r.y metres in from there
+    bend = (a.xy - 0.5) * vec2(0.22, 0.14);
+    body *= 0.94 + 0.09 * a.z;
+    float in_ = step(0.0, r.y) * step(r.y, 0.060);
+    float thread = max(frieze(vec2(r.x, r.y - 0.010), 0.044, e), smoothstep(0.0022 + e * 0.5, 0.0022 - e * 0.5, abs(r.y - 0.005))) * in_;
+    float hue = fract(floor(r.x / 0.0414) * 0.381);
+    body = mix(body, hue < 0.42 ? vec3(0.44, 0.022, 0.026) : hue < 0.72 ? vec3(0.46, 0.25, 0.03) : vec3(0.02, 0.17, 0.12), thread * 0.92);
+  } else if (vSlot == ${SLOT.gown} || vSlot == ${SLOT.sash} || vSlot == ${SLOT.string}) {
+    bend = (a.xy - 0.5) * vec2(0.40, 0.18);
+    body *= 0.90 + 0.18 * a.z;
+    if (vSlot == ${SLOT.sash}) {
+      body = mix(body, vec3(0.42, 0.028, 0.02), step(0.5, fract(r.y / 0.022 + 0.1 * sin(r.x * 60.0))) * 0.9 * detail);
+      gloss = 0.25;
+    } else if (vSlot == ${SLOT.gown}) {
+      // small flowers
+      vec2 g = r / 0.062 + vec2(floor(r.y / 0.062) * 0.5, 0.0), k = floor(g), q = fract(g) - 0.5 - 0.25 * vec2(hash(k) - 0.5, hash(k + 9.0) - 0.5);
+      float petals = length(q) - 0.17 - 0.05 * cos(5.0 * atan(q.y, q.x + 1e-5));
+      body = mix(body, mix(vec3(0.42, 0.05, 0.07), vec3(0.06, 0.20, 0.13), step(0.6, hash(k + 5.0))), smoothstep(0.03, -0.03, petals) * mix(0.75, 0.2, smoothstep(0.006, 0.03, e)));
+    }
+  } else if (vSlot == ${SLOT.coat} || vSlot == ${SLOT.low} || vSlot == ${SLOT.shoe} || vSlot == ${SLOT.ribbon} || vSlot == ${SLOT.top}) {
+    bend = (a.xy - 0.5) * vec2(0.55, 0.35);
+    body *= 0.80 + 0.40 * b.w;
+    gloss = vSlot == ${SLOT.shoe} ? 0.45 : 0.06;
+    nap = vSlot == ${SLOT.coat} ? 0.22 : 0.0;
+  } else if (vSlot == ${SLOT.hair} || vSlot == ${SLOT.beard}) {
+    float strand = texture(uNoise, vec2(r.x * 9.0 + dice * 5.0, r.y * 0.8)).w;
+    body *= 0.75 + 0.5 * strand;
+    bend.x = (strand - 0.5) * 0.5;
+    gloss = 0.14;
+  }
+  if (vRest.z < ${n(HAND.knuckle)} && abs(vRest.x) > 0.213 && vSlot == ${SLOT.skin}) {
+    // between the fingers
+    float gap = abs(fract((vRest.y - ${n(HAND.y)}) / 0.0185 + 0.5) - 0.5) * 0.0185;
+    body *= 1.0 - 0.62 * smoothstep(0.0028 + e * 0.5, 0.0006, gap) * smoothstep(${n(HAND.knuckle)}, 0.80, vRest.z) * (1.0 - smoothstep(0.004, 0.010, e));
+  }
+
+  // ---- light
+  vec3 side = cross(n, vec3(0.0, 0.0, 1.0));
+  side /= max(length(side), 0.05);
+  vec3 rise = cross(side, n), smooth_ = n;
+  n = normalize(n + (side * bend.x + rise * bend.y) * detail);
+  vec2 uv = vPos.xy * uWrap;
+  float key = shadowAt(vPos, smooth_) * cloudShade(vPos);
+  float open = shade * mix(0.62, 1.0, smoothstep(0.0, 1.1, up)) * corner(texture(uPlace, uv).b);
+  vec3 lamps = lampsAt(uv, up), to = vec3(0.0, 0.0, 1.0);
+    ${LAMPWARD}
+  vec3 c = body * (daylight(n, 0.9, key, open) + lamps * (0.30 + 0.80 * max(dot(n, to), 0.0)) * shade);
+  // the sun goes a little way into skin
+  float sun = dot(n, uSun), facing = clamp(-dot(look, n), 0.0, 1.0);
+  c += warm * body * vec3(0.55, 0.16, 0.09) * uSunLight * key * max(smoothstep(-0.35, 0.35, sun) - max(sun, 0.0), 0.0) * 0.30;
+  float rim = pow(1.0 - facing, 4.0);
+  vec3 away = reflect(look, n);
+  c += (skyColour(vec3(away.xy, max(away.z, 0.0))) * rim * 0.5 + uSunLight * key * pow(max(dot(away, uSun), 0.0), 24.0) * 0.35 + lamps * pow(max(dot(away, to), 0.0), 24.0) * 0.6) * gloss * shade;
+  // the pile of velvet, felt and fur stands on end and is bright where one looks along it
+  c += nap * (body * 1.5 + 0.012) * pow(1.0 - facing, 2.0) * (uUp * open + uSunLight * key * (0.25 + 0.75 * max(sun, 0.0)) + lamps);
+  if (metal > 0.0) {
+    vec3 m = normalize(smooth_ + side * glint.x + rise * glint.y);
+    away = reflect(look, m);
+    // no ray leaves through the thing itself
+    away = normalize(away + smooth_ * max(-dot(away, smooth_), 0.0) * 1.2);
+    vec3 ground = mix(vec3(0.13), SNOW * 0.8, snowAt(vPos.z, 0.5)) * (uUp + uSunLight * max(uSun.z, 0.0) * mix(0.35, 1.0, key) + lampsAt(uv, 0.0));
+    vec3 f = body + (1.0 - body) * pow(1.0 - clamp(-dot(look, m), 0.0, 1.0), 5.0);
+    vec3 seen = shown(away, uv, ground, fine) * mix(0.55, 1.0, shade);
+    // gold under a blue sky would be green: the eye knows better
+    seen = mix(seen, vec3(dot(seen, vec3(0.30, 0.48, 0.22))), 0.85 * (1.0 - body.b)) * f;
+    seen += f * uSunLight * key * (pow(max(dot(away, uSun), 0.0), fine * 14.0) * 5.0 + pow(max(dot(away, uSun), 0.0), fine * 1.5) * 0.30) * step(0.0, uSun.z);
+    seen += f * lamps * (0.18 + 0.9 * pow(max(dot(away, to), 0.0), fine));
+    c = mix(c, seen, metal);
+  }
   c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
   fragColour = vec4(air(c + own, vPos), 1.0);
 }

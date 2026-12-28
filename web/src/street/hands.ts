@@ -20,6 +20,8 @@ export class Hands {
   stick = { x: 0, y: 0 };
   /** how much closer the eyes look, 1..4 */
   zoom = 1;
+  /** nobody walks: the thumb on the left looks around like the other one */
+  still = false;
   /** set on every touch, click or key */
   onInput = () => {};
   /** a short tap, in 0..1 of the canvas */
@@ -67,7 +69,7 @@ export class Hands {
       if (!this.on) return;
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
-      const left = e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.4 && ![...held.values()].some((h) => h.role === 'stick');
+      const left = !this.still && e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.4 && ![...held.values()].some((h) => h.role === 'stick');
       held.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, time: e.timeStamp, far: 0, role: left ? 'stick' : 'look' });
       this.onInput();
     });

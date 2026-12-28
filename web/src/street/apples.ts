@@ -4,20 +4,9 @@
  */
 import { BufferAttribute, DoubleSide, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, type PerspectiveCamera, type RawShaderMaterial, Vector4 } from 'three';
 import type { City } from '../city/city.ts';
+import type { Eggs, Note } from '../eggs.ts';
 import { STREET } from './glsl.ts';
 import { spot } from './walk.ts';
-
-export type Kind = 'story' | 'fact' | 'joke';
-export interface Note {
-  id: string;
-  kind: Kind;
-  x: number;
-  y: number;
-  ru: [string, string];
-  kk: [string, string];
-  en: [string, string];
-  page: string | null;
-}
 
 /** What a vertex belongs to. */
 const [SKIN, WOOD, LEAF, FLESH] = [0, 1, 2, 3];
@@ -173,19 +162,16 @@ export interface Way {
   ready: (x: number, y: number) => boolean;
 }
 
-const KEY = 'apples';
-
 export class Apples {
-  notes: Note[] = [];
-  readonly eaten = new Set<string>();
+  private eggs: Eggs;
   private placed = new Set<string>();
   private lots: Lot[];
   private anchor = new Vector4();
   private city: City;
   private way: Way;
 
-  constructor(city: City, uniforms: Record<string, { value: unknown }>, way: Way, most = 40) {
-    [this.city, this.way] = [city, way];
+  constructor(city: City, uniforms: Record<string, { value: unknown }>, way: Way, eggs: Eggs, most = 40) {
+    [this.city, this.way, this.eggs] = [city, way, eggs];
     const material = Object.assign(city.material(VERTEX, FRAGMENT, { ...uniforms, uBlock: { value: this.anchor } }), { side: DoubleSide });
     this.lots = [WHOLE, CORE].map((profile, n) => {
       const { place, face, index } = shape(profile, n === 1);
@@ -203,15 +189,16 @@ export class Apples {
       city.scene.add(mesh);
       return { mesh, buffer };
     });
-    try {
-      for (const id of JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]) this.eaten.add(id);
-    } catch {} // storage is closed in some in-app browsers
+  }
+
+  get notes(): Note[] {
+    return this.eggs.written.notes;
   }
 
   /** The apples that are left, the nearest first. */
   left(x: number, y: number, reach = Infinity): { note: Note; d: number }[] {
     return this.notes
-      .filter((n) => !this.eaten.has(n.id))
+      .filter((n) => !this.eggs.found.has(n.id))
       .map((note) => ({ note, d: Math.hypot(note.x - x, note.y - y) }))
       .filter((n) => n.d < reach)
       .sort((a, b) => a.d - b.d);
@@ -228,16 +215,6 @@ export class Apples {
     return best;
   }
 
-  /** True when it was still whole. */
-  eat(note: Note): boolean {
-    if (this.eaten.has(note.id)) return false;
-    this.eaten.add(note.id);
-    try {
-      localStorage.setItem(KEY, JSON.stringify([...this.eaten]));
-    } catch {}
-    return true;
-  }
-
   update(camera: PerspectiveCamera): void {
     const p = camera.position;
     this.anchor.set(Math.round(p.x / 100) * 100, Math.round(p.y / 100) * 100, Math.round(p.z / 10) * 10, 0);
@@ -250,7 +227,7 @@ export class Apples {
         Object.assign(n, spot(way.room, n.x, n.y, 0.9, 1.1, 30));
         this.placed.add(n.id);
       }
-      const lot = this.eaten.has(n.id) ? 1 : 0;
+      const lot = this.eggs.found.has(n.id) ? 1 : 0;
       const { buffer } = this.lots[lot];
       if ((count[lot] + 1) * 4 > buffer.array.length) continue;
       (buffer.array as Float32Array).set([n.x - this.anchor.x, n.y - this.anchor.y, city.height(n.x, n.y) + HIGH - this.anchor.z, (i * 0.618) % 1], 4 * count[lot]++);

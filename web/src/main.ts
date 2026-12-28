@@ -1,6 +1,7 @@
 import { CALLED } from './called.ts';
 import { City, type House } from './city/city.ts';
 import { Climate, DAY_HOUR, nightHour, type When } from './city/climate.ts';
+import { Eggs, hourOf, type Wonder } from './eggs.ts';
 import { seasonOf } from './city/light.ts';
 import { load } from './city/load.ts';
 import { type Pose, Rig } from './city/rig.ts';
@@ -13,6 +14,7 @@ import { type Ground, type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
 import { standOf } from './street/sights.ts';
 import { browserTongue, date, decimal, number, TEXT, type Tongue, TONGUES } from './ui/text.ts';
+import { Hunt } from './ui/hunt.ts';
 import { type Found, Ui } from './ui/ui.ts';
 
 const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
@@ -25,6 +27,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
+const eggs = new Eggs(data);
 
 const remembered = (() => {
   try {
@@ -44,11 +47,13 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
   tongue: (t) => {
     ui.speak(t);
     outside.down?.speak();
+    if (!$tease.hidden) hunt.tease(true);
     try {
       localStorage.setItem('tongue', t);
     } catch {}
   },
   warm: () => void index().catch(() => {}),
+  started: () => hunt.tease(false),
   out: goOut,
   outSoon: () => void outside.load().catch(() => {}),
   sky: (to) => {
@@ -60,6 +65,18 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
   },
 });
 giveBack();
+const $tease = document.querySelector<HTMLElement>('#tease')!;
+const hunt = new Hunt(eggs, () => ui.text, () => ui.tongue, {
+  seek: () => (outside.stage === 'out' ? void outside.send((down) => down.leaveTour()) : goOut()),
+  show: (id) => void outside.send((down) => down.show(id)),
+  act: (deed) => {
+    if (deed !== 'sky') return void outside.send((down) => down.act(deed));
+    skied = true;
+    setClimate({ weather: 'storm' });
+    ui.weather(true);
+  },
+  speak: () => ui.speak(ui.tongue),
+});
 
 let view: View;
 try {
@@ -102,6 +119,19 @@ function setClimate(to: Partial<When>, seconds = 2.4): void {
   ui.switches(climate.day, smogOn);
   ui.climate(climate.when);
   remember();
+}
+/** What the visitor had before somebody showed them around. */
+let own: When | null = null;
+/** The light for a picture that is shown; null = back to their own. */
+function lit(show: NonNullable<Wonder['show']> | null): void {
+  if (!show) {
+    if (own) setClimate(own, 1.6);
+    own = null;
+    return;
+  }
+  own ??= { ...climate.when };
+  const season = show.season ?? own.season;
+  setClimate({ season, weather: show.weather ?? 'clear', hour: show.time ? hourOf(show.time, season) : own.hour }, 2);
 }
 function setDay(on: boolean): void {
   skied = true;
@@ -158,7 +188,12 @@ function index(): Promise<Search> {
   return indexing;
 }
 
+/** The word that calls everybody together. It is on no map: see content/wonders.json, `salute`. */
+const FEAST = /^(той|тои|мереке|toi|toy|mereke)$/i;
+const feast: Hit = { spot: null, x: 0, y: 0, number: null, names: { ru: 'Той!', kk: 'Той!', en: 'Toi!' }, former: null, also: null, houses: 0, score: 1, mark: 'feast' };
+
 function find(text: string): Hit[] | null {
+  if (FEAST.test(text.trim())) return [feast];
   if (!search) return null;
   // a landmark may come twice: under our name and under the one on the map
   const marks = new Set<string>();
@@ -173,6 +208,7 @@ function find(text: string): Hit[] | null {
 
 function choose(hit: Hit): void {
   ui.seen();
+  if (hit === feast) return void outside.send((down) => down.feast());
   const mark = city.marks.find((m) => m.id === hit.mark);
   if (mark) return select(city.markHouse(mark), null);
   if (hit.ground) return visit(hit, hit.ground);
@@ -413,7 +449,7 @@ function lighten(): void {
 // ------------------------------------------------------------ in the street
 
 const outside = new Outside({
-  city, rig, view, canvas, base: data, phone,
+  city, rig, view, canvas, base: data, phone, hidden: eggs,
   calm: () => calm.matches,
   text: () => ui.text,
   tongue: () => ui.tongue,
@@ -424,6 +460,8 @@ const outside = new Outside({
     release();
   },
   weather: () => ui.weather(),
+  lit,
+  eggs: () => void hunt.open(),
   winter: () => {
     skied = true;
     setClimate({ season: 'winter', weather: climate.when.weather === 'snow' ? 'snow' : 'clear' });
@@ -538,5 +576,5 @@ else {
   city.want = (t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y);
   city.pull();
   void open(link);
-  void city.addMarks().then(() => city.addSmallRoads()).then(() => index());
+  void city.addMarks().then(() => city.addSmallRoads()).then(() => index()).then(() => location.hash || hunt.tease(drifting));
 }

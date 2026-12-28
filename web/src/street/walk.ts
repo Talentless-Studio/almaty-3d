@@ -245,15 +245,23 @@ export class Handover {
   private from: Sight | null = null;
   private share = 1;
   private seconds = 1;
+  /** metres that it goes up on the way, over the roofs */
+  private rise = 0;
 
   get running(): boolean {
     return this.from !== null;
   }
 
-  start(c: PerspectiveCamera, seconds: number): void {
+  /** On the way through the air, not only from one pair of eyes to another. */
+  get flying(): boolean {
+    return this.from !== null && this.rise > 0;
+  }
+
+  start(c: PerspectiveCamera, seconds: number, rise = 0): void {
     this.from = seconds ? sightOf(c) : null;
     this.share = 0;
     this.seconds = seconds || 1;
+    this.rise = rise;
   }
 
   /** Call after the camera has been placed where it is going to be. */
@@ -263,6 +271,7 @@ export class Handover {
     const t = this.share * this.share * (3 - 2 * this.share);
     const { near, far } = c;
     c.position.lerpVectors(this.from.position, c.position, t);
+    c.position.z += this.rise * 4 * t * (1 - t);
     c.quaternion.slerpQuaternions(this.from.turn, c.quaternion.clone(), t);
     c.fov = this.from.fov + (c.fov - this.from.fov) * t;
     [c.near, c.far] = [near, far];

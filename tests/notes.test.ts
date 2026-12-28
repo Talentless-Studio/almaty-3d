@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildNotes } from '../builder/notes.ts';
 import { groundAt } from '../web/src/city/ground.ts';
+import { hourOf, suits, type Wonder } from '../web/src/eggs.ts';
 import { BLOCK } from '../web/src/street/plan.ts';
 import { sightsOf, type Stop } from '../web/src/street/sights.ts';
 import { blockAt, ground, index, json, marks } from './streets.ts';
 
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '..', 'content', name), 'utf8'));
-const [notes, tour, stands] = [read('notes.json'), read('tour.json'), read('stands.json')];
+const [notes, tour, stands, wonders, looks] = [read('notes.json'), read('tour.json'), read('stands.json'), read('wonders.json'), read('looks.json')];
 type Words = [string, string];
 interface Written {
   id: string;
@@ -19,10 +20,10 @@ interface Written {
   en: Words;
   source: [string, string] | string;
 }
-const all: Written[] = [...notes, ...tour];
+const all: Written[] = [...notes, ...tour, ...wonders.map((w: Written) => ({ ...w, kind: w.kind ?? (Array.isArray(w.source) ? 'fact' : 'joke') }))];
 
 test('the page gets the notes that are in content/', () => {
-  assert.deepEqual(json('notes.json'), JSON.parse(JSON.stringify(buildNotes(notes, tour, stands))));
+  assert.deepEqual(json('notes.json'), JSON.parse(JSON.stringify(buildNotes(notes, wonders, tour, stands, looks))));
 });
 
 test('every note is there in three languages, short enough for a phone', () => {
@@ -64,6 +65,35 @@ test('notes lie on the map, no two at one place', () => {
   const walkable = placed.filter((n) => known.has(`${Math.floor(n.x / 2000)}_${Math.floor(n.y / 2000)}`));
   assert.ok(walkable.length > placed.length * 0.9, `${walkable.length} of ${placed.length}`);
   for (const s of stops) assert.ok(known.has(`${Math.floor(s.x / 2000)}_${Math.floor(s.y / 2000)}`) && Math.abs(s.pitch) < 40, s.id);
+});
+
+test('every surprise has a riddle in three languages that does not give it away', () => {
+  for (const { id, riddle, ...said } of wonders as (Written & { riddle: Record<'ru' | 'kk' | 'en', string> })[]) {
+    for (const t of ['ru', 'kk', 'en'] as const) {
+      assert.ok(riddle[t].length > 30 && riddle[t].length <= 130, `${id} ${t}: ${riddle[t].length} characters`);
+      assert.ok(!riddle[t].includes(said[t][0]), `${id} ${t} says its title`);
+    }
+  }
+});
+
+test('whoever is shown is there at the time at which they are shown', () => {
+  for (const { id, when, show } of (json('notes.json') as { wonders: Wonder[] }).wonders) {
+    for (const own of ['winter', 'spring', 'summer', 'autumn'] as const) {
+      const { time, season = own } = { ...when, ...show };
+      const hour = time ? hourOf(time, season) : 14.5;
+      assert.ok(suits(when, { hour, season, weather: 'clear' }), `${id} in ${season} at ${hour.toFixed(1)}`);
+    }
+  }
+  // what is said about the night is not true at noon
+  assert.ok(!suits({ time: 'night' }, { hour: 13, season: 'summer', weather: 'clear' }));
+  assert.ok(!suits({ time: 'evening', season: 'winter' }, { hour: 17, season: 'summer', weather: 'clear' }));
+});
+
+test('there is a way to look at every apple', () => {
+  for (const n of (json('notes.json') as { notes: { id: string; look: number[] }[] }).notes) {
+    const [from, far, high] = n.look;
+    assert.ok(from >= 0 && from < 360 && far >= 2 && far <= 12 && high > 0.4 && high < 9, `${n.id}: ${n.look}`);
+  }
 });
 
 test('the tour leads beside the roads and not onto them', () => {

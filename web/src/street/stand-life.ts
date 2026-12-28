@@ -3,6 +3,7 @@
  *
  *   ?cars=0:1:-3:0:90:0.2,…      vehicles that drive: model:state:x:y:turned°:tone
  *   &folk=0.13:1:-1:0:180:1.3,…  people: look:size:x:y:turned°:metres a second; `folk=24` = so many, all different, in rows
+ *   &beasts=leopard:0:0:90:0:0,… name:x:y:turned°:metres a second:pose[:dice[:size]]
  *   &from=0.5&speed=1.3&turn=180 for the rows: the first look, how fast, where they look
  *   &eagle=0:0:0:1:0.3&high=30   heading:pitch:bank:how hard it beats its wings:place in the stroke, metres over the ground
  *   &birds=0:0:3:12,2:4:2:-3    x:y:metres to the edge:how many (less than nothing: mynas); &after=5 stops them after so many seconds, &fear=3
@@ -22,6 +23,7 @@ import type { BlockData } from './block.ts';
 import { Mold } from './mold.ts';
 import { Street } from './street.ts';
 import { Things } from './things.ts';
+import { BEAST, BEASTS, Beasts } from './beasts.ts';
 import { Birds, Eagle } from './birds.ts';
 import { Folk, PERSON } from './folk.ts';
 import { Treats } from './treats.ts';
@@ -64,6 +66,13 @@ if (people.length === 1 && people[0].length === 1) {
 }
 const folk = new Folk(city, null as never, street.uniforms);
 const walkers = new Float32Array(people.length * PERSON);
+
+const animals = Float32Array.from(list('beasts').flatMap(text => {
+  const [name, ...args] = text.split(':');
+  const [x = 0, y = 0, turn = 0, speed = 0, pose = 0, dice = 0.5, size = 1] = args.map(Number);
+  return [x, y, Z, turn * Math.PI / 180, size, BEASTS.findIndex(b => b === name), 0, speed, pose, dice];
+}));
+const beasts = animals.length ? new Beasts(city, street.uniforms) : null;
 
 const soars = asked.get('eagle')?.split(':').map(Number);
 const eagle = soars ? new Eagle(city, street.uniforms) : null;
@@ -136,6 +145,8 @@ function draw(now: number): void {
   underneath.draw(Float32Array.from(under), under.length / UNDER);
   people.forEach(([look_, size = 1, x = 0, y = 0, turn = 180, speed = 0], i) => walkers.set([x, y, Z, (turn * Math.PI) / 180, size, look_, 3 + i * 0.37 + time * (speed || 0.2), speed], i * PERSON));
   folk.draw(walkers, people.length);
+  for (let i = 0; i < animals.length; i += BEAST) animals[i + 6] = time * animals[i + 7];
+  beasts?.draw(animals, animals.length / BEAST);
   if (birds) {
     if (asked.has('after')) {
       for (; lived < number('after', 0); lived += 1 / 60) {

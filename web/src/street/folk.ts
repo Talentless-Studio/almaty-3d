@@ -2,14 +2,15 @@
 import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type RawShaderMaterial, type Scene } from 'three';
 import type { City } from '../city/city.ts';
 import { BODIES, DOGS, EXTRAS, FAR, type FigureData, HEADS } from './folk-body.ts';
-import { FOLK_FRAGMENT, FOLK_VERTEX, STRIDE, TREAD_FRAGMENT, TREAD_VERTEX } from './folk-glsl.ts';
+import { FOLK_FRAGMENT, FOLK_VERTEX, GUEST_FRAGMENT, STRIDE, TREAD_FRAGMENT, TREAD_VERTEX } from './folk-glsl.ts';
+import { type Guest, guestBody, GUESTS, MANNERS } from './folk-guests.ts';
 import type { Shadows } from './shadows.ts';
 import { laid } from './vehicle-ground.ts';
 
 /**
  * x, y, z of the feet, turned clockwise from north, size (1 = grown up; less than nothing = sits,
  * then x, y, z is the ground under the hips), look 0..1 (who it is and what they wear; from 1 on
- * a dog), metres walked so far, metres a second
+ * a dog, from 10 on a guest: 10 + the index in GUESTS), metres walked so far, metres a second
  */
 export const PERSON = 8;
 
@@ -19,7 +20,8 @@ const MOST = 40;
 const TREAD = 110;
 
 const FIGURES = { ...BODIES, ...HEADS, ...EXTRAS, ...DOGS, farTrousers: FAR.trousers, farCoat: FAR.coat, farSkirt: FAR.skirt };
-type Name = keyof typeof FIGURES;
+type Name = keyof typeof FIGURES | Guest | `far ${Guest}`;
+const isGuest = (name: Name): name is Guest | `far ${Guest}` => !(name in FIGURES);
 
 type Colour = readonly [number, number, number];
 /** weight, colour */
@@ -42,7 +44,7 @@ const BAGS: Palette = [[34, BLACK], [16, COAL], [12, NAVY], [10, [0.1, 0.052, 0.
 const SHOPS: Palette = [[45, WHITE], [20, [0.5, 0.33, 0.17]], [12, [0.04, 0.3, 0.12]], [12, [0.48, 0.05, 0.04]], [11, [0.55, 0.42, 0.04]]];
 const FURS: Palette = [[30, [0.3, 0.19, 0.09]], [24, [0.025, 0.021, 0.019]], [18, [0.42, 0.37, 0.3]], [16, [0.13, 0.075, 0.04]], [12, [0.2, 0.19, 0.18]]];
 
-/** What an arm does, for the shader: 0 swings, 1 holds a phone, 2 an umbrella, 3 hand in the pocket, 4 carries something, 5 folded, 6 on a stick. */
+/** What an arm does, for the shader: 0 swings, 1 holds a phone, 2 an umbrella, 3 hand in the pocket, 4 carries something, 5 folded, 6 on a stick, 7 waves, 8 one side of a dish, 9 leads somebody by a rope. */
 const ARMS = { swing: 0, phone: 1, umbrella: 2, pocket: 3, load: 4, folded: 5, stick: 6 } as const;
 type Arm = keyof typeof ARMS;
 
@@ -186,8 +188,16 @@ function personOf(look: number, child: boolean, season: Season, rain: boolean, s
   };
 }
 
+/** They never change: neither with the season nor with the light. */
+const guests = GUESTS.map((name, i): Somebody => {
+  const { knees, stoop, nod, arms, wide, old, does, tall, cloth } = MANNERS[name];
+  const ink: Somebody['ink'] = [i, stoop, nod, arms];
+  return { near: [name], far: `far ${name}`, ink, inkFar: ink, kind: [knees, 1 + wide / 0.13, does[2] + 10 * does[3] + 100 * does[0] + 1000 * does[1], old], dice: 0.31 + 0.07 * i, tall, waits: [], walks: [], cloth, dog: null };
+});
+
 /** Metres a second somebody walks by themselves, neither in a hurry nor idle. */
 export function pace(look: number, size: number): number {
+  if (look >= 10) return MANNERS[GUESTS[Math.floor(look) - 10]].pace;
   if (look >= 1) return 1.7;
   const who = personOf(look, size < 0.88, 'between', false, false);
   return 1.3 * Math.sqrt(size) * (1 - 0.32 * who.kind[3]) * (0.93 + 0.14 * who.dice);
@@ -245,6 +255,7 @@ export class Swarm {
 export class Folk {
   private city: City;
   private material: RawShaderMaterial;
+  private rare: RawShaderMaterial;
   private swarms = new Map<Name, Swarm>();
   private treads: Swarm;
   private known = new Map<number, Somebody>();
@@ -258,6 +269,7 @@ export class Folk {
   constructor(city: City, _shadows: Shadows, uniforms: Record<string, { value: unknown }>) {
     this.city = city;
     this.material = Object.assign(city.material(FOLK_VERTEX, FOLK_FRAGMENT, uniforms), { side: DoubleSide });
+    this.rare = Object.assign(city.material(FOLK_VERTEX, GUEST_FRAGMENT, uniforms, { GUEST: '' }), { side: DoubleSide });
     this.treads = new Swarm(city.scene, laid(city.material(TREAD_VERTEX, TREAD_FRAGMENT, uniforms)), 1.7, ['aSpot', 'aGait', 'aTread'], (g) => {
       g.setAttribute('aCorner', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
       g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -267,8 +279,9 @@ export class Folk {
   private swarm(name: Name): Swarm {
     let s = this.swarms.get(name);
     if (!s) {
-      const f: FigureData = FIGURES[name]();
-      s = new Swarm(this.city.scene, this.material, 0.45, ['aSpot', 'aGait', 'aInk', 'aKind'], (g) => {
+      const guest = isGuest(name);
+      const f: FigureData = guest ? guestBody(name.replace('far ', '') as Guest, !name.startsWith('far')) : FIGURES[name]();
+      s = new Swarm(this.city.scene, guest ? this.rare : this.material, 0.45, ['aSpot', 'aGait', 'aInk', 'aKind'], (g) => {
         g.setAttribute('aPlace', new BufferAttribute(f.place, 3));
         g.setAttribute('aFace', new BufferAttribute(f.face, 4));
         g.setAttribute('aBone', new BufferAttribute(f.bone, 4));
@@ -281,6 +294,7 @@ export class Folk {
   }
 
   private somebody(look: number, size: number): Somebody {
+    if (look >= 10) return guests[Math.floor(look) - 10];
     const key = Math.abs(size) < 0.88 ? -look - 1 : size < 0 ? look + 10 : look;
     let who = this.known.get(key);
     if (!who) {
@@ -309,7 +323,7 @@ export class Folk {
       const [x, y, z, turn, size, look, walked, speed] = [list[k], list[k + 1], list[k + 2], list[k + 3], list[k + 4], list[k + 5], list[k + 6], list[k + 7]];
       const who = this.somebody(look, size);
       const far = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
-      const close = far < this.close;
+      const close = far < (look < 10 ? this.close : CLOSE);
       near += Number(close);
       row[0] = x - ax;
       row[1] = y - ay;

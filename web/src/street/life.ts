@@ -61,6 +61,8 @@ export class Life {
   private honked = 0;
   /** somebody sits in the visitor's car: its lamps are on */
   driven = false;
+  /** whoever is there besides the crowd, PERSON numbers each: see wonders.ts */
+  guests: number[] = [];
 
   constructor(city: City, shadows: Shadows, uniforms: Record<string, { value: unknown }>, car: Kind, fetch: Life['fetch'], options: LifeOptions) {
     [this.city, this.fetch] = [city, fetch];
@@ -167,7 +169,10 @@ export class Life {
     crowd.dry = !this.wet && city.uniforms.uGrass.value.w > 700;
     crowd.step(Math.min(dt, 0.1), x, y, full * (1 - 0.55 * this.wet), visitor && visitor.long > 1 ? 2.9 : 1.5);
     for (let k = 0; k < crowd.count; k++) crowd.list[k * PERSON + 2] = city.height(crowd.list[k * PERSON], crowd.list[k * PERSON + 1]);
-    this.folk.draw(crowd.list, crowd.count);
+    // the birds are afraid of guests as well
+    const people = crowd.count + this.guests.length / PERSON;
+    crowd.list.set(this.guests, crowd.count * PERSON);
+    this.folk.draw(crowd.list, people);
 
     // at night they sleep under the roofs
     const awake = Number(city.uniforms.uSun.value.z > 0);
@@ -177,6 +182,6 @@ export class Life {
     }
     // an eagle frightens them from far away, a car more than somebody on foot
     this.birds.fear = visitor ? (visitor.long > 1 ? 7 : 3) : 12;
-    this.birds.update(camera, dt, crowd.list, crowd.count);
+    this.birds.update(camera, dt, crowd.list, people);
   }
 }
