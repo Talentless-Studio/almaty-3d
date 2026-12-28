@@ -77,6 +77,8 @@ export interface Text {
   controls: string;
   sources: string;
   code: string;
+  /** the same link in the corner of the map, where there is little room */
+  codeShort: string;
   canvas: string;
   // ---- in the streets
   goOut: string;
@@ -235,6 +237,7 @@ export const TEXT: Record<Tongue, Text> = {
     controls: 'Нажми на дом, чтобы узнать адрес. Два пальца вверх или вниз наклоняют камеру, правая кнопка мыши поворачивает.',
     sources: 'Рельеф',
     code: 'Код и данные на GitHub',
+    codeShort: 'Код на GitHub',
     canvas: 'Трёхмерная карта Алматы. Стрелки двигают, Q и E поворачивают, R и F наклоняют, плюс и минус приближают.',
     goOut: 'Выйти на улицу',
     goThere: 'Выйти к дому',
@@ -378,6 +381,7 @@ export const TEXT: Record<Tongue, Text> = {
     controls: 'Мекенжайын білу үшін үйді бас. Екі саусақпен жоғары не төмен сырғытсаң, камера еңкейеді, ал тінтуірдің оң жақ батырмасын басып тұрып бұруға болады.',
     sources: 'Жер бедері',
     code: 'Код пен деректер GitHub-та',
+    codeShort: 'Коды GitHub-та',
     canvas: 'Алматының үш өлшемді картасы. Көрсеткі пернелер жылжытады, Q мен E бұрады, R мен F еңкейтеді, плюс пен минус жақындатады.',
     goOut: 'Көшеге шығу',
     goThere: 'Үйдің қасына бару',
@@ -521,6 +525,7 @@ export const TEXT: Record<Tongue, Text> = {
     controls: 'Tap a house to see its address. Two fingers up or down tilt the camera, the right mouse button turns it.',
     sources: 'Terrain',
     code: 'Code and data on GitHub',
+    codeShort: 'Code on GitHub',
     canvas: 'A three-dimensional map of Almaty. Arrows move, Q and E turn, R and F tilt, plus and minus zoom.',
     goOut: 'Step outside',
     goThere: 'Go to the house',
