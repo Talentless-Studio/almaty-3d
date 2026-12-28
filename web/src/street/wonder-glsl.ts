@@ -10,7 +10,7 @@ type Is = Record<(typeof STUFF)[number], string>;
 export const GHOST = { plain: 0, right: 1, left: 2, cab: 3, front: 4, rear: 5, roof: 6, seat: 7, strap: 8, ceiling: 9, tube: 10, wheel: 11, lamp: 12, floor: 13 } as const;
 export const SAUCER = { hull: 0, belly: 1, collar: 2, dome: 3, hatch: 4, lamp: 5 } as const;
 export const BEAST = { neck: 0, eye: 1, hump: 2, tail: 3 } as const;
-/** Up to `halo` they always look at whoever looks at them; their normal says how large they are, in units of 4 m. */
+/** Up to `halo` they always look at whoever looks at them; their normal says how far they reach to each side, in units of 4 m. */
 export const GLARE = { mist: 0, flare: 1, spark: 2, runner: 3, mote: 4, halo: 5, beam: 6, road: 7, wire: 8, shaft: 9, pool: 10, foam: 11 } as const;
 /** Metres from the ground to the saucer, from its middle down to its hatch and out to its lamps, how many of those there are; half of the width of the light in the hatch and on the ground. */
 export const HOVER = { high: 16, hatch: 1.4, ring: 6.35, lamps: 24, narrow: 1.35, wide: 4.6 } as const;
@@ -71,7 +71,7 @@ export const WONDER_LAST = (is: Is): string => /* glsl */ `
     // a lamp dazzles only those it looks at
     if (part == ${GLARE.flare}) vTone.rgb *= 0.12 + 0.88 * smoothstep(-0.1, 0.9, dot(back_, vec3(s, c, 0.0)));
     if (part == ${GLARE.runner}) vTone.rgb = runner(floor(aTone.r * 255.0 + 0.5)) * (0.45 + 0.55 * smoothstep(-0.2, 0.7, dot(back_.xy, normalize(p.xy - aSpot.xy + 1e-4))));
-    if (part == ${GLARE.mote}) vTone.rgb = vec3(smoothstep(0.0, 0.06, risen) * smoothstep(1.0, 0.75, risen));
+    if (part == ${GLARE.mote}) vTone.r = smoothstep(0.0, 0.06, risen) * smoothstep(1.0, 0.75, risen);
     if (part == ${GLARE.halo} && aPlace.z < 0.0) vTone.rgb *= smoothstep(0.0, 0.9, -back_.z);
     // light on the ground lies a little nearer to the eye than the ground, which is never quite flat
     if (part == ${GLARE.road} || part >= ${GLARE.pool}) {
@@ -279,6 +279,11 @@ const SAUCERY = /* glsl */ `
       eye = vec2(0.86 * eye.x + 0.5 * eye.y, 0.86 * eye.y - 0.5 * eye.x);
       being = mix(being, vec3(0.006, 0.008, 0.010), filled((length(eye / vec2(0.105, 0.062)) - 1.0) * 0.062, soft) * step(0.03, abs(sin(uTime * 0.37))));
       being += vec3(1.0) * filled(length(eye - vec2(-0.02, 0.026)) - 0.014, soft) * head;
+      // and wears a skullcap from the Green Bazaar: velvet with a gold zigzag
+      vec2 cap = h - vec2(0.0, 0.18);
+      float hat = filled(max((length(cap / vec2(0.262, 0.185)) - 1.0) * 0.185, -cap.y - cap.x * cap.x * 0.5), soft), zigzag = lined(cap.y - 0.030 - 0.045 * abs(fract(cap.x * 11.0) * 2.0 - 1.0), 0.010, soft);
+      being = mix(being, mix(vec3(0.300, 0.020, 0.045) * (0.8 + 1.5 * max(cap.y, 0.0)), vec3(1.0, 0.62, 0.17) * 0.9, max(zigzag, lined(cap.y - 0.008 + cap.x * cap.x * 0.5, 0.008, soft))), hat);
+      who = max(who, hat);
       inside = mix(inside, being, who);
       vec3 back = reflect(look, n);
       float f = 0.04 + 0.96 * pow(clamp(1.0 - facing, 0.0, 1.0), 5.0);
@@ -353,9 +358,9 @@ const BEASTLY = /* glsl */ `
     body_ = mix(body_, vec3(0.110, 0.200, 0.075), spot * 0.55 * smoothstep(0.08, 0.3, under_));
     body_ = mix(body_, vec3(0.330, 0.355, 0.190), pale_);
     // folds where the skin bends, warts where it does not
-    float fold = sin(r.y * 46.0 + (a.w - 0.5) * 9.0) * smoothstep(0.012, 0.004, e);
-    body_ *= 1.0 - 0.16 * pale_ * smoothstep(0.2, 1.0, fold);
-    m = normalize(m + vec3(b.x - 0.5, b.y - 0.5, a.y - 0.5) * 0.34 * (1.0 - 0.5 * pale_) + vec3(0.0, 0.0, 0.10) * fold * (0.35 + 0.65 * pale_));
+    float fold = sin(r.y * 41.0 + (a.z - 0.5) * 3.5 + under_ * under_ * 1.5) * smoothstep(0.014, 0.005, e);
+    body_ *= 1.0 - 0.11 * pale_ * smoothstep(-0.2, 1.0, fold);
+    m = normalize(m + vec3(b.x - 0.5, b.y - 0.5, a.y - 0.5) * 0.34 * (1.0 - 0.5 * pale_) + vec3(0.0, 0.0, 0.12) * fold * (0.15 + 0.85 * pale_));
     if (part == ${BEAST.neck} && r.y > -0.9) {
       // it smiles: metres from the line of its mouth, which goes up at the corners
       float half_ = mix(0.42, 0.62, smoothstep(-0.2, -0.65, r.y));
@@ -367,11 +372,11 @@ const BEASTLY = /* glsl */ `
     }
     if (eye > 0.5) {
       // a dark eye that is always on us, under a heavy lid that closes now and then
-      float shut = smoothstep(0.93, 0.97, sin(uTime * 0.83) * 0.5 + 0.5 * sin(uTime * 2.17 + 1.0) + 0.25), lid = max(smoothstep(0.50, 0.58, n.z + shut * 1.6), smoothstep(0.62, 0.70, -n.z));
-      vec3 iris = mix(vec3(0.200, 0.085, 0.018), vec3(0.42, 0.24, 0.05), smoothstep(0.86, 0.66, facing));
-      vec3 ball_ = mix(vec3(0.42, 0.40, 0.32), iris, smoothstep(0.56, 0.62, facing));
-      ball_ = mix(ball_, vec3(0.004), smoothstep(0.83, 0.87, facing));
-      body_ = mix(ball_, mix(vec3(0.045, 0.105, 0.050), vec3(0.02, 0.05, 0.03), smoothstep(0.62, 0.5, n.z)), lid);
+      float shut = smoothstep(0.93, 0.97, sin(uTime * 0.83) * 0.5 + 0.5 * sin(uTime * 2.17 + 1.0) + 0.25), lid = max(smoothstep(0.60, 0.67, n.z + shut * 1.6), smoothstep(0.70, 0.77, -n.z));
+      vec3 iris = mix(vec3(0.030, 0.012, 0.004), vec3(0.200, 0.095, 0.022), smoothstep(0.86, 0.60, facing));
+      vec3 ball_ = mix(vec3(0.150, 0.130, 0.085), iris, smoothstep(0.36, 0.46, facing));
+      ball_ = mix(ball_, vec3(0.003), smoothstep(0.74, 0.79, facing));
+      body_ = mix(ball_, mix(vec3(0.045, 0.105, 0.050), vec3(0.016, 0.040, 0.024), smoothstep(0.74, 0.62, abs(n.z + shut * 1.6))), lid);
       m = n;
       wet_ = 2.0 * (1.0 - lid) + lid;
     }
@@ -386,7 +391,7 @@ const BEASTLY = /* glsl */ `
     c = mix(c, around(back, lamps), f * (0.75 + 0.25 * soaked) * smoothstep(-0.5, 0.1, back.z));
     c += uSunLight * key * wet_ * (pow(glance, 160.0) * 1.5 + pow(glance, 26.0) * 0.07) + uMoonLight * wet_ * pow(max(dot(back, uMoon), 0.0), 60.0) * 1.6 + lamps * wet_ * 0.5 * pow(max(back.z, 0.0), 24.0);
     // the glint that makes an eye alive
-    if (eye > 0.5) c += (uUp * 1.6 + lamps * 2.0 + 0.02) * smoothstep(0.955, 0.985, dot(n, normalize(vec3(0.0, 0.0, 0.42) - look + 0.28 * vec3(look.y, -look.x, 0.0)))) * step(n.z, 0.52);
+    if (eye > 0.5) c += (uUp * 1.6 + lamps * 2.0 + 0.02) * smoothstep(0.955, 0.985, dot(n, normalize(vec3(0.0, 0.0, 0.42) - look + 0.28 * vec3(look.y, -look.x, 0.0)))) * step(n.z, 0.62);
     c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
     fragColour = vec4(air(c, vPos), 1.0);
     return;`;
@@ -433,7 +438,7 @@ const LUMINOUS = /* glsl */ `
       light = vTone.rgb * a * a * a * 0.30 * mix(2.0, 1.0, uNight);
     } else if (part == ${GLARE.mote}) {
       float a = max(1.0 - d * d, 0.0);
-      light = ${RAY} * vTone.r * a * a * 1.5 * power * there;
+      light = ${RAY} * vTone.r * a * a * (1.2 + 2.0 * step(0.75, hash(vec2(floor(uTime * 7.0 + vTone.g * 40.0), vTone.g * 255.0)))) * power * there;
     } else if (part == ${GLARE.shaft}) {
       // r.x = around it, r.y = 0 at the hatch .. 1 far under the ground
       float edge = clamp(abs(dot(look, n)), 0.0, 1.0), streaks = textureLod(uNoise, vec2(r.x * 2.0 + uTime * 0.02, r.y * 0.11), 0.0).z, dust = textureLod(uNoise, vec2(r.x * 3.0 - uTime * 0.03, z * 0.045 - uTime * 0.05), 0.0).w;
