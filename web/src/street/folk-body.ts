@@ -7,7 +7,7 @@
 export const SLOT = {
   skin: 0, face: 1, top: 2, low: 3, shoe: 4, hair: 5, extra: 6, puff: 7, dark: 8, light: 9, print: 10, denim: 11, fur: 12, brolly: 13,
   gold: 14, plaques: 15, hide: 16, sheath: 17, wool: 18, bare: 19, eye: 20, pass: 21, ribbon: 22, suit: 23, trim: 24, visor: 25, steel: 26, hose: 27, rubber: 28, felt: 29, chapan: 30, sash: 31, lacquer: 32, neck: 33,
-  boot: 34, coat: 35, shadow: 36, linen: 37, kamzol: 38, silver: 39, gown: 40, wood: 41, dough: 42, beard: 43, string: 44,
+  boot: 34, coat: 35, linen: 36, kamzol: 37, silver: 38, gown: 39, wood: 40, dough: 41, string: 42,
 } as const;
 export type Slot = keyof typeof SLOT;
 

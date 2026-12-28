@@ -615,24 +615,37 @@ float frieze(vec2 r, float h, float e) {
   float soft = max(e * 2.0 / h, 0.03), line = smoothstep(0.045 + soft * 0.5, 0.045 - soft * 0.5, abs(abs(r.y / h - 0.5) - 0.44));
   return mix(max(horns(p * 1.04, soft) * step(abs(r.y / h - 0.5), 0.40), line), 0.42, smoothstep(0.20, 0.60, soft)) * step(0.0, r.y) * step(r.y, h);
 }
-/** Plaques sewn on in rows, the tip of each up, every one a small pyramid that does not lie quite flat. Gives how much of it is metal; bend = the slope of what one sees. */
-float plaques(vec2 r, vec2 size, float e, out vec2 bend) {
+/** How high a goldsmith has driven the sheet: a row of horns on a band (r.x from 20 on), one pair in a frame on a plaque (around 30). */
+float stamped(vec2 r, float e) {
+  if (r.x < 25.0) return frieze(vec2(r.x - 20.0, r.y), 0.035, max(e, 0.002));
+  vec2 p = vec2(r.x - 30.0, r.y) / 0.0225;
+  return max(horns(p * 1.12, max(e * 40.0, 0.14)), smoothstep(0.86, 0.98, max(abs(p.x), abs(p.y))));
+}
+/**
+ * Plaques sewn on in rows like scales: each with a straight lower edge, its tip under the row above,
+ * a small pyramid that does not lie quite flat. Gives how much of it is metal; bend = the slope of
+ * what one sees, deep = how much light the row above leaves it.
+ */
+float plaques(vec2 r, vec2 size, float e, out vec2 bend, out float deep) {
   // far away several melt into one, so that they go on glinting
-  float many = exp2(ceil(max(log2(e * 2.4 / size.x), 0.0)));
+  float many = exp2(ceil(max(log2(e * 1.8 / size.x), 0.0))), melt = smoothstep(0.28, 0.55, e / size.x);
   vec2 g = r / (size * many);
   float row = floor(g.y);
   g.x += 0.5 * mod(row, 2.0);
   vec2 k = vec2(floor(g.x), row), q = vec2(fract(g.x) - 0.5, fract(g.y)), tilt = vec2(hash(k + 40.0), hash(k + 77.0)) - 0.5;
-  float soft = e / (size.x * many) * 0.7, side = (0.485 * (1.0 - (q.y - 0.05) / 0.93) - abs(q.x)) * 0.89, low = q.y - 0.05;
-  bend = tilt * vec2(0.85, 0.75) + (low < side ? vec2(0.0, -0.40) : vec2(sign(q.x) * 0.42, 0.20)) * smoothstep(0.24, 0.20, min(side, low));
-  return mix(smoothstep(-soft, soft, min(side, low)), 0.62, step(1.5, many));
+  float soft = e / (size.x * many) * 0.7, side = min(0.475, 0.52 * (1.20 - q.y)) - abs(q.x), low = q.y - 0.02;
+  bend = tilt * vec2(0.80, 0.75) + (low * 1.2 < side ? vec2(0.0, -0.45) : vec2(sign(q.x) * 0.40, 0.18)) * smoothstep(0.26, 0.21, min(side, low * 1.2));
+  bend *= mix(1.0, 0.7, melt);
+  deep = mix(1.0 - 0.6 * smoothstep(0.62 - soft, 1.0, q.y), 0.50, melt);
+  return mix(smoothstep(-soft, soft, min(side, low)), 0.66, melt);
 }
 /** What metal and glass show in a direction: the sky, houses and trees along the horizon, the ground, and the lamps eight metres up, wherever in the street they hang. */
 vec3 shown(vec3 d, vec2 uv, vec3 ground, float fine) {
   vec3 sky = skyColour(vec3(d.xy, max(d.z, 0.03)));
   float roofs = 0.16 + 0.20 * sin(d.x * 7.0 + 1.0) * sin(d.y * 5.0) + 0.08 * sin(d.x * 23.0 + d.y * 17.0);
-  vec3 c = mix(sky, ground * 1.3 + uUp * 0.10, 0.75 * smoothstep(0.10, -0.06, d.z - roofs));
-  c = mix(ground, c, smoothstep(-0.14, 0.05, d.z));
+  // houses and trees are darker than the sky above and the ground before them
+  vec3 c = mix(sky, ground * 0.40 + uUp * 0.03, smoothstep(0.5, -0.5, (d.z - roofs) * fine * 0.55));
+  c = mix(ground, c, smoothstep(-0.9, 0.1, d.z * fine * 0.45));
   if (uNight > 0.0) {
     vec3 lane = lampsAt(uv + d.xy / max(d.z, 0.16) * 7.0 * uWrap, 0.0);
     float x = clamp(max(lane.r, max(lane.g, lane.b)) * 0.85, 0.0, 1.0);
@@ -658,25 +671,48 @@ void main() {
       ${GUEST_FACE}
     }
   } else if (vSlot == ${SLOT.plaques}) {
-    float tall = r.y;
-    metal = plaques(r, vec2(0.036, 0.033), e, glint);
-    vec3 hide = vec3(0.150, 0.0085, 0.0075) * (0.7 + 0.6 * a.z);
+    float deep;
+    metal = plaques(r, vec2(0.030, 0.0275), e, glint, deep);
+    vec3 hide = vec3(0.060, 0.0060, 0.0048) * (0.6 + 0.8 * a.z);
     // rows of square plaques along the seams: down the front, around the neck, along hem and cuffs
     float x = abs(vRest.x), front = step(0.0, vRest.y) * step(0.55, vRest.z) * step(x, 0.18);
     float vee = max(vRest.z - 1.285, 0.0) * 0.42, seam = min(abs(x - vee) - 0.0165, 9.0) * front + 9.0 * (1.0 - front);
     seam = min(seam, abs(r.y - 0.016) - 0.016);
     if (seam < 0.0) {
-      vec2 g = vec2((seam > abs(r.y - 0.016) - 0.0161 ? r.x : vRest.z) / 0.024, 0.0);
-      float gap = abs(fract(g.x) - 0.5) * 0.024;
-      metal = smoothstep(0.0115 + e * 0.5, 0.0115 - e * 0.5, gap) * smoothstep(0.0, -0.002 - e * 0.5, seam);
-      glint = vec2(hash(vec2(floor(g.x), 3.0)) - 0.5, hash(vec2(floor(g.x), 8.0)) - 0.5) * 0.6 + (a.xy - 0.5) * 0.4;
+      // each with a boss in the middle
+      bool level = seam > abs(r.y - 0.016) - 0.0161;
+      float run = (level ? r.x : vRest.z) / 0.024, k = floor(run);
+      vec2 p = vec2(level ? r.y - 0.016 : (x - vee) * sign(vRest.x), (run - k - 0.5) * 0.024) / vec2(0.016, 0.012);
+      metal = smoothstep(1.0 + e * 60.0, 0.94 - e * 40.0, max(abs(p.x), abs(p.y)));
+      p *= smoothstep(0.80, 0.68, length(p)) * 0.85;
+      glint = (level ? p.yx : p) + (vec2(hash(vec2(k, 3.0)), hash(vec2(k, 8.0))) - 0.5) * 0.6;
+      deep = 1.0;
+    } else if (front > 0.5 && x < vee) {
+      // a shirt in the opening
+      metal = 0.0;
+      deep = 0.8;
     }
+    shade *= deep;
     body = mix(hide, body, metal);
     fine = 5.0;
   } else if (vSlot == ${SLOT.gold} || vSlot == ${SLOT.silver} || vSlot == ${SLOT.steel}) {
     // beaten by hand, all but the steel
     float hammered = vSlot == ${SLOT.steel} ? 0.15 : 0.9;
-    glint = ((b.xy - 0.5) * 0.9 + (a.xy - 0.5) * 0.6) * hammered * detail;
+    glint = ((b.xy - 0.5) * 0.45 + (a.xy - 0.5) * 0.35) * hammered * detail;
+    if (r.x > 19.5) {
+      float d = max(e, 0.0012), h = stamped(r, e), near = 1.0 - smoothstep(0.003, 0.008, e);
+      glint = glint * 0.6 + (vec2(h) - vec2(stamped(r + vec2(d, 0.0), e), stamped(r + vec2(0.0, d), e))) * 1.1 * near;
+      shade *= mix(1.0, 0.55 + 0.45 * h, near);
+    } else if (r.x > 4.5 && r.x < 9.5) {
+      // a torque: three coils of a thick wire
+      float coil = fract(r.y / 0.0127) - 0.5, near = 1.0 - smoothstep(0.004, 0.010, e);
+      glint += vec2(0.0, coil * 2.2 * near);
+      shade *= mix(1.0, 1.0 - 0.75 * smoothstep(0.36, 0.5, abs(coil)), near);
+    } else if (r.x > 9.5) {
+      // barbs on both sides of a quill
+      float barb = fract((r.y - 0.8 * abs(r.x - 10.0)) / 0.0062) - 0.5;
+      glint = glint * 0.5 + vec2(0.0, barb * 0.7 * (1.0 - smoothstep(0.0015, 0.004, e)));
+    }
     metal = vSlot == ${SLOT.steel} ? 0.8 : 1.0;
     body *= mix(1.0, 0.45, smoothstep(0.95, 0.5, shade));
     fine = vSlot == ${SLOT.steel} ? 12.0 : 6.0;
@@ -811,7 +847,7 @@ void main() {
     body *= 0.80 + 0.40 * b.w;
     gloss = vSlot == ${SLOT.shoe} ? 0.45 : 0.06;
     nap = vSlot == ${SLOT.coat} ? 0.22 : 0.0;
-  } else if (vSlot == ${SLOT.hair} || vSlot == ${SLOT.beard}) {
+  } else if (vSlot == ${SLOT.hair}) {
     float strand = texture(uNoise, vec2(r.x * 9.0 + dice * 5.0, r.y * 0.8)).w;
     body *= 0.75 + 0.5 * strand;
     bend.x = (strand - 0.5) * 0.5;
@@ -833,7 +869,8 @@ void main() {
   float open = shade * mix(0.62, 1.0, smoothstep(0.0, 1.1, up)) * corner(texture(uPlace, uv).b);
   vec3 lamps = lampsAt(uv, up), to = vec3(0.0, 0.0, 1.0);
     ${LAMPWARD}
-  vec3 c = body * (daylight(n, 0.9, key, open) + lamps * (0.30 + 0.80 * max(dot(n, to), 0.0)) * shade);
+  // light from a lamp comes back from the pavement
+  vec3 c = body * (daylight(n, 0.9, key, open) + lamps * (0.34 + 0.76 * smoothstep(-0.45, 1.0, dot(n, to))) * shade);
   // the sun goes a little way into skin
   float sun = dot(n, uSun), facing = clamp(-dot(look, n), 0.0, 1.0);
   c += warm * body * vec3(0.55, 0.16, 0.09) * uSunLight * key * max(smoothstep(-0.35, 0.35, sun) - max(sun, 0.0), 0.0) * 0.30;
@@ -851,9 +888,11 @@ void main() {
     vec3 f = body + (1.0 - body) * pow(1.0 - clamp(-dot(look, m), 0.0, 1.0), 5.0);
     vec3 seen = shown(away, uv, ground, fine) * mix(0.55, 1.0, shade);
     // gold under a blue sky would be green: the eye knows better
-    seen = mix(seen, vec3(dot(seen, vec3(0.30, 0.48, 0.22))), 0.85 * (1.0 - body.b)) * f;
+    float bright = dot(seen, vec3(0.30, 0.48, 0.22));
+    // and where it is dark it is brown: light has been from plaque to plaque and back
+    seen = mix(seen, vec3(bright), 0.85 * (1.0 - body.b)) * mix(f * f * 1.15, f, smoothstep(0.05, 1.1, bright));
     seen += f * uSunLight * key * (pow(max(dot(away, uSun), 0.0), fine * 14.0) * 5.0 + pow(max(dot(away, uSun), 0.0), fine * 1.5) * 0.30) * step(0.0, uSun.z);
-    seen += f * lamps * (0.18 + 0.9 * pow(max(dot(away, to), 0.0), fine));
+    seen += f * lamps * shade * (0.12 + 1.1 * pow(max(dot(away, to), 0.0), fine));
     c = mix(c, seen, metal);
   }
   c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
