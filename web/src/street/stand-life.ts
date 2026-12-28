@@ -8,6 +8,7 @@
  *   &birds=0:0:3:12,2:4:2:-3    x:y:metres to the edge:how many (less than nothing: mynas); &after=5 stops them after so many seconds, &fear=3
  *   &hour=16&season=winter&weather=clear, &x= &y= &z= &look=0,0,1 &fov= as on the stand for things
  *   &props=tram:0:0:90,…         a surprise of wonder-things.ts: name:x:y:turned°:how close somebody is, 0..1; the tram drives 8 m a second and stays where it is
+ *   &treat=baursaks              what falls from the sky, or `salute` over the middle: treats.ts
  *   &t=3.2                       the clock stands still at this second
  */
 import { Vector3 } from 'three';
@@ -23,6 +24,7 @@ import { Street } from './street.ts';
 import { Things } from './things.ts';
 import { Birds, Eagle } from './birds.ts';
 import { Folk, PERSON } from './folk.ts';
+import { Treats } from './treats.ts';
 import { UNDER, Underneath } from './vehicle-ground.ts';
 import { PROPS, type Rows, WONDER_KINDS } from './wonder-things.ts';
 
@@ -68,6 +70,10 @@ const eagle = soars ? new Eagle(city, street.uniforms) : null;
 if (eagle) eagle.visible = true;
 
 const props = list('props').map((text) => text.split(':'));
+const treats = asked.has('treat') ? new Treats(city, street.uniforms) : null;
+if (asked.get('treat') === 'salute') treats!.salute(0, 0, 60);
+else treats?.baursaks(60);
+let treated = 0;
 const wonders = props.length ? new Things(city, null as never, street.uniforms, WONDER_KINDS, true) : null;
 
 let seed = number('seed', 7);
@@ -145,6 +151,11 @@ function draw(now: number): void {
     for (const [name, x = 0, y = 0, turn = 0, near = 0] of props) for (const [kind, row] of Object.entries(PROPS[name as keyof typeof PROPS]({ x: +x, y: +y, z: Z, turn: (+turn * Math.PI) / 180 }, time, time * 8, +near))) (rows[kind] ??= []).push(...row);
     wonders.show(Object.fromEntries(Object.entries(rows).map(([kind, row]) => [kind, Float32Array.from(row)])));
     wonders.update(camera);
+  }
+  if (treats) {
+    for (; asked.has('t') && treated < time; treated += 1 / 60) treats.update(camera, 1 / 60);
+    if (!asked.has('t')) treats.update(camera, Math.min(time - treated, 0.1));
+    treated = time;
   }
   if (soars) eagle!.place(0, 0, Z + number('high', 30), soars[0] ?? 0, soars[1] ?? 0, soars[2] ?? 0, soars[3] ?? 0, soars[4]);
   city.update(camera, time, canvas.height, new Vector3(), 600);
