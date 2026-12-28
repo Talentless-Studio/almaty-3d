@@ -200,11 +200,12 @@ export class Ui {
     return f.names ? [nameIn(f.names, this.tongue), f.number].filter(Boolean).join(' ') : (f.title ?? this.text.noNumber);
   }
 
-  async copied(): Promise<void> {
-    const b = $('share');
+  /** The link is in the clipboard, the button says so. */
+  async copied(button: string): Promise<void> {
+    const b = $(button);
     b.textContent = this.text.copied;
     await new Promise((r) => setTimeout(r, 1800));
-    b.textContent = this.text.share;
+    b.textContent = this.text[b.dataset.t as 'share'];
   }
 
   focusSearch(): void {

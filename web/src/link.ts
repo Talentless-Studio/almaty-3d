@@ -4,7 +4,8 @@
  * latitude, longitude, metres to the eye, heading, tilt; then, in any order, a building of
  * OpenStreetMap (w = way, r = relation) or the word yurt, and the switches: day, smog, a season,
  * the weather, t17.5 for the hour, walk for somebody who stands there, apples for the map with
- * everything that is hidden. Any part may be missing. #eggs opens the sheet about what is hidden.
+ * everything that is hidden. Any part may be missing. #eggs opens the sheet about what is hidden,
+ * and the name of one of these things, #yeti, leads there.
  */
 import { project, unproject } from '../../shared/projection.ts';
 import { type Season, SEASONS, type Weather, WEATHERS } from './city/light.ts';
@@ -28,10 +29,12 @@ export interface Link {
   apples: boolean;
   /** the sheet about it is open; nobody finds that in the address bar, it is for whoever writes about the page */
   eggs: boolean;
+  /** a word alone that means nothing here: perhaps one of the hidden things is called that */
+  egg: string | null;
 }
 
 export function readLink(hash: string): Link {
-  const link: Link = { pose: null, house: null, day: false, smog: false, hour: null, season: null, weather: null, way: null, apples: false, eggs: false };
+  const link: Link = { pose: null, house: null, day: false, smog: false, hour: null, season: null, weather: null, way: null, apples: false, eggs: false, egg: null };
   const numbers: number[] = [];
   // some messengers write a comma as %2C
   for (const part of hash.replace(/^#/, '').replace(/%2c/gi, ',').split(',')) {
@@ -49,6 +52,8 @@ export function readLink(hash: string): Link {
     else if (WAYS.includes(part as Way)) link.way = part as Way;
     else if (/^-?\d+(\.\d+)?$/.test(part) && numbers.length < 5) numbers.push(Number(part));
   }
+  // the yurt is a house on the map, and somebody lives in it
+  if (/^#?[a-z][a-z\d-]+$/.test(hash) && !Object.values(link).some(Boolean)) [link.egg, link.house] = [hash.replace('#', ''), null];
   const [lat, lon, distance, heading, tilt] = numbers;
   if (lat > 40 && lat < 46 && lon > 73 && lon < 81) {
     const [x, y] = project(lon, lat);
@@ -57,7 +62,7 @@ export function readLink(hash: string): Link {
   return link;
 }
 
-export type Rest = { house: number | null } & Partial<Omit<Link, 'pose' | 'house' | 'eggs'>>;
+export type Rest = { house: number | null } & Partial<Omit<Link, 'pose' | 'house' | 'eggs' | 'egg'>>;
 
 export function writeLink(pose: Pose, rest: Rest): string {
   const [lon, lat] = unproject(pose.x, pose.y);

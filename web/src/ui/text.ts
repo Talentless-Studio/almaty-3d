@@ -30,6 +30,9 @@ export interface Text {
   /** all of them as apples over the map */
   onMap: (all: number) => string;
   offMap: string;
+  /** a link for a friend, and what comes with it */
+  invite: string;
+  inviteText: (found: number, all: number) => string;
   pins: string;
   /** headings of the lists */
   hidden: Record<Kind, string>;
@@ -174,6 +177,8 @@ export const TEXT: Record<Tongue, Text> = {
     showOne: 'Показать',
     onMap: (all) => `Развесить все ${all} над картой`,
     offMap: 'Убрать яблоки с карты',
+    invite: 'Позвать друга',
+    inviteText: (n, all) => `В 3D-Алматы спрятано ${all} ${forms(all, 'пасхалка', 'пасхалки', 'пасхалок')}${!n ? '. Найдёшь все?' : n < all ? `, у меня уже ${n}. Найдёшь больше?` : ', и я знаю, где каждая. Найдёшь все?'}`,
     pins: 'Нажми на любое яблоко, и окажешься рядом. В золотых живут сюрпризы.',
     hidden: { wonder: 'Сюрпризы', story: 'Истории', fact: 'Факты', joke: 'Байки' },
     more: 'А ещё тут можно',
@@ -315,6 +320,8 @@ export const TEXT: Record<Tongue, Text> = {
     showOne: 'Көрсету',
     onMap: (all) => `${all} құпияның бәрін картаға ілу`,
     offMap: 'Алмаларды картадан алу',
+    invite: 'Досыңды шақыр',
+    inviteText: (n, all) => `3D Алматыда ${all} құпия жасырылған. ${!n ? 'Бәрін таба аласың ба?' : n < all ? `Менің есебім: ${n}. Сен көбірек таба аласың ба?` : 'Бәрінің орнын білемін. Сен де таба аласың ба?'}`,
     pins: 'Кез келген алманы бас, сол жерге түсеміз. Алтын алмаларда тосынсыйлар тұрады.',
     hidden: { wonder: 'Тосынсыйлар', story: 'Әңгімелер', fact: 'Деректер', joke: 'Әзілдер' },
     more: 'Мұнда тағы не істеуге болады',
@@ -456,6 +463,8 @@ export const TEXT: Record<Tongue, Text> = {
     showOne: 'Show me',
     onMap: (all) => `Hang all ${all} over the map`,
     offMap: 'Take the apples off the map',
+    invite: 'Invite a friend',
+    inviteText: (n, all) => `${all} easter eggs are hidden in Almaty in 3D. ${!n ? 'Can you find them all?' : n < all ? `I have found ${n} so far. Can you find more?` : 'I know where every one of them is. Can you find them all?'}`,
     pins: 'Press any apple and you are there. Surprises live in the golden ones.',
     hidden: { wonder: 'Surprises', story: 'Stories', fact: 'Facts', joke: 'Tall tales' },
     more: 'What else you can do here',

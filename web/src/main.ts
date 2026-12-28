@@ -1,7 +1,7 @@
 import { CALLED } from './called.ts';
 import { City, type House } from './city/city.ts';
 import { Climate, DAY_HOUR, nightHour, type When } from './city/climate.ts';
-import { Eggs, hourOf, type Wonder } from './eggs.ts';
+import { type Egg, Eggs, hourOf, type Wonder } from './eggs.ts';
 import { seasonOf } from './city/light.ts';
 import { load } from './city/load.ts';
 import type { Pins } from './city/pins.ts';
@@ -10,6 +10,7 @@ import { View } from './city/view.ts';
 import { giveBack } from './keys.ts';
 import { type Link, readLink, writeLink } from './link.ts';
 import { Outside } from './outside.ts';
+import { Pace } from './pace.ts';
 import { give, picture } from './photo.ts';
 import { type Ground, type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
@@ -44,7 +45,7 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
   smog: () => setSmog(!smogOn),
   light: () => setDay(!climate.day),
   mountains: () => (outside.stage === 'out' ? outside.down!.face180() : void go({ heading: 180, tilt: Math.min(rig.pose.tilt, 24) }, 1.1)),
-  share,
+  share: () => share(null, 'share'),
   tongue: (t) => {
     ui.speak(t);
     outside.down?.speak();
@@ -77,6 +78,7 @@ const hunt = new Hunt(eggs, () => ui.text, () => ui.tongue, {
     void outside.send((down) => down.show(id));
   },
   map: (on) => void chart(on),
+  invite: () => void send(ui.text.inviteText(...eggs.count()), '#eggs', 'eggs-invite'),
   act: (deed) => {
     ui.seen();
     if (deed !== 'sky') return void outside.send((down) => down.act(deed));
@@ -425,6 +427,8 @@ function remember(): void {
 
 /** The picture as a link. The usual two hours are a word or nothing, any other one is a number. */
 function here(): string {
+  const egg = outside.down?.showing;
+  if (egg) return `#${egg.id}`;
   const { hour, season: when, weather } = climate.when;
   const usual = climate.day ? hour === DAY_HOUR : hour === nightHour(when);
   const sky = { day: usual && climate.day, hour: usual ? null : hour, season: when === seasonOf(new Date().getMonth()) ? null : when, weather, smog: smogOn };
@@ -436,9 +440,15 @@ function here(): string {
   return writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, ...sky, apples: hunt.mapped });
 }
 
-async function share(): Promise<void> {
-  const url = location.href.split('#')[0] + here();
-  const text = ui.text.shareText(outside.stage === 'out' ? outside.down!.hud.address : ui.address());
+/** What somebody sees: one of the hidden things, or the house, or the place where they stand. */
+function share(egg: Egg | null, button: string): void {
+  const text = egg ? `${egg[ui.tongue][0]}. ${ui.text.shareTitle}` : ui.text.shareText(outside.stage === 'out' ? outside.down!.hud.address : ui.address());
+  void send(text, egg ? `#${egg.id}` : here(), button);
+}
+
+/** A phone has a sheet of its own for a link. Elsewhere it goes into the clipboard, and the button says so. */
+async function send(text: string, hash: string, button: string): Promise<void> {
+  const url = location.href.split('#')[0] + hash;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ title: ui.text.shareTitle, text, url });
@@ -450,17 +460,26 @@ async function share(): Promise<void> {
   try {
     await navigator.clipboard.writeText(url);
   } catch {
-    // in-app browsers often refuse the clipboard, the old way still works there
+    // in-app browsers often refuse the clipboard, the old way still works there; under an open sheet nothing can be selected
     const field = Object.assign(document.createElement('textarea'), { value: url });
-    document.body.append(field);
+    (document.querySelector('dialog[open]') ?? document.body).append(field);
     field.select();
     document.execCommand('copy');
     field.remove();
   }
-  void ui.copied();
+  void ui.copied(button);
 }
 
 async function open(l: Link): Promise<void> {
+  const { egg } = l;
+  if (egg) {
+    const first = fresh;
+    await eggs.load();
+    // a word that nobody knows, or somebody who has not waited for the list
+    if (!eggs.all.some((e) => e.id === egg) || (first && !fresh)) return;
+    ui.seen();
+    return outside.send((down) => down.show(egg, true));
+  }
   if (l.way && l.pose?.x !== undefined && l.pose.y !== undefined) {
     const { x, y, heading = 180, tilt = 3, distance = 60 } = l.pose;
     // a car is not left in the street for the next one who comes by
@@ -485,6 +504,7 @@ async function open(l: Link): Promise<void> {
 addEventListener('hashchange', () => {
   const l = readLink(location.hash);
   if (l.eggs) return void hunt.open();
+  if (l.egg) return void open(l);
   outside.down?.stopTour();
   skied = true;
   const { season: s = climate.when.season, weather = 'clear' } = { season: l.season ?? undefined, weather: l.weather ?? undefined };
@@ -495,9 +515,10 @@ addEventListener('hashchange', () => {
 
 // ------------------------------------------------------------ drawing
 
-let ratio = Math.min(devicePixelRatio, 2);
+// a phone with fewer pixels than its page has is a blur, a large screen without a graphics card has no choice
+const pace = new Pace(() => Math.min(devicePixelRatio, 2), () => (phone ? 0.8 : Math.min(Math.max(Math.sqrt(420e3 / (innerWidth * innerHeight)), 0.5), 0.8)));
 function resize(): void {
-  view.resize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio));
+  view.resize(Math.round(innerWidth * pace.ratio), Math.round(innerHeight * pace.ratio));
   rig.resize(innerWidth / innerHeight);
   wake();
 }
@@ -509,28 +530,13 @@ function wake(): void {
   awake = performance.now();
 }
 
-/** Slow device: fewer pixels rather than fewer frames. If that does not help, the pixels come back: a phone that saves its battery also draws 30 frames. */
-const pace = { frames: 0, since: 0, before: 0, ratio: 0, done: false };
+/** Slow device: fewer pixels rather than fewer pictures, see pace.ts. */
 function measure(now: number, full: boolean): void {
-  if (!full || !city.complete || pace.done) {
-    pace.frames = 0;
-    return;
-  }
-  if (!pace.frames++) pace.since = now;
-  if (pace.frames < 50) return;
-  const mean = (now - pace.since) / 49;
-  pace.frames = 0;
-  const helped = !pace.before || mean < pace.before * 0.88;
-  if (!helped) {
-    ratio = pace.ratio;
-    pace.done = true;
-    resize();
-  } else if (mean > 24 && ratio > 0.8) {
-    pace.before = mean;
-    pace.ratio = ratio;
-    ratio = Math.max(ratio * (mean > 40 ? 0.7 : 0.8), 0.8);
-    resize();
-  }
+  const { stage } = outside;
+  // between the map and a street everything is built at once, that says nothing about the device
+  if (!full || !city.complete || stage === 'down' || stage === 'up') return pace.rest();
+  const other = pace.enter(stage === 'out' ? 'street' : 'map');
+  if (pace.step(now) || other) resize();
 }
 
 function lighten(): void {
@@ -556,6 +562,7 @@ const outside = new Outside({
   weather: () => ui.weather(),
   lit,
   eggs: () => void hunt.open(),
+  send: share,
   winter: () => {
     skied = true;
     setClimate({ season: 'winter', weather: climate.when.weather === 'snow' ? 'snow' : 'clear' });

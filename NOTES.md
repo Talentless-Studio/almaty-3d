@@ -196,7 +196,8 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - The rink of Medeu counted as a building of 12 m, and the guide stood 12 m over the ice. `street.roof()` answers 0 on ice.
 - The apples over the map (`city/pins.ts`) are signs, not things: 17 to 34 pixels however far away, the same by day and by night. A mountain hides them from the eye and from a finger. Both levels use one shape (`city/apple.ts`).
 - "той" in the search calls the fireworks, and so does the last one that is found. Never more than two flashes a second, none for whoever has asked for less motion.
-- Links: `#eggs` opens the sheet, `#apples` hangs all of them over the map, and `apples` at the end of an ordinary link keeps them there.
+- Links: `#eggs` opens the sheet, `#apples` hangs all of them over the map, and `apples` at the end of an ordinary link keeps them there. The id of a hidden thing is a link too, `#yeti`: the guide goes there and waits, because whoever opens it has come for this one, and the arrows say that there are more. While a guide shows something the address bar has its link, so that a copied address or a reload means the same thing. A word that nobody knows does nothing.
+- `yurt` is a word of both kinds. After coordinates it is the house on the map, alone it is the one who lives there.
 
 ### The way down, quicker
 
@@ -205,6 +206,16 @@ Working log: decisions, findings, traps. Newest at the bottom.
 - Buttons answer long before the first picture is there, on a slow line for a second and more. Whoever pressed one of them then never arrived: the streets were built on ground that nobody knew. They wait for it now (`ready` in `outside.ts`), and a press before the program is there is kept and repeated (`eager` in `index.html`).
 - `Rig.set` ended a flight without telling whoever waited for it. Every way out of a flight has to call `done`.
 - A house, a park or the apples chosen on the map end a way down that has not arrived yet (`stay`). Before that a street that came late took somebody away from the house they had found in the meantime.
+
+### A slow device
+
+- It gets fewer pixels rather than fewer pictures (`pace.ts`). The first version waited for 50 pictures in a row, so the slower the device, the longer it took: up to 14 s of jerks after everything was there. Now it looks after a second at the latest, and the size of a step comes from the time that a picture took. Over a field of 225 made-up devices (`tests/pace.test.ts` has the same ones) the jerky time went from 6 to 8 s down to 1.5 to 2.
+- Time is counted in beats of the screen: a picture of 17 ms is shown after 33. So a step may help and not be seen, and there is a second one before the pixels come back. The other way round a step may have been too long: then some pixels are given back on trial.
+- Neither the average nor the one in the middle is a good measure. The first one counts the long pictures while a street is built, the second one does not see that every other picture is late. The average of the middle half does both.
+- The map and the streets each have a size of their own. Nothing is measured on the way between them.
+- What made it slow may be over: another program, the heat. So after 20 s of smooth pictures some pixels come back on trial, and if that was too early, after 40, 80, up to 300 s. Without it a page that was opened during a render stayed coarse until it was closed.
+- A phone that saves its battery draws every second picture on purpose, and a slow processor does not care about pixels: if two steps have not helped, everything comes back, and after 30 s there is one more try.
+- To see it work on a fast card: draw one more expensive triangle over the whole canvas after every picture. A loop in all shaders is no weak card, it makes the ground plan slow, which has the same size at every resolution.
 
 ### Data in the cache of the browser
 

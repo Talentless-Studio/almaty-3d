@@ -53,7 +53,7 @@ All of it is behind the button "Easter eggs", and then it is up to you:
 - Just look. The page takes you to all 114, with pause, back and next. Step out wherever you like and walk on.
 - Hang all of them over the map. Press an apple and you are there. Surprises live in the golden ones.
 
-A link with [#eggs](https://almaty.talentless.studio/#eggs) opens the list at once, [#apples](https://almaty.talentless.studio/#apples) hangs the apples over the city.
+A link with [#eggs](https://almaty.talentless.studio/#eggs) opens the list at once, [#apples](https://almaty.talentless.studio/#apples) hangs the apples over the city. Every one of the 114 has a link of its own too: [#arasan](https://almaty.talentless.studio/#arasan) leads to the baths. The button "Share" under its text sends it to a friend.
 
 <details>
 <summary>Six of the surprises. Do not open this if you want to find them yourself</summary>

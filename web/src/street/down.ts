@@ -46,6 +46,8 @@ export interface Page {
   lit: (show: NonNullable<Wonder['show']> | null) => void;
   /** the list of everything that is hidden */
   eggs: () => void;
+  /** a link to one of these things, or to where somebody is, and the button that says when it can be pasted */
+  send: (egg: Egg | null, button: string) => void;
   weather: () => void;
   /** somebody wants to ski and there is no snow */
   winter: () => void;
@@ -202,6 +204,7 @@ export class Down {
       turn: (by) => this.leaf(by),
       pause: () => this.pause(),
       leave: () => this.leaveTour(),
+      send: () => page.send(this.showing ?? this.open, 'paper-send'),
       place: (i) => void this.visit(i),
       ride: (i) => void this.toRide(i),
       station: (i) => void this.underground(i),
@@ -517,10 +520,16 @@ export class Down {
     void this.lead(this.stops.map((s) => ({ said: s, to: s })), 0);
   }
 
-  /** Everything that is hidden, or one of these things and then the rest. */
-  show(id: string | null = null): void {
+  /** Everything that is hidden, or one of these things and then the rest. `still` = somebody has come for this one: it goes on when they want it to. */
+  show(id: string | null = null, still?: boolean): void {
     const { ids, stages } = (this.parade ??= this.order());
-    void this.lead(stages, Math.max(id ? ids.indexOf(id) : 0, 0));
+    void this.lead(stages, Math.max(id ? ids.indexOf(id) : 0, 0), still);
+  }
+
+  /** The hidden thing that a guide is showing: whoever copies the address then means this one. */
+  get showing(): Egg | null {
+    const said = this.guide?.stages[this.guide.stop].said;
+    return said?.kind ? (said as Egg) : null;
   }
 
   /** Whoever moves comes first, then every apple and after it the nearest one that has not been shown. */
@@ -549,15 +558,15 @@ export class Down {
     return { said: egg, to: { ...to, heading: (from + 180) % 360 }, sight: () => ({ at, middle: 1.25, from, far, high }), show: PLAIN };
   }
 
-  private async lead(stages: Stage[], stop: number): Promise<void> {
+  private async lead(stages: Stage[], stop: number, paused = this.guide?.paused ?? false): Promise<void> {
     if (stop < 0 || stop >= stages.length) return this.leaveTour();
     this.shut();
-    const guide = { stages, stop, left: Infinity, whole: 1, idle: 0, paused: this.guide?.paused ?? false };
+    const guide = { stages, stop, left: Infinity, whole: 1, idle: 0, paused };
     this.guide = guide;
     const { hud, page } = this;
     const { said, sight, show, wonder } = stages[stop];
     hud.guided(true);
-    hud.waits(guide.paused);
+    hud.waits(paused);
     hud.clock(0);
     // there is something to read on the way
     hud.paper(said, [stop + 1, stages.length]);

@@ -64,3 +64,15 @@ test('everything that is hidden has links of its own', () => {
   assert.deepEqual([sheet.apples, sheet.eggs, sheet.pose], [false, true, null]);
   assert.doesNotMatch(writeLink(pose, { house: null }), /apples|eggs/);
 });
+
+test('one hidden thing has a link too: its name alone', () => {
+  for (const id of ['yeti', 'metro-23', 't1-glacier']) {
+    const link = readLink(`#${id}`);
+    assert.deepEqual([link.egg, link.pose, link.house], [id, null, null]);
+  }
+  // the yurt is a house on the map, and somebody lives in it
+  assert.deepEqual([readLink('#yurt').egg, readLink('#yurt').house], ['yurt', null]);
+  assert.deepEqual([readLink('#43.238,76.9455,yurt').egg, readLink('#43.238,76.9455,yurt').house], [null, 0]);
+  // words with a meaning of their own, and what is no word at all
+  for (const hash of ['', '#', '#day', '#walk', '#winter', '#apples', '#eggs', '#w755386747', '#t17.5', '#43.238,76.9455', '#yeti,day', '#%', '#<b>', '#Йети']) assert.equal(readLink(hash).egg, null, hash);
+});

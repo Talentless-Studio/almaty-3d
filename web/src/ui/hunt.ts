@@ -24,7 +24,7 @@ const SHEET = `
   <h3 data-t="more"></h3>
   <ul class="two" id="eggs-more"></ul>
 </div>
-<p><button class="plate white" id="eggs-close" type="button" data-t="close"></button></p>`;
+<p class="row"><button class="plate white" id="eggs-close" type="button" data-t="close"></button><button class="word" id="eggs-invite" type="button" data-t="invite"></button></p>`;
 
 export interface Wishes {
   /** out into the street, with the compass */
@@ -33,6 +33,8 @@ export interface Wishes {
   show: (id: string | null) => void;
   /** all of them over the map, or no longer */
   map: (on: boolean) => void;
+  /** a link to all this for a friend */
+  invite: () => void;
   /** something else one can do here */
   act: (deed: Deed) => void;
   /** the words on new buttons */
@@ -69,6 +71,7 @@ export class Hunt {
     $('eggs-seek').onclick = close(wishes.seek);
     $('eggs-show').onclick = close(() => wishes.show(null));
     $('eggs-map').onclick = close(() => wishes.map(!this.mapped));
+    $('eggs-invite').onclick = wishes.invite;
     dialog.onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('li button');
       if (e.target !== dialog && !b) return;
@@ -97,7 +100,7 @@ export class Hunt {
     $('eggs-seek').querySelector('small')!.textContent = t.seekAbout(found, all);
     $('eggs-show').querySelector('small')!.textContent = all ? t.showAbout(all) : '';
     $('eggs-map').textContent = this.mapped ? t.offMap : t.onMap(all);
-    $('eggs-map').hidden = !all;
+    $('eggs-map').hidden = $('eggs-invite').hidden = !all;
     const count = (kind: Kind) => {
       const [n, of] = eggs.count(kind);
       return n ? `${n} / ${of}` : String(of);

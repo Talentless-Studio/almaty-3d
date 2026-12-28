@@ -30,12 +30,12 @@ const PAGE = `
 const PAPER = `
 <p class="kind"></p><h2></h2><p class="text"></p>
 <p class="row" id="guide" hidden>
-  <button class="knob" id="guide-back" type="button" data-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4v16L6 12z"/></svg></button>
+  <button class="knob" id="guide-back" type="button" data-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4.500v15L9.500 12zM4.500 4.500h3v15h-3z"/></svg></button>
   <button class="knob" id="guide-pause" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/><path class="go" d="M7 4l12 8-12 8z"/></svg><i></i></button>
-  <button class="knob" id="guide-next" type="button" data-label="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8L7 20z"/></svg></button>
+  <button class="knob" id="guide-next" type="button" data-label="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.500L14.500 12 4 19.500zM16.500 4.500h3v15h-3z"/></svg></button>
   <button class="word" id="guide-leave" type="button" data-t="leaveTour"></button>
 </p>
-<p class="row small"><button class="word" id="paper-close" type="button" data-t="close"></button><a target="_blank" rel="noopener" data-t="source"></a></p>`;
+<p class="row small"><button class="word" id="paper-close" type="button" data-t="close"></button><button class="word" id="paper-send" type="button" data-t="share"></button><a target="_blank" rel="noopener" data-t="source"></a></p>`;
 const PLACES = `
 <h2></h2>
 <div class="scroll">
@@ -63,6 +63,8 @@ export interface Deeds {
   turn: (by: number) => void;
   pause: () => void;
   leave: () => void;
+  /** a link to what the paper is about */
+  send: () => void;
   place: (i: number) => void;
   ride: (i: number) => void;
   station: (i: number) => void;
@@ -124,6 +126,7 @@ export class Hud {
     click('guide-pause', deeds.pause);
     click('guide-next', () => deeds.turn(1));
     click('guide-leave', deeds.leave);
+    click('paper-send', deeds.send);
     click('paper-close', () => {
       this.paper(null);
       this.onClose();

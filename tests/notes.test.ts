@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { buildNotes } from '../builder/notes.ts';
 import { groundAt } from '../web/src/city/ground.ts';
 import { hourOf, suits, type Wonder } from '../web/src/eggs.ts';
+import { readLink } from '../web/src/link.ts';
 import { BLOCK } from '../web/src/street/plan.ts';
 import { sightsOf, type Stop } from '../web/src/street/sights.ts';
 import { blockAt, ground, index, json, marks } from './streets.ts';
@@ -54,6 +55,7 @@ test('notes lie on the map, no two at one place', () => {
   const { notes: placed, stops } = json('notes.json') as { notes: { id: string; x: number; y: number }[]; stops: { id: string; x: number; y: number; heading: number; pitch: number }[] };
   const hidden = [...placed, ...wonders].map((n) => n.id);
   assert.equal(new Set(hidden).size, hidden.length, 'whoever finds one of them has found another one too');
+  for (const id of hidden) assert.equal(readLink(`#${id}`).egg, id, 'its name is its link');
   assert.equal(new Set(stops.map((n) => n.id)).size, stops.length);
   for (const [i, n] of placed.entries()) {
     // the farthest one hangs at the space station, over 3300 m

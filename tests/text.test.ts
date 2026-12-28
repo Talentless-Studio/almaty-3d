@@ -21,6 +21,18 @@ test('nothing is empty, and nothing has been left in another language', () => {
   assert.ok(own.length > 0.6 * [...sentences(TEXT.kk)].length, `${own.length} Kazakh sentences`);
 });
 
+test('whoever invites a friend says how far they have come', () => {
+  for (const t of TONGUES) {
+    const { inviteText } = TEXT[t];
+    const said = [0, 1, 12, 113, 114].map((n) => inviteText(n, 114));
+    for (const s of said) assert.match(s, /114.+\?$/, t);
+    assert.match(said[2], /\b12\b/);
+    assert.equal(new Set(said).size, 5, t);
+    // nobody can find more than all of them
+    assert.equal(said[4].match(/114/g)!.length, 1, t);
+  }
+});
+
 test('the page talks to one friend, not to a visitor of an office', () => {
   for (const [way, text] of sentences(TEXT.ru)) assert.doesNotMatch(text, /(^|[^а-яё])(вы|вас|вам|ваш|ваша|ваши|вашей)(?![а-яё])/i, way);
 });
