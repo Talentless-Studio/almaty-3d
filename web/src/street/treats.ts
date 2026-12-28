@@ -303,9 +303,9 @@ void main() {
       wide = 0.26;
       bright = 9.0 * step(0.58, j.x + 0.5) * (1.0 - smoothstep(0.8, 1.0, s)) * mix(0.35, 1.0, uFlashes);
     }
-    // white-hot at first
+    // white-hot at first, but all of them in one place would be a hard white ball
     tint = mix(tint, vec3(1.0, 0.93, 0.80), 0.85 * exp(-age / 0.10));
-    bright *= 1.0 + 1.6 * exp(-age / 0.14);
+    bright *= (1.0 + 1.6 * exp(-age / 0.14)) * (0.12 + 0.88 * smoothstep(0.02, 0.38, age));
   }
   if (bright < 0.004) return;
   vec3 v1 = mat3(viewMatrix) * (a - uEye), v2 = mat3(viewMatrix) * (b - uEye);
@@ -418,8 +418,8 @@ export class Treats {
   private shell = Array.from({ length: SHELLS }, () => new Vector4());
   private start = Array.from({ length: SHELLS }, () => new Vector4());
   private flashes = { value: 1 };
-  /** over which place, seconds that are left, seconds until the next one, how many there have been */
-  private show = { x: 0, y: 0, left: 0, wait: 0, many: 0 };
+  /** over which place, seconds that are left, until the next one starts and until the last one bursts, how many there have been */
+  private show = { x: 0, y: 0, left: 0, wait: 0, burst: 0, many: 0 };
 
   /** `most` = sparks in the air at once; there are an eighth as many baursaks. */
   constructor(city: City, uniforms: Record<string, { value: unknown }>, most = 6000) {
@@ -472,7 +472,7 @@ export class Treats {
 
   /** Fireworks over this place for so many seconds. */
   salute(x: number, y: number, seconds: number): void {
-    this.show = { x, y, left: seconds, wait: 0, many: 0 };
+    Object.assign(this.show, { x, y, left: seconds, wait: 0, many: 0 });
   }
 
   /** Ends everything at once, for somebody who leaves. */
@@ -549,6 +549,7 @@ export class Treats {
 
   private shoot(dt: number): void {
     const show = this.show;
+    show.burst -= dt;
     if (show.left > 0) {
       show.left -= dt;
       show.wait -= dt;
@@ -574,21 +575,22 @@ export class Treats {
   private launch(slot: number): void {
     const show = this.show;
     const no = show.many++;
-    const last = show.left < 3.2;
-    // the flag opens it, golden willows close it
+    const [first, last] = [!no, show.left < 3.2];
+    // the flag opens it right in the middle, golden willows close it
     const kind = last ? 'willow' : (['sun', 'peony', 'willow', 'crackle', 'peony'] as const)[no % 5];
     const colours = kind === 'sun' ? [0, 1] : kind === 'willow' ? [1, 1] : [[0, 1], [1, 0], [2, 4], [3, 1], [5, 0], [0, 4]][Math.floor(this.dice() * 6)];
-    const climb = 1.5 + 0.7 * this.dice();
-    const wide = kind === 'willow' ? 52 + 18 * this.dice() : 34 + 26 * this.dice();
-    const [way, far] = [this.dice() * 2 * Math.PI, 65 * Math.sqrt(this.dice())];
+    // whoever is led there has landed by then; and never more than two flashes in a second
+    const climb = Math.max(first ? 2.4 : 1.5 + 0.7 * this.dice(), show.burst + 0.55);
+    show.burst = climb;
+    const wide = first ? 58 : kind === 'willow' ? 52 + 18 * this.dice() : 34 + 26 * this.dice();
+    const [way, far] = [this.dice() * 2 * Math.PI, first ? 0 : 65 * Math.sqrt(this.dice())];
     const [x, y] = [show.x + Math.sin(way) * far, show.y + Math.cos(way) * far];
     const z = this.city.height(x, y);
     const [fx, fy] = [x + 16 * (this.dice() - 0.5), y + 16 * (this.dice() - 0.5)];
-    this.burst[slot].set(x, y, z + 125 + 90 * this.dice(), -climb);
+    this.burst[slot].set(x, y, z + 122 + (first ? 8 : 42 * this.dice()), -climb);
     this.shell[slot].set(KIND[kind], wide, 1 + (no % 900), climb);
     this.start[slot].set(fx, fy, this.city.height(fx, fy) + 1, colours[0] + 8 * colours[1]);
     this.shells[slot] = { kind, age: -climb };
-    // never more than two flashes in a second
     show.wait = last ? 0.55 : 0.75 + 0.5 * this.dice();
   }
 }
