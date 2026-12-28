@@ -73,8 +73,8 @@ export function beastBody(k: number, far = false): BufferGeometry {
       [-rear - 0.26, 0.77, 0.035, 0.064],
       [-rear - 0.21, 0.77, width * 0.67, 0.175],
       [-rear - 0.1, 0.78, width * 0.94, 0.224],
-      [-rear, 0.78, width, 0.23],
-      [-rear * 0.55, 0.77, width * 0.92, sheep ? 0.24 : 0.194],
+      [-rear, sheep ? 0.72 : 0.78, width, sheep ? 0.295 : 0.23],
+      [-rear * 0.55, sheep ? 0.695 : 0.77, width * (sheep ? 1 : 0.92), sheep ? 0.31 : 0.204],
       [-0.07, 1 - depth - 0.03, width, depth - 0.018],
       [front * 0.45, 1 - depth - 0.02, width * 1.04, depth + 0.006],
       [front, 0.99 - depth, width * 0.91, depth + 0.018],
@@ -161,9 +161,9 @@ export function beastBody(k: number, far = false): BufferGeometry {
         [0.082, 0.012, 0.084, 0.072],
         [0.154, -0.012, 0.093, 0.093],
         [0.236, -0.043, 0.101, 0.1],
-        [0.307, -0.087, 0.094, 0.11],
-        [0.35, -0.142, 0.078, 0.098],
-        [0.373, -0.177, 0.05, 0.063],
+        [0.307, -0.104, 0.101, 0.124],
+        [0.35, -0.173, 0.091, 0.117],
+        [0.377, -0.213, 0.063, 0.067],
       ]);
     else oval(ass ? 'milk' : sheep ? 'dark' : 'nose', 6, 0, hy + 0.28 * scale, hz - 0.151 * scale, 0.08 * scale, 0.064 * scale, 0.068 * scale);
   }
@@ -203,20 +203,37 @@ export function beastBody(k: number, far = false): BufferGeometry {
       oval('iris', 6, x + s * 0.009 * scale, y + 0.014 * scale, z, 0.024 * scale, 0.016 * scale, 0.021 * scale);
       oval('eye', 6, x + s * 0.014 * scale, y + 0.024 * scale, z, 0.013 * scale, 0.009 * scale, 0.017 * scale);
       oval('milk', 6, x + s * 0.021 * scale, y + 0.03 * scale, z + 0.009 * scale, 0.004, 0.004, 0.004, 5);
-      if (cat) oval('milk', 6, s * 0.056, hy + 0.202, hz - 0.078, 0.065, 0.056, 0.053);
-      else oval('dark', 6, s * (buck ? 0.046 : 0.056) * scale, hy + (buck ? 0.358 : 0.318) * scale, hz - (buck ? 0.183 : 0.14) * scale, 0.019 * scale, 0.018 * scale, (buck ? 0.035 : 0.014) * scale);
+      if (cat) {
+        oval('milk', 6, s * 0.056, hy + 0.201, hz - 0.078, 0.065, 0.056, 0.053);
+        for (let i = 0; i < 4; i++) {
+          const z = hz - 0.059 - i * 0.012;
+          sweep(
+            'milk',
+            6,
+            [
+              [hy + 0.214, z, 0.0018, 0.0018, s * 0.097],
+              [hy + 0.26, z + 0.009, 0.0016, 0.0016, s * 0.17],
+              [hy + 0.258 + i * 0.018, z + 0.037 - i * 0.023, 0.0006, 0.0006, s * 0.283],
+            ],
+            'y',
+            4,
+          );
+        }
+        for (let i = -1; i <= 1; i++)
+          for (const fore of [true, false]) oval('milk', (fore ? 1 : 3) + Number(s > 0), width * s * 0.62 + i * 0.044, (fore ? front : -rear) + 0.091 - 0.011 * i * i, 0.034, 0.027, 0.048, 0.031, 6);
+      } else oval('dark', 6, s * (buck ? 0.046 : 0.056) * scale, hy + (buck ? 0.372 : 0.318) * scale, hz - (buck ? 0.226 : 0.14) * scale, 0.019 * scale, 0.018 * scale, (buck ? 0.036 : 0.014) * scale);
     }
     if (sheep || buck) {
       const cuts: Cut[] = [];
       const n = far ? 10 : sheep ? 38 : 32;
       for (let i = 0; i <= n; i++) {
         const t = i / n,
-          a = t * PI * 1.88 + 0.11,
-          r = 0.195 - 0.122 * t;
-        const w = (sheep ? 0.083 : 0.035) * (1 - 0.944 * t) * (1 + 0.081 * cos(i * PI));
+          a = t * PI * 2.12 + 0.11,
+          r = 0.216 - 0.13 * t;
+        const w = (sheep ? 0.089 : 0.035) * (1 - 0.944 * t) * (1 + 0.081 * cos(i * PI));
         cuts.push(
           sheep
-            ? [hy - 0.02 - r * sin(a), hz + 0.043 + r * cos(a) - 0.076 * (1 - t), w, w, s * (0.073 + 0.232 * t ** 0.64)]
+            ? [hy - 0.02 - r * sin(a), hz + 0.043 + r * cos(a) - 0.076 * (1 - t), w, w, s * (0.072 + 0.265 * t ** 0.59)]
             : [hy - 0.021 - 0.089 * sin(PI * t) + 0.052 * t, hz + 0.09 + 0.371 * t, w, w, s * (0.058 + 0.089 * sin(PI * t * 0.84) ** 2 + 0.023 * t)],
         );
       }
@@ -226,7 +243,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
       const bone = (fore ? 1 : 3) + Number(s > 0),
         y = fore ? front : -rear,
         x = width * s * 0.62;
-      const b = cat ? 1.54 : buck ? 0.82 : 1,
+      const b = cat ? 1.94 : buck ? 0.82 : 1,
         foot = 0.038 * b;
       sweep(
         cat ? 'fur' : 'hoof',
@@ -247,7 +264,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
         [fore ? -0.003 : -0.055, 0.29, 0.021 * b, 0.026 * b],
         [fore ? 0.007 : -0.083, 0.394, 0.031 * b, 0.038 * b],
         [fore ? -0.012 : -0.047, 0.453, 0.032 * b, 0.047 * b],
-        [fore ? -0.044 : 0.042, 0.563, 0.051 * b, fore ? 0.082 : 0.123],
+        [fore ? -0.044 : 0.042, 0.563, 0.056 * b, fore ? 0.092 : 0.15],
         [fore ? -0.014 : 0.014, 0.69, width * 0.462, fore ? 0.13 : 0.178],
         [0, 0.792, width * 0.45, 0.13],
         [0, 0.94, width * 0.22, 0.066],
@@ -300,6 +317,9 @@ export function beastBody(k: number, far = false): BufferGeometry {
           'leather',
           0,
           [
+            [y, 0.479, 0.084, 0.022],
+            [y, 0.529, 0.163, 0.025],
+            [y, 0.642, 0.192, 0.026],
             [y, 0.754, 0.201, 0.026],
             [y, 0.874, 0.194, 0.026],
             [y, 1.005, 0.245, 0.026],
@@ -314,26 +334,67 @@ export function beastBody(k: number, far = false): BufferGeometry {
       'bow',
       5,
       [
-        [0.504, 0.87, 0.243, 0.249],
-        [0.567, 0.915, 0.228, 0.24],
+        [0.502, 0.855, 0.265, 0.301],
+        [0.571, 0.914, 0.244, 0.28],
       ],
       'curve',
       20,
     );
     for (const s of [-1, 1]) {
-      oval('bow', 5, 0.228, 0.53 + s * 0.07, 0.909, 0.042, 0.082, 0.059);
+      if (far) oval('bow', 5, 0.261, 0.53 + s * 0.07, 0.909, 0.042, 0.082, 0.059);
+      else {
+        const loop: Cut[] = [
+          [0.547, 0.894, 0.012, 0.028, 0.284],
+          [0.547 + s * 0.056, 0.908, 0.035, 0.054, 0.296],
+          [0.547 + s * 0.095, 0.931, 0.044, 0.064, 0.282],
+          [0.547 + s * 0.127, 0.947, 0.018, 0.042, 0.268],
+        ];
+        sweep('bow', 5, s < 0 ? loop.reverse() : loop, 'y', 10, 0.6);
+        if (s > 0) oval('bow', 5, 0.298, 0.547, 0.89, 0.04, 0.035, 0.039);
+      }
       sweep(
         'bow',
         5,
         [
-          [0.56 + s * 0.069, 0.674, 0.009, 0.05, 0.238],
-          [0.55 + s * 0.037, 0.792, 0.012, 0.042, 0.257],
-          [0.528, 0.903, 0.015, 0.032, 0.246],
+          [0.56 + s * 0.078, 0.672 + s * 0.024, 0.009, 0.042, 0.299],
+          [0.55 + s * 0.037, 0.792, 0.012, 0.042, 0.285],
+          [0.528, 0.903, 0.015, 0.032, 0.291],
         ],
         'z',
         6,
       );
     }
+  }
+  if (camel && !far) {
+    for (const side of [-1, 1])
+      for (let i = 0; i < 11; i++) {
+        const y = -rear - 0.142 + i * 0.028,
+          x = side * (0.178 - 0.051 * ((i - 5) / 5) ** 2);
+        sweep(
+          'hair',
+          side < 0 ? 3 : 4,
+          [
+            [y - 0.046, 0.438 + 0.003 * (i - 5) ** 2 + 0.037 * sin(i * 5), 0.003, 0.005, x * 0.89],
+            [y - 0.02, 0.602, 0.032, 0.047, x],
+            [y, 0.732, 0.044, 0.053, x * 0.94],
+            [y, 0.811, 0.022, 0.036, x * 0.86],
+          ],
+          'z',
+          6,
+        );
+      }
+    for (let i = -4; i <= 4; i++)
+      sweep(
+        'hair',
+        5,
+        [
+          [0.768 + i * 0.016, 0.383 + 0.006 * i * i, 0.003],
+          [0.743 + i * 0.016, 0.573, 0.041],
+          [0.73 + i * 0.016, 0.686, 0.043],
+        ],
+        'z',
+        5,
+      );
   }
   if (camel || ass) {
     if (camel) {
@@ -411,15 +472,32 @@ export function beastBody(k: number, far = false): BufferGeometry {
         'hair',
         11,
         [
-          [0.4 + t * 0.317, 0.951 + t * 0.4, 0.04, 0.064],
+          [0.415 + t * 0.317, 0.926 + t * 0.4, 0.046, 0.074],
           [0.355 + t * 0.32, 1.016 + t * 0.397, 0.028, 0.053],
-          [0.293 + t * 0.35, 1.036 + t * 0.39, 0.005, 0.022],
+          [(horse ? 0.216 : 0.329) + t * 0.35, (horse ? 0.965 : 1.053) + t * 0.39 + 0.022 * cos(i * 3), 0.005, 0.021, 0.022 * sin(i)],
         ],
         'z',
         6,
       );
     }
   }
+  if (horse && !far)
+    for (let i = -5; i <= 5; i++) {
+      const x = i * 0.013;
+      sweep(
+        'hair',
+        9,
+        [
+          [-0.603, 0.893, 0.022, 0.026, x * 0.52],
+          [-0.679, 0.73, 0.041, 0.052, x],
+          [-0.74, 0.442, 0.049, 0.062, x * 1.37],
+          [-0.776, 0.21, 0.032, 0.044, x * 1.14],
+          [-0.815 + 0.034 * sin(i * 3), 0.094 + 0.003 * i * i + 0.024 * sin(i * 2), 0.002, 0.003, x * 1.65],
+        ],
+        'curve',
+        6,
+      );
+    }
   if (horse)
     for (const s of [-1, 1]) {
       const count = far ? 6 : 15;
@@ -428,13 +506,13 @@ export function beastBody(k: number, far = false): BufferGeometry {
           const t = i / (count - 1),
             len = (0.72 + 0.49 * t) * (1 - row * 0.29),
             p = xyz.length / 3;
-          const a = -1.98 + 1.79 * t,
-            x = 0.139 + 0.864 * t,
+          const a = -1.49 + 1.27 * t,
+            x = 0.152 + 0.864 * t,
             y = 0.23 + 0.098 * sin(PI * t);
           const steps = far ? 2 : 5;
           for (let j = 0; j <= steps; j++) {
             const u = j / steps,
-              w = (far ? 0.25 : 0.111) * (j === steps ? 0.055 : 0.59 + 0.41 * sin(PI * u));
+              w = (far ? 0.25 : 0.126) * (j === steps ? 0.19 : 0.59 + 0.41 * sin(PI * u));
             for (const v of [-1, 0, 1])
               point(
                 s * (x + len * u * cos(a) - v * w * sin(a)),

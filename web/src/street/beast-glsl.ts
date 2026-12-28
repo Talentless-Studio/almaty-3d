@@ -62,13 +62,14 @@ void main() {
   }
   if (bone == 9) {
     p.x += t*(kind == 2 ? .019 : .135)*sin(time*2.7+phase*go-3.2*t);
+    if (kind == 3) p.yz = vec2(-.6,.872)+turnBy(p.yz-vec2(-.6,.872),-.942*lie*t);
     if (kind == 4) p.yz = vec2(-.58,.89)+turnBy(p.yz-vec2(-.58,.89),-.9*go*t);
   }
   if (bone == 10) {
     float open = max(fly,rear), x = abs(p.x)-.14;
     float beat = .27+.62*cos(phase-.72*x)+.14*t*sin(phase-x);
     vec2 wing = turnBy(vec2(x,p.z-1.0),mix(beat,.75,rear));
-    vec3 folded = vec3(.213+.43*(p.z-.92),.295-.502*x+.49*(p.y-.29),.98-.116*x+.272*(p.y-.29));
+    vec3 folded = vec3(.17+.56*(p.z-.93)+.029*t,.337-.512*x+.54*(p.y-.29),.96-.102*x+.483*(p.y-.29)+.243*(p.z-1.0));
     p = mix(folded,vec3(.14+wing.x,p.y,1.0+wing.y),open);
     p.x *= side;
     n.xz = turnBy(n.xz,side*mix(-1.32,beat,open));
@@ -86,15 +87,20 @@ void main() {
     float dz = lift*lift*(gait == 0 ? .123 : gait == 1 ? .205 : .338);
     float joint = sin(trunk*3.14159);
     vec2 paw = p.yz+go*vec2(dy+joint*lift*(fore?.17:-.18),dz);
-    if (fore) paw += rear*vec2(-.36+.33*joint,1.03+side*.113);
-    else paw += sit*vec2(.385+.16*joint,-.205*trunk);
+    if (fore) paw += rear*vec2(-.129+.283*joint,.872+side*.091);
+    else paw += sit*vec2(.41+.225*joint,-.296*trunk);
     paw += lie*vec2((fore?-.367:.381)*(1.0-1.64*joint),-.52*trunk);
     p.yz = mix(paw,body,trunk);
+    if (kind == 3) {
+      float fold = smoothstep(.08,.37,vRest.z)-smoothstep(.37,.714,vRest.z);
+      vec2 bent = vec2(vRest.y+(fore?-1.0:1.0)*(.391*(1.0-trunk)-.244*fold),.035+.176*vRest.z+.126*smoothstep(.46,.78,vRest.z));
+      p.yz = mix(p.yz,mix(bent,body,smoothstep(.46,.76,vRest.z)),lie);
+    }
   } else p.yz = body;
   n.yz = turnBy(n.yz,pitch*trunk);
   if (bone == 9 && kind == 0) {
-    float a = 3.78*t - 1.47, r = .32 + .11*t;
-    vec3 curled = vec3(r*cos(a),-.168+r*sin(a)+.38*t,.088+.241*exp(-10.0*t));
+    float a = 3.48*t - 1.61, r = .36 + .091*t;
+    vec3 curled = vec3(r*cos(a),-.247+r*sin(a)+.555*t,.107+.178*exp(-10.0*t));
     curled.xy += vRest.x*vec2(cos(a),sin(a));
     curled.z += vRest.z-(.86-.67*sin(2.26*t)+.094*sin(6.0*t));
     p = mix(p,curled,sit);
@@ -142,21 +148,35 @@ void main() {
   if (ink == ${COAT.fur}) {
     if (bone == 0 || bone == 5) c = mix(cream,c,smoothstep(.52,.693,p.z+.049*f));
     if (k == 0) {
-      vec2 q = vec2(p.y,p.z+abs(p.x)*.83)+.016*(grain.xy-.5);
+      vec2 q = vec2(p.y,p.z+abs(p.x)*.56);
+      q += .014*(grain.xy-.5)+.019*sin(q.yx*27.0+q*8.0);
       bool small = (bone>=1 && bone<=4) || bone==6 || bone==7;
       if (small) q = vec2(p.x+p.y*.74,p.z-.33*p.y);
-      float d = fleece(q*(small?14.0:5.3)+vDice);
-      float spot = small ? 1.0-smoothstep(.164,.284,d) : smoothstep(.173,.244,d)*(1.0-smoothstep(.339,.404,d))*smoothstep(.15,.48,grain.z);
+      q *= small?13.9:7.25;
+      float d = fleece(q+vDice);
+      float gaps = fleece(q*1.92+13.3);
+      float spot = small ? 1.0-smoothstep(.164,.284,d) : smoothstep(.141,.227,d)*(1.0-smoothstep(.343,.415,d))*smoothstep(.136,.31,gaps);
+      if (bone==0 || bone==5) {
+        spot *= smoothstep(.505,.684,p.z+.05*f);
+        c = mix(vec3(.82,.814,.765),c,smoothstep(.50,.727,p.z));
+      }
+      if (bone==6) {
+        vec2 eye = (vec2(abs(p.x),p.z)-vec2(.092,1.085))*vec2(17,21);
+        float mask = smoothstep(1.1,1.49,length(eye));
+        c = mix(cream,c,mask);
+        spot *= mask;
+      }
       if (bone==9) spot = 1.0-smoothstep(.12,.29,abs(fract(t*8.3+.9*p.x+.07*f)-.5));
       c = mix(c,coal,spot*detail*.935);
     }
     if (k==2) {
       if ((bone>=1 && bone<=4 && p.z<.55) || (bone>=6 && bone<=8)) c = vec3(.071,.033,.019);
       else {
-        float curl = fleece(st*21.0+.16*grain.xy);
+        float curl = fleece((p.yz+.54*p.x*vec2(1,-1))*17.0+.25*grain.xy);
         c *= 1.0+detail*(.153*sin(12.0*curl)-.28*curl);
       }
     }
+    if (k==1 && bone==6) c *= 1.0-.36*smoothstep(1.10,1.23,p.y);
     if (k==5 && bone==0) c = mix(c,coal,(1.0-smoothstep(.018,.048,min(abs(p.x),abs(p.y-.33))))*smoothstep(.687,.944,p.z));
   } else if (ink==${COAT.milk}) c=cream;
   else if (ink==${COAT.iris}) c=k==0?vec3(.22,.334,.264):vec3(.117,.051,.012);
@@ -165,13 +185,19 @@ void main() {
   else if (ink==${COAT.ear}) c=vec3(.172,.089,.068);
   else if (ink==${COAT.horn}) c=mix(k==1?vec3(.66,.47,.228):vec3(.173,.092,.044),vec3(.64,.48,.29),t)*(.81+.18*sin(109.0*t));
   else if (ink==${COAT.bow}) c=vec3(.658,.009,.017);
-  else if (ink==${COAT.hair}) c=k==4?vec3(.76,.79,.815):k==3?c*.58:coal;
+  else if (ink==${COAT.hair}) {
+    c=k==4?vec3(.547,.596,.656):k==3?c*.676:coal;
+    c*=.78+.41*texture(uNoise,vec2((p.x+p.y)*6.0,p.z*.47)).w;
+  }
   else if (ink==${COAT.box}) {
     c=vec3(.009,.405,.383);
     vec2 q = vec2((abs(p.x)+abs(p.y))*6.0,(p.z-1.13)*6.0);
     q.x = abs(fract(q.x)-.5);
-    float band = abs(length(q-vec2(.213,.024))-.145);
-    if (min(band,abs(q.x-.064))<.038 && abs(q.y)<.19 || abs(abs(q.y)-.244)<.015) c=cream;
+    vec2 horn = q-vec2(.225,.014);
+    float a = atan(horn.y+.00001,horn.x+.00001);
+    float band = abs(length(horn)-(.117+.018*a));
+    if (horn.x<0.0 && horn.y<0.0) band=min(band,abs(length(horn)-(.23+.018*a)));
+    if (min(band,abs(q.x-.053))<.031 && abs(q.y)<.19 || abs(abs(q.y)-.244)<.015) c=cream;
     if(abs(p.z-1.285)<.008) c*=.19;
   } else if (ink==${COAT.rug}) {
     vec2 q=abs(fract(vec2(p.y+abs(p.x)*.47,p.z)*5.6)-.5);
