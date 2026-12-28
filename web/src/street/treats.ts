@@ -498,7 +498,7 @@ export class Treats {
   // ---- baursaks
 
   private fall(camera: PerspectiveCamera, dt: number): void {
-    const { position: eye, matrixWorld: { elements: e } } = camera;
+    const { position: eye, matrixWorld: { elements: e }, fov, aspect } = camera;
     const [d, all] = [this.dough, this.dough.length / DOUGH];
     if (this.rains[1] > 0) {
       const [been, left] = this.rains;
@@ -507,10 +507,12 @@ export class Treats {
       if (!been) this.eye.copy(eye);
       // whoever walks or drives finds them where he will be when they come down
       const go = dt > 0 ? Math.min(2 / dt, 40 / Math.max(Math.hypot(eye.x - this.eye.x, eye.y - this.eye.y), 1e-6)) : 0;
-      const ahead = Math.atan2(-e[8], -e[9]);
+      // most of them where he looks, and closer when there are fewer: the narrow picture of a phone shows little of what lies around
+      const [ahead, wide] = [Math.atan2(-e[8], -e[9]), 2.9 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect)];
+      const reach = AROUND * Math.min(Math.sqrt(all / 750), 1);
       for (; this.due > 1; this.due--) {
-        const way = this.dice() < 0.72 ? ahead + (this.dice() - 0.5) * 2 : this.dice() * 2 * Math.PI;
-        const far = 1.1 + (AROUND - 1.1) * this.dice() ** 0.75;
+        const way = this.dice() < 0.72 ? ahead + (this.dice() - 0.5) * wide : this.dice() * 2 * Math.PI;
+        const far = 1.1 + (reach - 1.1) * this.dice() ** 0.75;
         const [x, y] = [eye.x + (eye.x - this.eye.x) * go + Math.sin(way) * far, eye.y + (eye.y - this.eye.y) * go + Math.cos(way) * far];
         const [roll, long] = [this.dice() * 2 * Math.PI, 0.35 + 0.8 * this.dice()];
         const [dx, dy] = [Math.sin(roll) * long, Math.cos(roll) * long];
