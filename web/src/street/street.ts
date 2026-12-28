@@ -340,7 +340,8 @@ export class Street {
   /** Metres from the ground to the highest roof at a place, 0 where nothing stands or nothing is known. */
   roof(x: number, y: number): number {
     const b = this.blocks.get(key(Math.floor(x / BLOCK), Math.floor(y / BLOCK)));
-    if (!b) return 0;
+    // the ice of Medeu lies open in the middle of its stands
+    if (!b || this.icy(x, y)) return 0;
     const [i, j] = [Math.floor(((x - b.data.x) / BLOCK) * ROOFS), Math.floor(((y - b.data.y) / BLOCK) * ROOFS)];
     return b.data.roofs[Math.min(j, ROOFS - 1) * ROOFS + Math.min(i, ROOFS - 1)] * ROOF_STEP;
   }

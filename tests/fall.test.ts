@@ -10,7 +10,7 @@ function storm(calm = false) {
   const uniforms = { uPixel: { value: 0.001 }, uAbove: { value: 2 }, uStorm: { value: new Vector4() }, uBolt: { value: new Vector4() } };
   const city = { scene: new Scene(), uniforms, calm, height: () => 800, material: (_v: string, _f: string, own: object) => new RawShaderMaterial({ uniforms: { ...own } }) };
   // a graphics card that is done at once
-  const fall = new Fall(city as unknown as City, { compileAsync: async () => {} } as never, 100);
+  const fall = new Fall(city as unknown as City, { compileAsync: async () => {}, properties: { get: () => ({}) } } as never, 100);
   const camera = new PerspectiveCamera();
   const sky = (w: Weather) => lightAt(sunOf('summer', 14), w);
   return { city, fall, camera, sky };
