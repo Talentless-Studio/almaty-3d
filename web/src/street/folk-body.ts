@@ -3,8 +3,12 @@
  * shader in folk-glsl.ts knows. Metres, grown up, x to the right, front towards +y, soles on z = 0.
  */
 
-/** What a colour belongs to: some come with the person, some are the same for everybody. */
-export const SLOT = { skin: 0, face: 1, top: 2, low: 3, shoe: 4, hair: 5, extra: 6, puff: 7, dark: 8, light: 9, print: 10, denim: 11, fur: 12, brolly: 13 } as const;
+/** What a colour belongs to: some come with the person, some are the same for everybody; from `gold` on only the guests of folk-guests.ts have it. */
+export const SLOT = {
+  skin: 0, face: 1, top: 2, low: 3, shoe: 4, hair: 5, extra: 6, puff: 7, dark: 8, light: 9, print: 10, denim: 11, fur: 12, brolly: 13,
+  gold: 14, plaques: 15, hide: 16, sheath: 17, wool: 18, bare: 19, eye: 20, pass: 21, ribbon: 22, suit: 23, trim: 24, visor: 25, steel: 26, hose: 27, rubber: 28, felt: 29, chapan: 30, sash: 31, lacquer: 32, neck: 33,
+  boot: 34, coat: 35, shadow: 36, linen: 37, kamzol: 38, silver: 39, gown: 40, wood: 41, dough: 42, beard: 43, string: 44,
+} as const;
 export type Slot = keyof typeof SLOT;
 
 /** Of a pair the left one comes first. `hang` = held in the right hand and hanging straight down, `skirt` follows both legs. */
@@ -31,9 +35,11 @@ export interface FigureData {
   index: Uint16Array<ArrayBuffer>;
 }
 
-type P = readonly [number, number, number];
-interface Vertex {
+export type P = readonly [number, number, number];
+export interface Vertex {
   p: P;
+  /** which way it looks, if that is not how the faces around it lie */
+  n?: P;
   slot: number;
   a: number;
   b: number;
@@ -42,13 +48,13 @@ interface Vertex {
   u: number;
   v: number;
 }
-interface Skin {
+export interface Skin {
   a: number;
   b?: number;
   w?: number;
 }
 /** One ring of a tube: height, half its width, half its depth, its middle, whose bone it is, how light it is there. */
-interface Ring {
+export interface Ring {
   z: number;
   w: number;
   d: number;
@@ -58,9 +64,9 @@ interface Ring {
   shade?: number;
 }
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp = (v: number, a = 0, b = 1) => Math.min(Math.max(v, a), b);
-const soft = (a: number, b: number, v: number) => {
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const clamp = (v: number, a = 0, b = 1) => Math.min(Math.max(v, a), b);
+export const soft = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
@@ -167,7 +173,7 @@ export class Figure {
       let k = to.get(i);
       if (k !== undefined) return k;
       to.set(i, (k = to.size));
-      const [q, n] = [v[i], sum.get(own[i])!];
+      const [q, n] = [v[i], v[i].n ?? sum.get(own[i])!];
       const l = Math.hypot(...n) || 1;
       place.push(...q.p);
       face.push(...n.map((x) => Math.round((x / l) * 127)), q.slot);
@@ -191,7 +197,7 @@ export class Figure {
 
 // ------------------------------------------------------------ parts of the body
 
-const spine = (z: number): Skin => ({ a: BONE.hips, b: BONE.chest, w: soft(0.97, 1.16, z) });
+export const spine = (z: number): Skin => ({ a: BONE.hips, b: BONE.chest, w: soft(0.97, 1.16, z) });
 
 /** z, half width, half depth, middle, light */
 type Slice = readonly [number, number, number, number, number?];
@@ -238,7 +244,7 @@ function arms(f: Figure, sleeve: Sleeve | null, n: number, slim = 1): void {
 
 /** z, half width, half depth, x, y of a leg in trousers */
 const LEG: [number, number, number, number, number][] = [[0.07, 0.05, 0.058, 0.084, 0.004], [0.2, 0.05, 0.056, 0.085, -0.004], [0.33, 0.056, 0.064, 0.086, -0.01], [0.445, 0.057, 0.063, 0.087, 0], [0.525, 0.062, 0.068, 0.088, 0.005], [0.75, 0.083, 0.093, 0.09, -0.004], [0.85, 0.088, 0.105, 0.088, -0.009], [0.93, 0.088, 0.107, 0.081, -0.01], [1.01, 0.08, 0.098, 0.072, -0.004]];
-const legSkin = (z: number, bone: (of: number) => number): Skin => (z > 0.7 ? { a: bone(BONE.thigh), b: BONE.hips, w: soft(0.74, 0.92, z) } : { a: bone(BONE.shin), b: bone(BONE.thigh), w: soft(0.42, 0.55, z) });
+export const legSkin = (z: number, bone: (of: number) => number): Skin => (z > 0.7 ? { a: bone(BONE.thigh), b: BONE.hips, w: soft(0.74, 0.92, z) } : { a: bone(BONE.shin), b: bone(BONE.thigh), w: soft(0.42, 0.55, z) });
 function legs(f: Figure, slot: Slot, n: number, { from = 0, to = 1.1, loose = 0, slim = 1, flare = 0 } = {}): void {
   f.both((side, bone) => {
     const rings = LEG.filter((r) => r[0] >= from && r[0] <= to);
@@ -274,7 +280,7 @@ const skull = (z: number): [number, number, number] => {
 /** Angles from the nose to the back of the head. */
 const ROUND = [0, 0.26, 0.6, 1.02, 1.5, 2.2, Math.PI];
 const RIGHT = [...ROUND, ...ROUND.slice(1, -1).reverse().map((a) => -a)];
-const HEAD: Skin = { a: BONE.head };
+export const HEAD: Skin = { a: BONE.head };
 const onHead = (z: number, a: number, more = 0, stretch = 1): P => {
   const [w, front, back] = skull(z);
   const [s, c] = [Math.sin(a), Math.cos(a)];
@@ -328,14 +334,14 @@ const bump = (a: number, at: number, wide: number) => Math.exp(-(((a - at) / wid
 
 // ------------------------------------------------------------ whole people
 
-const make = (draw: (f: Figure) => void): FigureData => {
+export const make = (draw: (f: Figure) => void): FigureData => {
   const f = new Figure();
   draw(f);
   return f.done();
 };
 const grow = (slices: Slice[], by: number): Slice[] => slices.map(([z, w, d, y, s]) => [z, w + by, d + by, y, s]);
 /** From the waist down it follows the legs. */
-const below = (z: number): Skin => (z > 0.97 ? spine(z) : { a: BONE.skirt, b: BONE.hips, w: soft(0.72, 0.96, z) });
+export const below = (z: number): Skin => (z > 0.97 ? spine(z) : { a: BONE.skirt, b: BONE.hips, w: soft(0.72, 0.96, z) });
 
 export const BODIES = {
   /** T-shirt and trousers */
