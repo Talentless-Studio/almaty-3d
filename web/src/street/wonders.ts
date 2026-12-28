@@ -17,7 +17,7 @@ import { Pacer, Trail } from './trail.ts';
 import { Treats } from './treats.ts';
 import { turned } from './walk.ts';
 import type { Sight } from './watch.ts';
-import { lifted, PROPS, type Spot, WONDER_KINDS } from './wonder-things.ts';
+import { lifted, PROPS, sayran, type Spot, SWIM, WONDER_KINDS } from './wonder-things.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
@@ -383,18 +383,17 @@ function saucer({ height }: Land): Actor {
     draw(to, t, eye) {
       const near = clamp(1.25 - far(at, eye) / 90);
       Object.assign(to.props, PROPS.saucer(at, t, 0, near, much));
-      if (much > 0.95) beast(to, 'ram', lifted(at, t), 0, 0, 0, 0.5);
+      if (much > 0.95) beast(to, 'ram', lifted(at, t), 0, 0, 0, 0.5, 1.4);
     },
   };
 }
 
-/** The lake is not level on this map, so its way has heights of its own: metres over the sea, one for every point of the ring. */
-const WATER = [780.19, 780.38, 780.3, 780.21, 780.05, 779.09, 778.23, 777.68, 777.54, 777.72, 777.97, 778.02, 777.85, 777.45, 776.84, 776.07, 775.26, 775.17, 776.14, 777.53, 778.92, 780.17, 780.7, 780.27];
 /** Along the promenade of lake Sayran, under the water and up again. */
 function monster(): Actor {
-  const trail = new Trail(ring(-6288, 440, 34, 150, WATER.length), true);
-  const it = new Pacer(trail, 1.9, 0, 10);
-  const at: Spot = { x: it.x, y: it.y, z: 0, turn: it.turn };
+  const trail = new Trail(SWIM, true);
+  // it begins where the sun is on it, with trees behind
+  const it = new Pacer(trail, 1.9, 0, trail.long * 0.27);
+  const at: Spot = { x: it.x, y: it.y, z: sayran(it.x, it.y), turn: it.turn, water: sayran };
   let [time, much] = [0, 0];
   return {
     at, goes: true, reach: 190, range: 1200,
@@ -407,10 +406,7 @@ function monster(): Actor {
       const up = shown || time % 43 < 34;
       much = clamp(much + (up ? dt : -dt) / 2.6);
       it.step(dt);
-      const { i, share, long } = trail.piece(it.s);
-      const [z, next] = [WATER[i], WATER[(i + 1) % WATER.length]];
-      const rise = (next - z) / long;
-      Object.assign(at, { x: it.x, y: it.y, z: z + (next - z) * share, turn: it.turn, lean: [Math.sin(it.turn) * rise, Math.cos(it.turn) * rise] });
+      Object.assign(at, { x: it.x, y: it.y, z: sayran(it.x, it.y), turn: it.turn });
     },
     draw(to, t, eye) {
       if (much > 0.01) Object.assign(to.props, PROPS.monster(at, t, it.gone, clamp(1.2 - far(at, eye) / 160), much * much * (3 - 2 * much)));
@@ -450,7 +446,7 @@ function salute({ height }: Land, _: Lifts | null, treats: () => Treats): Actor 
   let wait = 0;
   return {
     at, reach: 0, range: 3000,
-    sight: { middle: 66, from: 2.5, far: 262, high: 5, sway: 5, least: 90 },
+    sight: { middle: 92, from: 2.5, far: 236, high: 5, sway: 5, least: 90 },
     rest: () => void (wait = 0),
     step(dt, _eye, shown) {
       at.z = height(at.x, at.y);
