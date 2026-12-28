@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 /** The data files keep their names between builds. With this behind the address new code never gets what a browser has kept of the old ones. */
 const data = () => {
@@ -17,13 +17,28 @@ const eggs = () => {
   return notes.length + wonders.length;
 };
 
+const version = data();
+
+/**
+ * A file named after the data of this build. The server lets a browser keep the data for a year only when it finds the one that is asked for:
+ * a page left open from another release is answered too, but nobody keeps those files under a version that is not theirs.
+ */
+const mark: Plugin = {
+  name: 'data-version',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: `data/${version}`, source: version });
+  },
+};
+
 export default defineConfig({
   root: 'web',
   base: './',
   publicDir: '../public',
   build: { outDir: '../dist', emptyOutDir: true, target: 'es2023', chunkSizeWarningLimit: 800 },
   worker: { format: 'es' },
-  define: { 'import.meta.env.DATA': JSON.stringify(data()), 'import.meta.env.EGGS': String(eggs()) },
+  plugins: [mark],
+  define: { 'import.meta.env.DATA': JSON.stringify(version), 'import.meta.env.EGGS': String(eggs()) },
   server: { host: '127.0.0.1', port: 5183, strictPort: true, fs: { allow: ['..'] } },
   preview: { host: '127.0.0.1', port: 5184, strictPort: true },
 });
