@@ -63,7 +63,7 @@ interface Somebody {
   /** a phone comes out when they stop */
   waits: Name[];
   walks: Name[];
-  /** what their shadow looks like: 0 trousers, 1 skirt or coat, 2 a dog */
+  /** what their shadow looks like: 0 trousers, 1 skirt or coat, 2 a dog, -1 trousers and light around them */
   cloth: number;
   /** a dog of their own */
   dog: Somebody | null;
