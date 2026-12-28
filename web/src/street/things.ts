@@ -2,7 +2,7 @@
  * Lamps, benches, cars: everything that comes in many copies. A block brings a list of places,
  * models.ts knows what stands there, and only what is near enough to be seen gets drawn.
  */
-import { DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, type PerspectiveCamera, type RawShaderMaterial, Vector3, Vector4 } from 'three';
+import { AddEquation, CustomBlending, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, type RawShaderMaterial, Vector3, Vector4 } from 'three';
 import type { City } from '../city/city.ts';
 import { THING } from './block.ts';
 import type { Solid } from './mold.ts';
@@ -32,6 +32,8 @@ export interface Kind {
   hangs?: boolean;
   /** stands on a slope as a car does; everything else stands upright */
   leans?: boolean | (() => [east: number, north: number]);
+  /** a beam or a mist: added to what lies behind it instead of hiding it, and drawn after everything solid */
+  light?: boolean;
   /** the colour of whatever is painted (alpha of a tone in the model says how much), linear */
   colour?: (tone: number, a: number, b: number) => readonly [number, number, number];
 }
@@ -64,6 +66,9 @@ export class Things {
   private kinds: Record<string, Kind>;
   private material: RawShaderMaterial;
   private cast: RawShaderMaterial;
+  /** what the shaders know besides the city; the one for light is made when somebody needs it */
+  private own: Record<string, { value: unknown }>;
+  private light: RawShaderMaterial | null = null;
   private lots = new Map<Solid, Lot>();
   private blocks = new Map<string, Record<string, Float32Array>>();
   private anchor = new Vector4();
@@ -74,7 +79,7 @@ export class Things {
 
   constructor(city: City, shadows: Shadows, uniforms: Record<string, { value: unknown }>, kinds: Record<string, Kind>, moves = false) {
     [this.city, this.shadows, this.kinds, this.moves] = [city, shadows, kinds, moves];
-    const own = { ...uniforms, uBlock: { value: this.anchor } };
+    const own = (this.own = { ...uniforms, uBlock: { value: this.anchor } });
     this.material = Object.assign(city.material(STILL_VERTEX, STILL_FRAGMENT, own, { THING: '' }), { side: DoubleSide, alphaToCoverage: true });
     this.cast = Shadows.material(Object.assign(city.material(STILL_VERTEX, CAST_FRAGMENT, own, { THING: '' }), { side: DoubleSide }));
   }
@@ -94,17 +99,24 @@ export class Things {
     this.add('', things);
   }
 
-  private lot(s: Solid, shade: boolean): Lot {
+  private lit(): RawShaderMaterial {
+    return (this.light ??= Object.assign(this.city.material(STILL_VERTEX, STILL_FRAGMENT, this.own, { THING: '', LIGHT: '' }), {
+      side: DoubleSide, transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    }));
+  }
+
+  private lot(s: Solid, shade: boolean, light: boolean): Lot {
     let lot = this.lots.get(s);
     if (lot) return lot;
     const buffer = new InstancedInterleavedBuffer(new Float32Array(SPOT * 16), SPOT);
     buffer.setUsage(DynamicDrawUsage);
     const g = solid(s, new InstancedBufferGeometry()) as InstancedBufferGeometry;
     attributes(g, buffer);
-    const mesh = new Mesh(g, this.material);
+    const mesh = new Mesh(g, light ? this.lit() : this.material);
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = 0.4;
+    // after the roads and the beam over a chosen house, before the rain
+    mesh.renderOrder = light ? 5 : 0.4;
     this.city.scene.add(mesh);
     let twin: Mesh | null = null;
     if (shade && !this.moves) {
@@ -123,12 +135,12 @@ export class Things {
     this.seen.copy(p);
     // places are counted from a point nearby: a graphics card has only seven digits
     this.anchor.set(Math.round(p.x / 100) * 100, Math.round(p.y / 100) * 100, Math.round(p.z / 10) * 10, 0);
-    const lists = new Map<Solid, { shade: boolean; at: number[] }>();
+    const lists = new Map<Solid, { shade: boolean; light: boolean; at: number[] }>();
     for (const things of this.blocks.values()) {
       for (const [name, list] of Object.entries(things)) {
         const kind = this.kinds[name];
         if (!kind) continue;
-        const { models, which, colour, hangs, leans, stretch } = kind;
+        const { models, which, colour, hangs, leans, stretch, light = false } = kind;
         for (let k = 0; k < list.length; k += THING) {
           const d = Math.hypot(list[k] - p.x, list[k + 1] - p.y);
           const [tone, a, b] = [list[k + 5], list[k + 6], list[k + 7]];
@@ -136,7 +148,7 @@ export class Things {
           if (!model || d > model.reach) continue;
           const shape = model.far && d > model.close ? model.far : model.near;
           let to = lists.get(shape);
-          if (!to) lists.set(shape, (to = { shade: model.shade, at: [] }));
+          if (!to) lists.set(shape, (to = { shade: model.shade && !light, light, at: [] }));
           to.at.push(list[k] - this.anchor.x, list[k + 1] - this.anchor.y, list[k + 2] - this.anchor.z, list[k + 3], hangs ? -list[k + 4] : list[k + 4], colour ? pack(colour(tone, a, b)) : WHITE, a, b);
           if (typeof leans === 'function') to.at.push(...leans());
           else if (leans) {
@@ -151,8 +163,8 @@ export class Things {
         }
       }
     }
-    for (const [shape, { shade, at }] of lists) {
-      const lot = this.lot(shape, shade);
+    for (const [shape, { shade, light, at }] of lists) {
+      const lot = this.lot(shape, shade, light);
       if (lot.buffer.array.length < at.length) {
         // the buffer on the card cannot grow: a new one, with room to spare
         const g = lot.mesh.geometry as InstancedBufferGeometry;
