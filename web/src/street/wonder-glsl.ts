@@ -115,7 +115,7 @@ const GHOSTLY = /* glsl */ `
     float wisp = wisps(vPos), afar = smoothstep(12.0, 70.0, far);
     // the lamps in it flicker when the wire sparks, and once in a while for no reason
     float lit = (1.0 - 0.65 * flash) * (1.0 - 0.35 * step(0.965, hash(vec2(floor(uTime * 9.0), 5.0))));
-    float much = 0.50, edge = 0.0, glass = 0.0, dark = 0.0;
+    float much = 0.54, edge = 0.0, glass = 0.0, dark = 0.0;
     vec3 own = vec3(0.0), m = n;
     if (part == ${GHOST.right} || part == ${GHOST.left}) {
       float a = abs(u.x), leaf = 0.0, door = 0.0, ribs = step(0.93, u.y) * step(u.y, 1.585);
@@ -217,14 +217,15 @@ const GHOSTLY = /* glsl */ `
     float level = clamp(abs(dot(look, m)), 0.0, 1.0), rim = pow(1.0 - level, 3.0);
     float low = smoothstep(0.02, 1.05, z + (wisp - 0.5) * 1.5);
     much = much * (0.62 + 0.76 * wisp) * mix(1.0, 0.86, closely * (1.0 - dark));
-    vec3 cold = pale * (here + 0.030 * uNight) * (0.85 + 0.5 * wisp);
+    // from afar it has to be brighter, or it drowns between the lamps of the street
+    vec3 cold = pale * (here + (0.075 + 0.085 * afar) * uNight) * (0.70 + 0.8 * wisp);
     if (within && part >= ${GHOST.right} && part <= ${GHOST.roof}) {
       // the walls seen from inside, in the light of the lamps
       own *= 0.15;
       cold = mix(cold * 0.6, warm * (0.035 + 0.075 * smoothstep(1.0, 2.7, z)) * lit * power, 0.75);
       much *= 0.95;
     }
-    vec3 c = mix(cold * (0.8 + 1.7 * rim) + pale * (here * 1.1 + 0.16 * uNight) * edge + pale * (0.10 * uNight + here * 0.7) * rim, own, dark);
+    vec3 c = mix(cold * (0.8 + 1.7 * rim) + pale * (here * 0.6 + (0.10 + 0.10 * afar) * uNight) * edge + pale * (0.10 * uNight + here * 0.7) * rim, own, dark);
     much = max(much, max(edge * 0.95, min(rim * 1.1, 0.9)) * (1.0 - dark));
     if (glass > 0.0) {
       // steam of warm breath on the panes; from afar nobody sees that there are seats behind them
