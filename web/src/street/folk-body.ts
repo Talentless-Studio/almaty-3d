@@ -7,11 +7,11 @@
 export const SLOT = {
   skin: 0, face: 1, top: 2, low: 3, shoe: 4, hair: 5, extra: 6, puff: 7, dark: 8, light: 9, print: 10, denim: 11, fur: 12, brolly: 13,
   gold: 14, plaques: 15, hide: 16, sheath: 17, wool: 18, bare: 19, eye: 20, pass: 21, ribbon: 22, suit: 23, trim: 24, visor: 25, steel: 26, hose: 27, rubber: 28, felt: 29, chapan: 30, sash: 31, lacquer: 32, neck: 33,
-  boot: 34, coat: 35, linen: 36, kamzol: 37, silver: 38, gown: 39, wood: 40, dough: 41, string: 42,
+  boot: 34, coat: 35, linen: 36, kamzol: 37, silver: 38, gown: 39, wood: 40, dough: 41, string: 42, shag: 43,
 } as const;
 export type Slot = keyof typeof SLOT;
 
-/** Of a pair the left one comes first. `hang` = held in the right hand and hanging straight down, `skirt` follows both legs. */
+/** Of a pair the left one comes first. `hang` = held in the right hand (over the left arm of whoever leads a rope with the right one) and hanging straight down, `skirt` follows both legs. */
 export const BONE = { hips: 0, chest: 1, head: 2, arm: 3, hand: 5, thigh: 7, shin: 9, foot: 11, skirt: 13, hang: 14, trunk: 15, skull: 16, fore: 17, foreShin: 19, hind: 21, hindShin: 23, tail: 25, leash: 26 } as const;
 
 /** Joints: the shader has the same numbers. */

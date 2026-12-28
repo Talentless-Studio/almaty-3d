@@ -1,6 +1,6 @@
 /** How people and dogs move and what they are made of. A person is worked out bone by bone from how far they have walked. */
 import { ANKLE, BONE, ELBOW, HAND, HEEL, HIP, KNEE, NECK, SHOULDER, SLOT, type Slot } from './folk-body.ts';
-import { CHAPAN, COMPLEXION, KAMZOL, PAINT } from './folk-guests.ts';
+import { CHAPAN, COMPLEXION, HOLES, KAMZOL, PAINT } from './folk-guests.ts';
 import { STREET } from './glsl.ts';
 import { LAID, LAMPWARD } from './vehicle-ground.ts';
 
@@ -94,6 +94,12 @@ int does(bool walking, float side) {
   int code = int(aKind.z + 0.5) / (walking ? 1 : 100);
   return (side > 0.0 ? code : code / 10) % 10;
 }
+/** Things hang from the right hand. Whoever leads a rope with it has a coat over the left arm. */
+#ifdef GUEST
+#define HOLDS (does(true, 1.0) == 9 ? -1.0 : 1.0)
+#else
+#define HOLDS 1.0
+#endif
 vec3 pelvis(vec3 v) { v.xy = spin(v.xy, -0.75 * yaw); return v + vec3(sway, 0.0, hips - ${n(HIP)}); }
 vec3 chest(vec3 v) {
   v.yz = spin(v.yz - vec2(0.0, 1.0), -lean) + vec2(0.0, 1.0);
@@ -159,7 +165,7 @@ void move(int bone, float side, inout vec3 p, inout vec3 f) {
     f.yz = spin(f.yz, nod);
     f.xy = spin(f.xy, turn);
   } else if (bone < ${BONE.thigh} || bone == ${BONE.hang}) {
-    if (bone == ${BONE.hang}) side = 1.0;
+    if (bone == ${BONE.hang}) side = HOLDS;
     float way = swing(fract(phase + (side > 0.0 ? 0.5 : 0.0))) * go;
     vec3 a = mix(armOf(does(false, side), way), armOf(does(true, side), way), go);
     float more = side * ((aKind.y - 1.0) * 0.13 - aKind.x * 0.020);
@@ -200,6 +206,10 @@ void move(int bone, float side, inout vec3 p, inout vec3 f) {
     }
 #endif
     q = chest(s) + q;
+#ifdef GUEST
+    // what hangs there swings with the leg next to it
+    if (bone == ${BONE.hang}) p.y += 0.09 * max(hand.z - p.z, 0.0) * cos(TAU * phase) * go;
+#endif
     p = bone == ${BONE.hang} ? q + p - hand : q;
   } else if (bone < ${BONE.skirt}) {
     Leg l = legOf(side);
@@ -254,7 +264,7 @@ void main() {
   vRun = vec4(aRun, aBone.w / 255.0, 0.0);
   if (bone < ${BONE.trunk}) {
     if (bone == ${BONE.hand} || bone == ${BONE.hand + 1} || bone == ${BONE.hang}) {
-      float at = bone == ${BONE.hang} ? 1.0 : side;
+      float at = bone == ${BONE.hang} ? HOLDS : side;
       int waits = does(false, at), walks = does(true, at);
       vec3 grip = mix(gripOf(waits), gripOf(walks), go);
       twist = grip.x;
@@ -594,6 +604,7 @@ flat in vec4 vWho;
 out vec4 fragColour;
 ${STREET}
 const vec3 PLATE = vec3(${PAINT.gold!.map(n).join(', ')});
+${list('HOLES', HOLES)}
 vec2 spin(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 /** The horns of a ram, the oldest ornament of the steppe: a stem and two curls. p = -1..1, e = a pixel in the same measure. */
 float horns(vec2 p, float e) {
@@ -662,7 +673,7 @@ vec3 shown(vec3 d, vec2 uv, vec3 ground, float fine) {
 }
 void main() {
   // a lock of fur is lit the same from both sides
-  vec3 n = vNormal / max(length(vNormal), 1e-4) * (gl_FrontFacing || vSlot == ${SLOT.wool} ? 1.0 : -1.0);
+  vec3 n = vNormal / max(length(vNormal), 1e-4) * (gl_FrontFacing || vSlot == ${SLOT.wool} || (vSlot == ${SLOT.shag} && vRun.x < 15.0) ? 1.0 : -1.0);
   vec3 way = vPos - uEye;
   float far = length(way), dice = vWho.x, old = vWho.w, e = max(far * 0.0011, 5e-4), up = vRun.w, shade = vRun.z;
   vec3 look = way / max(far, 1e-3), body = vTone, own = vec3(0.0);
@@ -744,6 +755,36 @@ void main() {
       metal = foil;
       body = mix(body, PLATE, foil);
     }
+  } else if (vSlot == ${SLOT.shag} && r.x > 15.0) {
+    // the pelt between the locks: holes one can see through, and on the other side its hide
+    vec2 q = r - vec2(20.0, 0.0);
+    float hole = 9.0, strand = 0.5 * texture(uNoise, vec2(q.x * 7.0, q.y * 1.6)).w + 0.5 * texture(uNoise, vec2(q.x * 26.0, q.y * 3.1)).w;
+    for (int i = 0; i < ${HOLES.length}; i++) hole = min(hole, length((q - HOLES[i].xy) * vec2(1.0, 0.8)) - HOLES[i].z);
+    hole += 0.050 * (texture(uNoise, q * 4.1).x - 0.5) + 0.016 * (b.x - 0.5);
+    // nor has it a straight edge left
+    vec4 curl = texture(uNoise, r * 5.3);
+    if (min(hole, 0.462 - 0.012 * curl.w - q.x * step(q.x, 1.0)) < 0.0 || (q.x < 1.0 && abs(q.y - 0.12) > 0.585 - 0.035 * strand)) discard;
+    if (gl_FrontFacing) {
+      body *= mix(0.95, 0.35 + 0.75 * strand, detail);
+      nap = 0.4;
+      bend = vec2((strand - 0.5) * 0.6, 0.0);
+    } else {
+      body = vec3(0.105, 0.058, 0.031) * (0.70 + 0.6 * a.z);
+      bend = (b.xy - 0.5) * 0.4;
+    }
+    // worn thin around them
+    body = mix(body, vec3(0.20, 0.120, 0.066), 0.7 * smoothstep(0.012, 0.0, hole)) * mix(0.45, 1.0, smoothstep(0.0, 0.004 + e, hole));
+    // light curly wool along its front edge and around the sleeves
+    float trim = max(smoothstep(0.424 - e, 0.424 + e, q.x + 0.014 * curl.z) * step(q.x, 1.0), step(1.5, q.x) * smoothstep(0.052 + e, 0.052 - e, q.y));
+    body = mix(body, vec3(0.52, 0.42, 0.29) * (0.35 + 1.1 * curl.w), trim);
+    bend = mix(bend, (curl.xy - 0.5) * 1.1, trim);
+  } else if (vSlot == ${SLOT.shag}) {
+    // its locks end in a point, hair by hair
+    float across = abs(fract(r.x) * 2.0 - 1.0), hair = texture(uNoise, vec2(r.x * 0.37 + dice, r.y * 0.12)).w;
+    if (across > 1.0 - 0.96 * pow(max(r.y, 0.0), 1.5) + 1.3 * (hair - 0.5) * r.y) discard;
+    body *= (0.62 + 0.40 * hash(vec2(floor(r.x), 7.0)) + 0.5 * (hair - 0.5)) * mix(0.70, 1.22, smoothstep(0.0, 0.9, r.y));
+    bend = vec2((hair - 0.5) * 0.5, 0.0);
+    nap = 0.4; warm = 0.2;
   } else if (vSlot == ${SLOT.wool}) {
     // locks: dark at the root, bleached at the tip, thinner and thinner until there is nothing
     float strand = texture(uNoise, vec2(r.x * 9.0 + dice, r.y * 0.5)).w, thin = texture(uNoise, vec2(r.x * 21.0, r.y * 0.8 + 0.3)).w, tip = max(shade - 0.62, 0.0) / 0.38;
