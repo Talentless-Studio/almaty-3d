@@ -407,7 +407,8 @@ export class Treats {
   /** seconds that they have been falling, and that are left */
   private rains = [0, 0];
   private due = 0;
-  private eye = new Vector3(NaN);
+  /** where somebody was in the picture before */
+  private eye = new Vector3();
 
   private shells: (Shell | null)[] = Array.from({ length: SHELLS }, () => null);
   private sky: Mesh[];
@@ -472,6 +473,16 @@ export class Treats {
     this.show = { x, y, left: seconds, wait: 0, many: 0 };
   }
 
+  /** Ends everything at once, for somebody who leaves. */
+  clear(): void {
+    this.rains = [0, 0];
+    this.due = this.lying = this.show.left = 0;
+    this.dough.fill(0);
+    this.shells.fill(null);
+    for (const s of this.shell) s.y = 0;
+    for (const m of [...this.sky, ...this.piles.flatMap((p) => p.meshes)]) m.visible = false;
+  }
+
   get busy(): boolean {
     return this.rains[1] > 0 || this.lying > 0 || this.show.left > 0 || this.shells.some(Boolean);
   }
@@ -491,7 +502,7 @@ export class Treats {
       const [been, left] = this.rains;
       this.due += dt * (all / LIFE) * Math.min(1, been / 1.5 + 0.1, left / 1.5);
       this.rains = [been + dt, left - dt];
-      if (Number.isNaN(this.eye.x)) this.eye.copy(eye);
+      if (!been) this.eye.copy(eye);
       // whoever walks or drives finds them where he will be when they come down
       const go = dt > 0 ? Math.min(2 / dt, 40 / Math.max(Math.hypot(eye.x - this.eye.x, eye.y - this.eye.y), 1e-6)) : 0;
       const ahead = Math.atan2(-e[8], -e[9]);
@@ -506,8 +517,8 @@ export class Treats {
         d.set([x, y, z, 0, dx, dy, rest - z, this.dice(), high, speed, high / speed + 1.2 + 3.4 + 3.4 * this.dice(), 0.045 + 0.025 * this.dice(), this.city.height(x + 1, y) - z, this.city.height(x, y + 1) - z, 0, 0], this.next * DOUGH);
         this.next = (this.next + 1) % all;
       }
-    } else this.rains[1] = 0;
-    this.eye.copy(this.rains[1] > 0 ? eye : this.eye.set(NaN, 0, 0));
+    }
+    this.eye.copy(eye);
 
     this.anchor.set(Math.round(eye.x), Math.round(eye.y), Math.round(eye.z));
     const many = [0, 0];

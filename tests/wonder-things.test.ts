@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { InstancedBufferGeometry, type Mesh, PerspectiveCamera, RawShaderMaterial, Scene } from 'three';
+import type { City } from '../web/src/city/city.ts';
 import { THING } from '../web/src/street/block.ts';
 import type { Solid } from '../web/src/street/mold.ts';
+import { Treats } from '../web/src/street/treats.ts';
 import { lifted, PROPS, WONDER_KINDS } from '../web/src/street/wonder-things.ts';
 
 const NAMES = Object.keys(PROPS) as (keyof typeof PROPS)[];
@@ -72,4 +75,57 @@ test('what the saucer lifts stays in its light, over the ground and under the ha
     const { x, y, z } = lifted(SPOT, t);
     assert.ok(Math.hypot(x - SPOT.x, y - SPOT.y) < 1.5 && z > SPOT.z + 2.5 && z < SPOT.z + 11);
   }
+});
+
+const GROUND = 800;
+function sky() {
+  const scene = new Scene();
+  const city = { scene, calm: false, height: () => GROUND, uniforms: { uPixel: { value: 0.001 } }, material: () => new RawShaderMaterial() } as unknown as City;
+  const camera = new PerspectiveCamera();
+  camera.position.set(-300, 900, GROUND + 1.7);
+  const treats = new Treats(city, {}, 6000);
+  const step = (seconds: number, then = () => {}) => { for (let t = 0; t < seconds; t += 1 / 60) { treats.update(camera, 1 / 60); then(); } };
+  const seen = () => (scene.children as Mesh[]).filter((m) => m.visible);
+  return { treats, step, seen };
+}
+
+test('baursaks fall by the hundred, and every one of them is gone in the end', () => {
+  const { treats, step, seen } = sky();
+  assert.equal(treats.busy, false);
+  treats.baursaks(8);
+  step(7);
+  const many = seen().reduce((n, m) => n + (m.geometry as InstancedBufferGeometry).instanceCount, 0) / 2;
+  assert.ok(many > 250 && many <= 750, `${many}`);
+  step(13);
+  assert.equal(treats.busy, false);
+  assert.equal(seen().length, 0);
+});
+
+test('shells burst high enough, and never more than two in a second', () => {
+  const { treats, step, seen } = sky();
+  const bursts: number[] = [];
+  let now = 0;
+  treats.onBurst = (x, y, z) => {
+    bursts.push(now);
+    assert.ok(z - GROUND >= 120 && z - GROUND <= 220 && Math.hypot(x - 50, y - 60) < 80);
+  };
+  treats.salute(50, 60, 20);
+  step(32, () => (now += 1 / 60));
+  assert.ok(bursts.length > 15, `${bursts.length}`);
+  bursts.forEach((t, i) => assert.ok(!bursts[i + 2] || bursts[i + 2] - t > 1, `at ${t}`));
+  assert.equal(treats.busy, false);
+  assert.equal(seen().length, 0);
+});
+
+test('whoever leaves takes no treat along', () => {
+  const { treats, step, seen } = sky();
+  treats.baursaks(30);
+  treats.salute(0, 0, 30);
+  step(4);
+  assert.equal(seen().length, 6);
+  treats.clear();
+  assert.equal(treats.busy, false);
+  assert.equal(seen().length, 0);
+  step(1);
+  assert.equal(seen().length, 0);
 });
