@@ -591,6 +591,7 @@ export class Treats {
     this.shell[slot].set(KIND[kind], wide, 1 + (no % 900), climb);
     this.start[slot].set(fx, fy, this.city.height(fx, fy) + 1, colours[0] + 8 * colours[1]);
     this.shells[slot] = { kind, age: -climb };
-    show.wait = last ? 0.55 : 0.75 + 0.5 * this.dice();
+    // the flag has a second for itself
+    show.wait = first ? 1.9 : last ? 0.55 : 0.75 + 0.5 * this.dice();
   }
 }
