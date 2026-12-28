@@ -16,7 +16,10 @@ export interface Spot {
   y: number;
   z: number;
   turn: number;
+  /** how the water rises to the east and to the north there: our lakes lean with their shores, see channel.ts */
+  lean?: Lean;
 }
+type Lean = [east: number, north: number];
 
 const [WHITE, BLACK]: Tone[] = [[1, 1, 1], [0, 0, 0]];
 const made = (stuff: Stuff, part: number, tone = WHITE): Made => [stuff, tone, part / 255];
@@ -139,7 +142,8 @@ function tramSkin(tone: Tone): Solid {
 function pantograph(m: Mold, fine: boolean): void {
   const y = TOUCH[1];
   const sides = fine ? 5 : 3;
-  const bar = (r: number, ...points: Point[]) => tube(m, points, r, sides, PLAIN);
+  // from afar a thin bar would break up
+  const bar = (r: number, ...points: Point[]) => tube(m, points, fine ? r : r * 1.3 + 0.03, sides, PLAIN);
   for (const e of [1, -1]) {
     const [foot, knee, head] = [y + 0.5 * e, y + 1.02 * e, y + 0.13 * e];
     bar(0.035, [0, foot, 3.2], [0, knee, 4.42]);
@@ -326,8 +330,8 @@ function saucerPool(m: Mold): void {
   for (let k = 0; k < 24; k++) m.triangle(middle, ring[k], ring[k + 1]);
 }
 
-/** How it leans right now: things.ts asks for it when it draws. */
-let tilt: [east: number, north: number] = [0, 0];
+/** How the saucer and the water around the beast lean right now: things.ts asks for it when it draws. */
+let [tilt, slope]: Lean[] = [[0, 0], [0, 0]];
 
 // ------------------------------------------------------------ the beast of the lake
 
@@ -446,7 +450,7 @@ export const WONDER_KINDS: Record<string, Kind> = {
   monster: { models: [model(() => neck(2), () => neck(1), 45, 1500)], colour: there },
   monsterHump: { models: [model(() => body(HUMP, BEAST.hump, 0.11, 2), () => body(HUMP, BEAST.hump, 0, 1), 45, 1500)], colour: there },
   monsterTail: { models: [model(() => body(TAIL, BEAST.tail, 0.05, 2), () => body(TAIL, BEAST.tail, 0, 1), 45, 1500)], colour: there },
-  monsterFoam: { models: [model(() => mold(foam), null, 0, 700)], light: true, colour: there },
+  monsterFoam: { models: [model(() => mold(foam), null, 0, 700)], leans: () => slope, light: true, colour: there },
   saucerPool: { models: [model(() => mold(saucerPool), null, 0, 6000)], leans: true, light: true, colour: there },
 };
 
@@ -478,9 +482,13 @@ export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, 
     const row = [x, y, z + HOVER.high + 0.35 * Math.sin(t * 0.9) + 700 * (1 - much) ** 2, turn + t * 0.1, 1, light, near, 0];
     return { saucer: row, saucerLight: row, saucerPool: [x, y, z, 0, 1, light, 0, 0] };
   },
-  monster: ({ x, y, z, turn }, t, gone, near, much = 1) => {
+  monster: ({ x, y, z, turn, lean = [0, 0] }, t, gone, near, much = 1) => {
     const [s, c] = [Math.sin(turn), Math.cos(turn)];
-    const at = (behind: number, aside: number, up: number, way = 0, size = 1) => [x - s * behind + c * aside, y - c * behind - s * aside, z + up, turn + way, size];
+    slope = lean;
+    const at = (behind: number, aside: number, up: number, way = 0, size = 1) => {
+      const [east, north] = [c * aside - s * behind, -c * behind - s * aside];
+      return [x + east, y + north, z + east * lean[0] + north * lean[1] + up, turn + way, size];
+    };
     // it swims in waves that run through it from its neck to its tail
     const wave = (behind: number) => Math.sin(gone * 0.55 + t * 0.8 - behind * 0.55);
     // now and then it looks at whoever is there, and longer at somebody who has come close
