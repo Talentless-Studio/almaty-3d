@@ -562,6 +562,10 @@ dialog {
   background: #f4f7fd;
   line-height: 1.42;
 }
+/* opened by a link and not by a finger, a browser would draw a ring around the whole sheet */
+dialog:focus-visible {
+  outline: 0;
+}
 dialog::backdrop {
   background: rgb(3 7 18 / 0.6);
 }
