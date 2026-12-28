@@ -27,6 +27,10 @@ export interface Text {
   showAll: string;
   showAbout: (all: number) => string;
   showOne: string;
+  /** all of them as apples over the map */
+  onMap: (all: number) => string;
+  offMap: string;
+  pins: string;
   /** headings of the lists */
   hidden: Record<Kind, string>;
   /** everything else one can do */
@@ -168,6 +172,9 @@ export const TEXT: Record<Tongue, Text> = {
     showAll: 'Просто показать',
     showAbout: (all) => `Облетим все ${all} по очереди. Ничего нажимать не надо.`,
     showOne: 'Показать',
+    onMap: (all) => `Развесить все ${all} над картой`,
+    offMap: 'Убрать яблоки с карты',
+    pins: 'Нажми на любое яблоко, и окажешься рядом. В золотых живут сюрпризы.',
     hidden: { wonder: 'Сюрпризы', story: 'Истории', fact: 'Факты', joke: 'Байки' },
     more: 'А ещё тут можно',
     deeds: {
@@ -306,6 +313,9 @@ export const TEXT: Record<Tongue, Text> = {
     showAll: 'Жай ғана көрсет',
     showAbout: (all) => `${all} құпияның бәрін кезекпен аралаймыз. Ештеңе басудың қажеті жоқ.`,
     showOne: 'Көрсету',
+    onMap: (all) => `${all} құпияның бәрін картаға ілу`,
+    offMap: 'Алмаларды картадан алу',
+    pins: 'Кез келген алманы бас, сол жерге түсеміз. Алтын алмаларда тосынсыйлар тұрады.',
     hidden: { wonder: 'Тосынсыйлар', story: 'Әңгімелер', fact: 'Деректер', joke: 'Әзілдер' },
     more: 'Мұнда тағы не істеуге болады',
     deeds: {
@@ -444,6 +454,9 @@ export const TEXT: Record<Tongue, Text> = {
     showAll: 'Just show me',
     showAbout: (all) => `We fly to all ${all}, one after another. Nothing to press.`,
     showOne: 'Show me',
+    onMap: (all) => `Hang all ${all} over the map`,
+    offMap: 'Take the apples off the map',
+    pins: 'Press any apple and you are there. Surprises live in the golden ones.',
     hidden: { wonder: 'Surprises', story: 'Stories', fact: 'Facts', joke: 'Tall tales' },
     more: 'What else you can do here',
     deeds: {

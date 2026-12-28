@@ -15,6 +15,7 @@ const SHEET = `
     <button class="plate" id="eggs-seek" type="button"><b data-t="seek"></b><small></small></button>
     <button class="plate white" id="eggs-show" type="button"><b data-t="showAll"></b><small></small></button>
   </div>
+  <p class="row"><button class="word" id="eggs-map" type="button"></button></p>
   <h3></h3>
   <ul id="eggs-wonders"></ul>
   <details data-kind="story"><summary></summary><ul class="two"></ul></details>
@@ -30,6 +31,8 @@ export interface Wishes {
   seek: () => void;
   /** one of them and then the rest, or all from the beginning */
   show: (id: string | null) => void;
+  /** all of them over the map, or no longer */
+  map: (on: boolean) => void;
   /** something else one can do here */
   act: (deed: Deed) => void;
   /** the words on new buttons */
@@ -46,6 +49,8 @@ export class Hunt {
   private tongue: () => Tongue;
   private hinting = 0;
   private hint = -1;
+  /** all of them hang over the map now */
+  mapped = false;
 
   constructor(eggs: Eggs, text: () => Text, tongue: () => Tongue, wishes: Wishes) {
     [this.eggs, this.text, this.tongue] = [eggs, text, tongue];
@@ -61,6 +66,7 @@ export class Hunt {
     $('eggs-close').onclick = () => dialog.close();
     $('eggs-seek').onclick = close(wishes.seek);
     $('eggs-show').onclick = close(() => wishes.show(null));
+    $('eggs-map').onclick = close(() => wishes.map(!this.mapped));
     dialog.onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('li button');
       if (e.target !== dialog && !b) return;
@@ -88,6 +94,8 @@ export class Hunt {
     $('eggs-lead').textContent = all ? t.eggsLead(notes.length, wonders.length) : '';
     $('eggs-seek').querySelector('small')!.textContent = t.seekAbout(found, all);
     $('eggs-show').querySelector('small')!.textContent = all ? t.showAbout(all) : '';
+    $('eggs-map').textContent = this.mapped ? t.offMap : t.onMap(all);
+    $('eggs-map').hidden = !all;
     const count = (kind: Kind) => {
       const [n, of] = eggs.count(kind);
       return n ? `${n} / ${of}` : String(of);
@@ -139,15 +147,21 @@ export class Hunt {
     return li;
   }
 
-  /** One riddle after another on the first picture, for as long as nobody has started. */
+  /** One riddle after another on the first picture, for as long as nobody has started. When the apples hang over the map, what they are for. */
   tease(on: boolean): void {
     clearInterval(this.hinting);
     const line = $('tease');
-    line.hidden = !on;
+    line.hidden = !on && !this.mapped;
+    line.toggleAttribute('data-stays', this.mapped);
+    if (this.mapped) {
+      line.innerHTML = APPLE;
+      line.append(make('span', this.text().pins));
+      return;
+    }
     if (!on) return;
     void this.eggs.load().then(({ wonders }) => {
       const left = wonders.filter((w) => !this.eggs.found.has(w.id));
-      if (!left.length) return;
+      if (!left.length || this.mapped) return;
       this.hint = Math.floor(Math.random() * left.length);
       const next = () => {
         if (document.hidden) return;

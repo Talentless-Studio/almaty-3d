@@ -78,6 +78,8 @@ const KEY = 'apples';
 export class Eggs {
   written: Written = { notes: [], wonders: [], stops: [] };
   readonly found = new Set<string>();
+  /** what a guide has shown since the page was opened: nobody has found it, but nobody has to look at it twice */
+  readonly shown = new Set<string>();
   private base: string;
   private loading: Promise<Written> | null = null;
 

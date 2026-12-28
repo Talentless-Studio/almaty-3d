@@ -4,6 +4,7 @@ import { Climate, DAY_HOUR, nightHour, type When } from './city/climate.ts';
 import { Eggs, hourOf, type Wonder } from './eggs.ts';
 import { seasonOf } from './city/light.ts';
 import { load } from './city/load.ts';
+import type { Pins } from './city/pins.ts';
 import { type Pose, Rig } from './city/rig.ts';
 import { View } from './city/view.ts';
 import { giveBack } from './keys.ts';
@@ -47,7 +48,7 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
   tongue: (t) => {
     ui.speak(t);
     outside.down?.speak();
-    if (!$tease.hidden) hunt.tease(true);
+    if (!$tease.hidden) hunt.tease(!hunt.mapped);
     try {
       localStorage.setItem('tongue', t);
     } catch {}
@@ -69,6 +70,7 @@ const $tease = document.querySelector<HTMLElement>('#tease')!;
 const hunt = new Hunt(eggs, () => ui.text, () => ui.tongue, {
   seek: () => (outside.stage === 'out' ? void outside.send((down) => down.leaveTour()) : goOut()),
   show: (id) => void outside.send((down) => down.show(id)),
+  map: (on) => void chart(on),
   act: (deed) => {
     if (deed !== 'sky') return void outside.send((down) => down.act(deed));
     skied = true;
@@ -303,6 +305,11 @@ rig.onInput = () => {
   wake();
 };
 rig.onTap = async (x, y) => {
+  const pin = pins?.pick(rig.camera, x * innerWidth, y * innerHeight, innerWidth, innerHeight, phone ? 26 : 14);
+  if (pin) {
+    point(null);
+    return void outside.send((down) => down.show(pin.egg.id));
+  }
   const h = city.pick(rig.camera, x, y);
   if (!h) return release();
   if (house && h.tile === house.tile && h.slot === house.slot) return;
@@ -312,6 +319,74 @@ rig.onTap = async (x, y) => {
   if (size < 26) return void go({ x: h.x, y: h.y, distance: Math.max(rig.pose.distance * 0.3, 700), tilt: Math.max(rig.pose.tilt, 24) }, 1.1);
   select(h, h.tile < 0 ? null : (await index()).at(h.tile, h.slot), false);
 };
+
+// ------------------------------------------------------------ apples over the map
+
+let pins: Pins | null = null;
+let hanging: Promise<Pins> | null = null;
+/** the first try without anybody's wish */
+let hung = false;
+const $pin = document.querySelector<HTMLElement>('#pin')!;
+/** Their code and their shader come when somebody has found something, or wants to see all of it. */
+function hang(): Promise<Pins> {
+  return (hanging ??= Promise.all([import('./city/pins.ts'), eggs.load()])
+    .then(async ([module]) => {
+      if (!eggs.all.length) throw new Error('the list of what is hidden has not come');
+      const made = new module.Pins(city, eggs);
+      made.calm = calm.matches;
+      await made.ready(view.renderer);
+      wake();
+      return (pins = made);
+    })
+    .catch((error) => {
+      hanging = null; // the next wish tries again
+      throw error;
+    }));
+}
+
+/** All of the city with everything that is hidden in it, or the usual map again. */
+async function chart(on: boolean): Promise<void> {
+  hunt.mapped = on;
+  hunt.tease(false);
+  wake();
+  if (!on) {
+    if (pins) pins.all = false;
+    return point(null);
+  }
+  ui.seen();
+  ui.weather(false);
+  release();
+  outside.down?.stopTour();
+  await outside.up();
+  const all = await hang().catch((error) => (console.warn(error), null));
+  if (!all) {
+    hunt.mapped = false;
+    hunt.tease(false);
+    return ui.message(ui.text.lost);
+  }
+  const over: Pose = { x: 1300, y: -900, distance: innerWidth < innerHeight ? 15000 : 11000, heading: 176, tilt: 34 };
+  all.wave(over.x, over.y);
+  all.all = true;
+  await go(over);
+}
+
+/** Says what the apple under the pointer is about. */
+function point(at: { x: number; y: number } | null): void {
+  const hit = at && outside.stage === 'map' ? pins?.pick(rig.camera, at.x, at.y, innerWidth, innerHeight, 14) : null;
+  canvas.style.cursor = hit ? 'pointer' : '';
+  $pin.hidden = !hit;
+  if (!hit) return;
+  const { egg, x, y, size } = hit;
+  const riddle = !eggs.found.has(egg.id) && 'riddle' in egg ? (egg as Wonder).riddle[ui.tongue] : null;
+  $pin.textContent = riddle ?? egg[ui.tongue][0];
+  const [wide, tall] = [$pin.offsetWidth, $pin.offsetHeight];
+  const over = y - size * 0.62 - tall - 6;
+  $pin.style.transform = `translate(${Math.round(Math.min(Math.max(x - wide / 2, 8), innerWidth - wide - 8))}px, ${Math.round(over > 8 ? over : y + size * 0.62 + 6)}px)`;
+}
+canvas.addEventListener('pointermove', (e) => {
+  if (pins?.count && e.pointerType === 'mouse') point(e.buttons ? null : { x: e.clientX, y: e.clientY });
+});
+canvas.addEventListener('pointerleave', () => point(null));
 
 // ------------------------------------------------------------ links
 
@@ -505,7 +580,7 @@ let last = 0;
 let resting = true;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const busy = rig.moving || outside.moving || drifting || city.growing || climate.running || dim.running || smog.running || wind.running || now - awake < 700;
+  const busy = rig.moving || outside.moving || drifting || city.growing || climate.running || dim.running || smog.running || wind.running || pins?.moving || now - awake < 700;
   // cars and windows go on living at 30 frames a second, or stand still for those who asked for calm
   if (!busy && (calm.matches || now - last < 30)) return;
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -535,6 +610,13 @@ function frame(now: number): void {
   ui.heading(outside.down && near ? outside.down.mover.at.heading : rig.pose.heading);
   city.calm = calm.matches;
   city.update(rig.camera, seconds, canvas.height, focus, reach);
+  // whoever has found something sees it on the map as well
+  if (!hung && eggs.found.size && city.complete && outside.stage === 'map') {
+    hung = true;
+    void hang().catch(() => {});
+  }
+  // on the way down they stay until the street is there: the one somebody flies to is in the middle
+  pins?.step(dt, rig.camera, innerHeight, view.exposure, outside.stage === 'map' || (outside.stage === 'down' && rig.left > 0.9));
   view.render(city.scene, rig.camera);
 
   const still = !rig.moving && !outside.moving;

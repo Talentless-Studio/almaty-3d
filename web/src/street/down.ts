@@ -60,7 +60,7 @@ export interface Page {
 
 /** One place where a guide leads: a stop of the tour, an apple, a surprise. */
 interface Stage {
-  said: Said & { kind?: Kind };
+  said: Said & { id: string; kind?: Kind };
   to: Stand;
   /** none = somebody stands there and looks for themselves */
   sight?: () => Sight;
@@ -577,6 +577,7 @@ export class Down {
     // they have chosen something else on the way, or the line is lost
     if (!there) return this.stopTour();
     this.wonders?.show(now);
+    this.eggs.shown.add(said.id);
     const words = said[page.tongue()][1].length / 15;
     guide.whole = guide.left = Math.max(6.5, 5 + words - (performance.now() - began) / 1600);
     const next = stages[stop + 1];
