@@ -142,11 +142,15 @@ test('shells burst high enough, and never more than two in a second', () => {
   let now = 0;
   treats.onBurst = (x, y, z) => {
     bursts.push(now);
-    assert.ok(z - GROUND >= 120 && z - GROUND <= 220 && Math.hypot(x - 50, y - 60) < 80);
+    assert.ok(z - GROUND >= 120 && z - GROUND <= 165 && Math.hypot(x - 50, y - 60) < 80);
   };
-  treats.salute(50, 60, 20);
-  step(32, () => (now += 1 / 60));
-  assert.ok(bursts.length > 15, `${bursts.length}`);
+  // the last ones of one show are still in the air when the next one begins
+  for (let k = 0; k < 12; k++) {
+    treats.salute(50, 60, 20);
+    step(20, () => (now += 1 / 60));
+  }
+  step(12, () => (now += 1 / 60));
+  assert.ok(bursts.length > 180, `${bursts.length}`);
   bursts.forEach((t, i) => assert.ok(!bursts[i + 2] || bursts[i + 2] - t > 1, `at ${t}`));
   assert.equal(treats.busy, false);
   assert.equal(seen().length, 0);
