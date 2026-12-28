@@ -33,6 +33,8 @@ const mark: Plugin = {
 
 export default defineConfig({
   root: 'web',
+  // A worktree may share read-only dependencies. Keep its optimizer cache local.
+  cacheDir: '../.cache/vite',
   base: './',
   publicDir: '../public',
   build: { outDir: '../dist', emptyOutDir: true, target: 'es2023', chunkSizeWarningLimit: 800 },

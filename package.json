@@ -14,7 +14,7 @@
     "data": "node builder/build.ts && node builder/landmarks.ts && node builder/notes.ts",
     "notes": "node builder/notes.ts",
     "landmarks": "node builder/landmarks.ts",
-    "dev": "vite",
+    "dev": "vite --configLoader native",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test \"tests/*.test.ts\""
