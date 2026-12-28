@@ -2,11 +2,11 @@
  * Things that should not be there: the ghost of a tram, a flying saucer, the beast of lake
  * Sayran. Models for things.ts, and where their parts are at any second.
  */
-import { block, disc, face, lid, type Made, mold, tube } from './models-parts.ts';
+import { ball as round, block, disc, face, lid, type Made, mold, tube } from './models-parts.ts';
 import type { Mold, Point, Solid, Stuff, Tone } from './mold.ts';
 import type { Kind, Model } from './things.ts';
 import { type Corner, Shell, type Skin } from './vehicle-shell.ts';
-import { GHOST, GLARE, HOVER, SAUCER } from './wonder-glsl.ts';
+import { BEAST, GHOST, GLARE, HOVER, SAUCER } from './wonder-glsl.ts';
 
 /** Rows for Things.show, THING numbers each, by the name of the kind. */
 export type Rows = Record<string, number[]>;
@@ -308,12 +308,12 @@ function saucer(m: Mold, sides: number, thin: (l: Line) => Line): void {
 const lampAt = (i: number, out: number, up: number): Point => [Math.cos(((i + 0.5) / HOVER.lamps) * 2 * Math.PI) * out, Math.sin(((i + 0.5) / HOVER.lamps) * 2 * Math.PI) * out, up];
 
 /** The light out of its hatch and what floats up in it, a glare around every lamp and around the dome. */
-function saucerLight(m: Mold): void {
+function saucerLight(m: Mold, close: boolean): void {
   const deep = HOVER.high + 3;
   const grow = (HOVER.wide - HOVER.narrow) / (HOVER.high - HOVER.hatch);
-  cone(m, [0, 0, -HOVER.hatch], [0, 0, -deep], HOVER.narrow, HOVER.narrow + grow * (deep - HOVER.hatch), 44, [0, 0.06, 0.2, 0.5, 1], GLARE.shaft, WHITE);
+  cone(m, [0, 0, -HOVER.hatch], [0, 0, -deep], HOVER.narrow, HOVER.narrow + grow * (deep - HOVER.hatch), close ? 44 : 18, close ? [0, 0.06, 0.2, 0.5, 1] : [0, 0.2, 1], GLARE.shaft, WHITE);
   for (let i = 0; i < HOVER.lamps; i++) sprite(m, lampAt(i, HOVER.ring + 0.1, -0.55), 1.7, 1.7, GLARE.runner, [(i / 255) ** 2, 0, 0]);
-  for (let i = 0; i < 48; i++) sprite(m, [chance(i) * 2 * Math.PI, Math.sqrt(chance(i + 60)) * 0.94, chance(i + 120)], 0.09 + 0.07 * chance(i + 180), 0.09 + 0.07 * chance(i + 180), GLARE.mote, [chance(i + 240), 0, 0]);
+  for (let i = 0; close && i < 48; i++) sprite(m, [chance(i) * 2 * Math.PI, Math.sqrt(chance(i + 60)) * 0.94, chance(i + 120)], 0.09 + 0.07 * chance(i + 180), 0.09 + 0.07 * chance(i + 180), GLARE.mote, [chance(i + 240), 0, 0]);
   sprite(m, [0, 0, 2.2], 7.6, 5.6, GLARE.halo, [1, 0.56, 0.22]);
   sprite(m, [0, 0, -1.6], 7, 7, GLARE.halo, [0.62, 1, 0.84]);
 }
@@ -328,6 +328,84 @@ function saucerPool(m: Mold): void {
 
 /** How it leans right now: things.ts asks for it when it draws. */
 let tilt: [east: number, north: number] = [0, 0];
+
+// ------------------------------------------------------------ the beast of the lake
+
+/** One bone of its spine: y and z of the middle, half of its width and of its height there. */
+type Bone = readonly [y: number, z: number, wide: number, tall: number];
+const NECK: Bone[] = [
+  [-0.3, -1.3, 0.62, 0.8], [-0.08, -0.6, 0.5, 0.62], [0.04, 0, 0.4, 0.47], [0.1, 0.6, 0.315, 0.36], [0.115, 1.2, 0.255, 0.285], [0.11, 1.8, 0.212, 0.235], [0.14, 2.3, 0.188, 0.205],
+  [0.24, 2.67, 0.18, 0.192], [0.41, 2.9, 0.198, 0.2], [0.62, 3, 0.232, 0.214], [0.84, 2.985, 0.218, 0.186], [1.03, 2.915, 0.178, 0.146], [1.2, 2.85, 0.158, 0.122], [1.34, 2.805, 0.146, 0.108], [1.44, 2.775, 0.104, 0.078], [1.475, 2.765, 0.002, 0.002],
+];
+const HUMP: Bone[] = [[-1.62, -0.75, 0.12, 0.1], [-1.25, -0.5, 0.42, 0.42], [-0.75, -0.34, 0.62, 0.78], [-0.1, -0.28, 0.7, 0.96], [0.5, -0.34, 0.64, 0.86], [1.05, -0.48, 0.46, 0.55], [1.5, -0.75, 0.14, 0.12]];
+const TAIL: Bone[] = [[1.1, -0.75, 0.24, 0.28], [0.55, -0.32, 0.2, 0.23], [0.1, 0.12, 0.155, 0.175], [-0.22, 0.52, 0.112, 0.125], [-0.4, 0.88, 0.076, 0.082], [-0.42, 1.18, 0.046, 0.05], [-0.31, 1.4, 0.024, 0.026], [-0.2, 1.48, 0.002, 0.002]];
+
+/** A smooth line through the bones, `n` pieces between two of them. */
+function spine(bones: Bone[], n: number): Bone[] {
+  const at = (i: number) => bones[Math.min(Math.max(i, 0), bones.length - 1)];
+  return [...bones.slice(1).flatMap((_, i) => Array.from({ length: n }, (_, k) => {
+    const [a, b, c, d, t] = [at(i - 1), at(i), at(i + 1), at(i + 2), k / n];
+    return [0, 1, 2, 3].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3)) as unknown as Bone;
+  })), bones.at(-1)!];
+}
+
+/** Flesh around bones. The shader gets the way around it, 0 on its back .. 1 below, and metres along it, 0 at its end. */
+function limb(s: Shell, bones: Bone[], sides: number, part: number, crest: number): void {
+  const flesh = skin('hide', part);
+  let long = -bones.slice(1).reduce((sum, [y, z], j) => sum + Math.hypot(y - bones[j][0], z - bones[j][1]), 0);
+  const rows = bones.map(([y, z, wide, tall], j) => {
+    const [a, b] = [bones[Math.max(j - 1, 0)], bones[Math.min(j + 1, bones.length - 1)]];
+    const way = unit([0, b[0] - a[0], b[1] - a[1]]);
+    if (j) long += Math.hypot(y - bones[j - 1][0], z - bones[j - 1][1]);
+    const over = (up: number, on = 0): Point => [0, y - way[2] * up + way[1] * on, z + way[1] * up + way[2] * on];
+    return { long, tall, over, ring: Array.from({ length: sides + 1 }, (_, k): Corner => {
+      const u = (2 * k) / sides - 1;
+      const p = over(Math.cos(u * Math.PI) * tall);
+      return [Math.sin(u * Math.PI) * wide, p[1], p[2], u, long];
+    }) };
+  });
+  for (let j = 1; j < rows.length; j++) for (let k = 0; k < sides; k++) s.face(flesh, rows[j - 1].ring[k], rows[j - 1].ring[k + 1], rows[j].ring[k + 1], rows[j].ring[k]);
+  // soft teeth along its back
+  for (let j = 2; crest && j < rows.length; j += 1) {
+    const { over, tall, long } = rows[j];
+    if (over(tall)[2] < -0.25 || (part === BEAST.neck && long > -1.2)) continue;
+    const high = crest * (0.75 + 0.25 * (j % 2)) * Math.min(tall / 0.24, 1.25);
+    const at = (x: number, up: number, on: number): Corner => [x, ...(over(tall * 0.97 + up, on).slice(1) as [number, number]), x * 2, long + on];
+    const [front, rear, top, right, left] = [at(0, -0.01, 0.1), at(0, -0.01, -0.1), at(0, high, -0.035), at(0.032, -0.01, 0), at(-0.032, -0.01, 0)];
+    s.face(flesh, right, front, top);
+    s.face(flesh, rear, right, top);
+    s.face(flesh, front, left, top);
+    s.face(flesh, left, rear, top);
+  }
+}
+
+function neck(fine: number): Solid {
+  const s = new Shell();
+  limb(s, spine(NECK, fine > 1 ? 2 : 1), fine > 1 ? 20 : 10, BEAST.neck, fine > 1 ? 0.085 : 0);
+  const body = s.done(0.3);
+  if (fine < 2) return body;
+  return join(body, mold((m) => {
+    for (const x of [-1, 1]) {
+      // it has small horns like a giraffe, and that alone makes it kind
+      tube(m, [[x * 0.085, 0.5, 3.17], [x * 0.115, 0.455, 3.3], [x * 0.13, 0.43, 3.36]], [0.036, 0.026, 0.03], 7, ['hide', WHITE, BEAST.neck / 255]);
+      round(m, x * 0.131, 0.427, 3.375, 0.041, 8, ['hide', WHITE, BEAST.neck / 255]);
+      round(m, x * 0.168, 0.765, 3.085, 0.074, 14, ['hide', WHITE, BEAST.eye / 255]);
+    }
+  }));
+}
+
+function body(bones: Bone[], part: number, crest: number, fine: number): Solid {
+  const s = new Shell();
+  limb(s, spine(bones, fine > 1 ? 2 : 1), fine > 1 ? 22 : 10, part, fine > 1 ? crest : 0);
+  return s.done(0.3);
+}
+
+/** A flat piece of water that something sticks out of; how thick that is comes with its row. */
+function foam(m: Mold): void {
+  const k = [[-4.5, -7.2], [4.5, -7.2], [4.5, 3], [-4.5, 3]].map(([x, y]) => m.vertex(x, y, 0.02, 0, 0, 1, x, y, 'glare', WHITE, GLARE.foam / 255));
+  m.triangle(k[0], k[1], k[2]);
+  m.triangle(k[0], k[2], k[3]);
+}
 
 // ------------------------------------------------------------ all of them
 
@@ -360,11 +438,15 @@ export const WONDER_KINDS: Record<string, Kind> = {
         saucer(m, 72, (l) => l);
         for (let i = 0; i < HOVER.lamps; i++) bulb(m, lampAt(i, HOVER.ring, -0.41), unit(lampAt(i, 0.38, -0.93)), 0.17, 8, i);
       }),
-      () => mold((m) => saucer(m, 32, (l) => l.filter((_, i) => i % 2 === 0 || i === l.length - 1))), 90, 6000)],
+      () => mold((m) => saucer(m, 24, (l) => l.filter((_, i) => i % 2 === 0 || i === l.length - 1))), 90, 6000)],
     leans: () => tilt,
     colour: there,
   },
-  saucerLight: { models: [model(() => mold(saucerLight), null, 0, 6000)], leans: () => tilt, light: true, colour: there },
+  saucerLight: { models: [model(() => mold((m) => saucerLight(m, true)), () => mold((m) => saucerLight(m, false)), 90, 6000)], leans: () => tilt, light: true, colour: there },
+  monster: { models: [model(() => neck(2), () => neck(1), 45, 1500)], colour: there },
+  monsterHump: { models: [model(() => body(HUMP, BEAST.hump, 0.11, 2), () => body(HUMP, BEAST.hump, 0, 1), 45, 1500)], colour: there },
+  monsterTail: { models: [model(() => body(TAIL, BEAST.tail, 0.05, 2), () => body(TAIL, BEAST.tail, 0, 1), 45, 1500)], colour: there },
+  monsterFoam: { models: [model(() => mold(foam), null, 0, 700)], light: true, colour: there },
   saucerPool: { models: [model(() => mold(saucerPool), null, 0, 6000)], leans: true, light: true, colour: there },
 };
 
@@ -384,7 +466,7 @@ const two = (whole: number, rest: number) => Math.round(Math.min(Math.max(whole,
  * Where every part of it is at second t. `gone` = metres it has driven, `near` 0..1 = how close
  * the visitor is, `much` 0..1 = how much of it is there: it may come out of nothing and go back.
  */
-export const PROPS: Record<'tram' | 'saucer', (at: Spot, t: number, gone: number, near: number, much?: number) => Rows> = {
+export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, gone: number, near: number, much?: number) => Rows> = {
   tram: ({ x, y, z, turn }, t, gone, near, much = 1) => {
     const row = [x, y, z + 0.012 * Math.sin(t * 2.2) + 0.01 * Math.sin(gone * 0.9), turn + 0.0025 * Math.sin(t * 1.4), 1, much, gone, two(near, sparkAt(t))];
     return { tram: row, tramSkin: row };
@@ -395,6 +477,26 @@ export const PROPS: Record<'tram' | 'saucer', (at: Spot, t: number, gone: number
     const light = Math.max(much * 8 - 7, 0);
     const row = [x, y, z + HOVER.high + 0.35 * Math.sin(t * 0.9) + 700 * (1 - much) ** 2, turn + t * 0.1, 1, light, near, 0];
     return { saucer: row, saucerLight: row, saucerPool: [x, y, z, 0, 1, light, 0, 0] };
+  },
+  monster: ({ x, y, z, turn }, t, gone, near, much = 1) => {
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    const at = (behind: number, aside: number, up: number, way = 0, size = 1) => [x - s * behind + c * aside, y - c * behind - s * aside, z + up, turn + way, size];
+    // it swims in waves that run through it from its neck to its tail
+    const wave = (behind: number) => Math.sin(gone * 0.55 + t * 0.8 - behind * 0.55);
+    // now and then it looks at whoever is there, and longer at somebody who has come close
+    const [i, span] = [Math.floor(t / 11), 11];
+    const age = t - i * span - 3 * chance(i);
+    const look = Math.min(Math.max(Math.min(age, 4 + 3 * near - age) / 1.3, 0), 1);
+    const sinks = (deep: number) => (1 - much) * deep;
+    const [h1, h2, h3] = [0.1 * wave(2.7) - sinks(1.1), 0.1 * wave(5.2) - 0.03 - sinks(1.1), 0.12 * wave(7.6) - sinks(1.8)];
+    const water = (behind: number, aside: number, wide: number, long: number) => [...at(behind, aside, 0), much, wide, long];
+    return {
+      monster: [...at(0, 0, 0.05 * wave(0) - sinks(3.7), 0.05 * wave(-1)), much, look * look * (3 - 2 * look), 0],
+      monsterHump: [...at(2.7, 0.1 * wave(3.5), h1, 0.06 * wave(3), 1), much, 0, 0, ...at(5.2, 0.14 * wave(6), h2, 0.09 * wave(5.5), 0.78), much, 0, 0],
+      monsterTail: [...at(7.6, 0.2 * wave(8.4), h3, 0.35 * wave(8)), much, 0, 0],
+      // a hump is as wide in the water as it stands out of it
+      monsterFoam: [...water(-0.04, 0, 0.4, 0.47), ...water(2.75, 0.1 * wave(3.5), 0.66 + 0.4 * h1, 1.18 + h1), ...water(5.25, 0.14 * wave(6), 0.5 + 0.4 * h2, 0.92 + h2), ...water(7.5, 0.2 * wave(8.4), 0.17, 0.24)],
+    };
   },
 };
 
