@@ -6,7 +6,7 @@
  *   node scripts/visit.ts [--port 9222] [--page http://127.0.0.1:5184/] [--only phone] [--calm] [--pictures folder]
  *
  * --only: one screen or one part (house, rides, sky, eggs); --calm: as somebody who asked for less motion; --pictures: what it looked like.
- * The other languages: --page "http://127.0.0.1:5184/?lang=kk"
+ * The other languages: --page http://127.0.0.1:5184/kk/
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

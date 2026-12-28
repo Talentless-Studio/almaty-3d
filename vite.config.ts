@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { ABROAD, translate } from './web/heads.ts';
 
 /** The data files keep their names between builds. With this behind the address new code never gets what a browser has kept of the old ones. */
 const data = () => {
@@ -31,6 +32,19 @@ const mark: Plugin = {
   },
 };
 
+/** /en/ and /kk/: the built page once more with the head of that language. */
+const heads: Plugin = {
+  name: 'heads',
+  apply: 'build',
+  // after the plugin of Vite that writes the html
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const page = bundle['index.html'];
+    if (page?.type !== 'asset') throw new Error('There is no index.html to translate');
+    for (const tongue of ABROAD) this.emitFile({ type: 'asset', fileName: `${tongue}/index.html`, source: translate(String(page.source), tongue) });
+  },
+};
+
 export default defineConfig({
   root: 'web',
   // A worktree may share read-only dependencies. Keep its optimizer cache local.
@@ -39,7 +53,7 @@ export default defineConfig({
   publicDir: '../public',
   build: { outDir: '../dist', emptyOutDir: true, target: 'es2023', chunkSizeWarningLimit: 800 },
   worker: { format: 'es' },
-  plugins: [mark],
+  plugins: [mark, heads],
   define: { 'import.meta.env.DATA': JSON.stringify(version), 'import.meta.env.EGGS': String(eggs()) },
   server: { host: '127.0.0.1', port: 5183, strictPort: true, fs: { allow: ['..'] } },
   preview: { host: '127.0.0.1', port: 5184, strictPort: true },

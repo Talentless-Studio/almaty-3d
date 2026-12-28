@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { HEADS } from '../web/heads.ts';
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 const stats = JSON.parse(read('stats.json'));
@@ -36,12 +37,18 @@ test('apples, stops of the tour, cable cars, stations and models', () => {
     ['README.ru.md', `${hidden} пасхалок`, `всем ${hidden}`, `${wonders.length} сюрпризов`, `${notes.length} апортов`, `по ${stops.length} местам`, `${street.lifts} канаток`, `${street.metroStations} станций`, 'У семнадцати мест'],
     ['README.kk.md', `${hidden} құпия`, `${hidden} құпияның бәріне`, `${wonders.length} тосынсый`, `${notes.length} апорт`, `${stops.length} орынды`, `${street.lifts} аспалы жол`, `${street.metroStations} станция`, 'Он жеті орынның'],
     ['web/index.html', `${hidden} пасхалок`, `их ${hidden}.`],
+    ['web/heads.ts', `${hidden} easter eggs`, `there are ${hidden}.`],
   ]) for (const w of words) assert.ok(read(file).includes(w), `${file}: ${w}`);
+  for (const text of [HEADS.kk.description, HEADS.kk.card]) assert.ok(text.includes(`${hidden} құпия`), text);
 });
 
 test('README.md: how many addresses', () => assert.ok(read('README.md').includes(write(addresses.searchable, ',', '.'))));
 
-test('the description of the page', () => assert.ok(read('web/index.html').replaceAll('\u00a0', ' ').includes(`${write(city.buildings, ' ', ',')} зданий`)));
+test('the description of the page', () => {
+  assert.ok(read('web/index.html').replaceAll('\u00a0', ' ').includes(`${write(city.buildings, ' ', ',')} зданий`));
+  for (const text of [HEADS.en.description, HEADS.en.card]) assert.ok(text.includes(`${write(city.buildings, ',', '.')} buildings`), text);
+  assert.ok(HEADS.kk.description.includes(`${write(city.buildings, ' ', ',')} ғимарат`));
+});
 
 test('the date of the data', () => {
   const date = new Date(stats.data.timestamp);

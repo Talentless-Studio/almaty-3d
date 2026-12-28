@@ -21,7 +21,9 @@ import { type Found, Ui } from './ui/ui.ts';
 
 const REPO = 'https://github.com/Talentless-Studio/almaty-3d';
 const TERRAIN = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
-const data = new URL('./data/', document.baseURI).href;
+/** /en/ and /kk/ (web/heads.ts) lie one floor below the files, and there the address has chosen the language. */
+const { lang, dataset: { root } } = document.documentElement;
+const data = new URL(`${root ?? './'}data/`, document.baseURI).href;
 const asked = new URLSearchParams(location.search);
 /** a camera move for recording instead of the page, see shot.ts */
 const shot = asked.get('shot');
@@ -38,7 +40,7 @@ const remembered = (() => {
     return null; // storage is closed in some in-app browsers
   }
 })();
-const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : browserTongue(navigator.languages), {
+const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : browserTongue(root ? [lang] : navigator.languages), {
   find,
   choose,
   again: release,

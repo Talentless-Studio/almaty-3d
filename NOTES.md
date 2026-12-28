@@ -158,6 +158,7 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 - A key with `walk` or `fly` is in the streets, its third number is the height of the eye (`shot.ts`). Every key loads its blocks before the film starts, the page draws at the time of the film: cars, people and cable cars go on from frame to frame and not with the clock of the computer.
 - `docs/street.jpg`, `docs/life.jpg`, `docs/night.jpg`, `docs/phone.jpg` and `public/og.jpg` are made this way or are pictures of the page.
+- `public/og.jpg`, `og-en.jpg` and `og-kk.jpg` are the page itself, 800 x 420 at a density of 1.5: all apples over the map, then `app.rig.set({ x: 2500, y: -200, distance: 5600, heading: 178, tilt: 18 })`, no buttons, larger letters, other words in the plate. The number of what is hidden is in all three.
 
 ### Traps
 
