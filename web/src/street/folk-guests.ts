@@ -861,9 +861,12 @@ function black(f: Figure, near: boolean): void {
   f.net(Array.from({ length: tall + 1 }, (_, j) => Array.from({ length: wide + 1 }, (_, i) => {
     const a = -Math.PI + (i / wide) * 2 * Math.PI;
     const low = line_(Math.abs(a));
-    const z = mix(1.7195, low, (1 - j / tall) ** 0.8);
-    const p = onHead(z, a, j === 0 ? 0.004 : 0.012 + 0.010 * soft(1.60, 1.70, z) + (near ? 0.0025 * Math.sin(a * 17 + z * 60) : 0));
-    return f.vertex([p[0], p[1], p[2] + 0.020 * soft(1.62, 1.72, z) * (j / tall)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z - low);
+    // rows lie close together where the crown is round
+    const z = j / tall < 0.45 ? mix(low, 1.662, j / tall / 0.45) : mix(1.662, 1.7205, Math.sin(((j / tall - 0.45) / 0.55) * Math.PI / 2));
+    const out = z > 1.62 ? clamp(skull(z)[1] / 0.0765) : 1;
+    const thick = j === 0 ? 0.004 : 0.012 + 0.010 * soft(1.60, 1.70, z) + (near ? 0.0025 * out * Math.sin(a * 17 + z * 60) : 0);
+    const p = onHead(z, a, thick * out);
+    return f.vertex([p[0], p[1], p[2] + 1.3 * thick * Math.sqrt(1 - out * out)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z - low);
   })));
 }
 

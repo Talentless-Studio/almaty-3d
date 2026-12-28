@@ -555,16 +555,14 @@ const FLOOD = 'vec3(1.0, 0.80, 0.54)';
 const GUEST_FACE = /* glsl */ `{
       vec2 q = vec2(abs(r.x), r.y);
       float seen = 1.0 - smoothstep(0.0035, 0.009, e), soft = e * 0.7, smile = who == 3 ? 1.0 : who == 5 ? 0.8 : 0.12;
-      if (who == 4) body *= mix(0.45, 0.8, smoothstep(0.0, -0.10, r.y));
-      else if (who == 1) {
+      if (who == 1) {
         // skin like an old glove, lighter around a mouth that smiles
         body *= 0.75 + 0.55 * b.z;
         body = mix(body, body * vec3(1.75, 1.62, 1.55), exp(-dot(vec2(q.x / 0.040, (q.y + 0.056) / 0.022), vec2(q.x / 0.040, (q.y + 0.056) / 0.022))) * 0.6);
         float line = -0.0600 + 6.5 * q.x * q.x, ends = smoothstep(0.047, 0.040, q.x);
         body *= 1.0 - 0.85 * smoothstep(0.0022 + soft, 0.0008, abs(q.y - line)) * ends * seen;
         body *= 1.0 - 0.8 * smoothstep(0.0052 + soft, 0.0035, length((q - vec2(0.0105, -0.0305)) * vec2(0.8, 1.2))) * seen;
-      }
-      else {
+      } else if (who != 4) {
         body *= 1.0 - 0.26 * exp(-dot((q - vec2(0.030, 0.003)) * vec2(38.0, 58.0), (q - vec2(0.030, 0.003)) * vec2(38.0, 58.0)));
         body *= mix(vec3(1.0), vec3(1.16, 0.80, 0.76), (0.32 + 0.26 * smile) * exp(-dot((q - vec2(0.045, -0.030)) * vec2(48.0, 60.0), (q - vec2(0.045, -0.030)) * vec2(48.0, 60.0))));
         // an eye like an almond, the outer corner a little higher; who smiles narrows it
@@ -689,6 +687,8 @@ void main() {
   if (vSlot <= ${SLOT.face}) {
     warm = 1.0;
     body *= 0.93 + 0.14 * b.z;
+    // the man in black has no features, only shade from the brow down, to the ears
+    if (who == 4) body *= mix(0.45, 0.8, smoothstep(1.594, 1.494, vRest.z));
     if (vSlot == ${SLOT.face} && vRest.y > 0.02 && detail > 0.0) {
       ${GUEST_FACE}
     }
