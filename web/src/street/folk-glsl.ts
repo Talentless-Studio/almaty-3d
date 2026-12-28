@@ -550,17 +550,17 @@ const GUEST_FACE = /* glsl */ `{
       }
       else {
         body *= 1.0 - 0.26 * exp(-dot((q - vec2(0.030, 0.003)) * vec2(38.0, 58.0), (q - vec2(0.030, 0.003)) * vec2(38.0, 58.0)));
-        body *= mix(vec3(1.0), vec3(1.16, 0.80, 0.76), (0.35 + 0.45 * smile) * exp(-dot((q - vec2(0.045, -0.030)) * vec2(48.0, 60.0), (q - vec2(0.045, -0.030)) * vec2(48.0, 60.0))));
+        body *= mix(vec3(1.0), vec3(1.16, 0.80, 0.76), (0.32 + 0.26 * smile) * exp(-dot((q - vec2(0.045, -0.030)) * vec2(48.0, 60.0), (q - vec2(0.045, -0.030)) * vec2(48.0, 60.0))));
         // an eye like an almond, the outer corner a little higher; who smiles narrows it
         vec2 p = spin(q - vec2(0.0310, -0.0005), -0.10);
-        float w = 0.0142, arc = max(1.0 - p.x * p.x / (w * w), 0.0), lid = mix(0.0062, 0.0040, smile) * arc, low = -mix(0.0048, 0.0022, smile) * arc;
+        float w = 0.0142, arc = max(1.0 - p.x * p.x / (w * w), 0.0), lid = mix(0.0062, 0.0036, smile) * arc, low = -mix(0.0048, 0.0014, smile) * arc;
         float slit = smoothstep(soft, -soft, max(p.y - lid, low - p.y)) * step(abs(p.x), w);
         float iris = smoothstep(soft, -soft, length(p - vec2(0.0, 0.0006)) - 0.0060), spark = smoothstep(soft, -soft, length(p - vec2(sign(r.x) * 0.0016, 0.0026)) - 0.0012);
         body = mix(body, mix(vec3(0.44, 0.41, 0.38), vec3(0.016, 0.009, 0.006), iris) + spark * 0.5, slit * seen);
         body = mix(body, vec3(0.018, 0.012, 0.010), smoothstep(0.0012 + soft, 0.0004, abs(p.y - lid - 0.0006)) * step(abs(p.x), w + 0.0015) * seen);
         body *= 1.0 - 0.30 * smoothstep(0.0012 + soft, 0.0002, abs(p.y - lid - 0.0050 + 14.0 * p.x * p.x)) * step(abs(p.x), 0.013) * seen;
         // brows
-        float bow = 0.0205 + 0.0035 * smile - 9.0 * (q.x - 0.036) * (q.x - 0.036), thick = mix(0.0030, 0.0016, smoothstep(0.026, 0.050, q.x));
+        float bow = 0.0205 + 0.0035 * smile + (who == 3 ? 0.0045 * step(0.0, r.x) : 0.0) - 9.0 * (q.x - 0.036) * (q.x - 0.036), thick = mix(0.0030, 0.0016, smoothstep(0.026, 0.050, q.x));
         body = mix(body, mix(vec3(0.020, 0.014, 0.011), vec3(0.32, 0.31, 0.30), old * 0.85), smoothstep(thick + soft, thick - soft, abs(q.y - bow)) * smoothstep(0.013, 0.018, q.x) * smoothstep(0.055, 0.046, q.x) * 0.78);
         // a mouth: its corners go up, and who laughs shows the teeth
         float line = -0.0615 + smile * (9.0 * q.x * q.x - 0.0015), wide = mix(0.0235, 0.0300, smile), m = clamp(1.0 - q.x * q.x / (wide * wide), 0.0, 1.0), gape = who == 3 ? 0.0088 * m : who == 5 ? 0.0024 * m : 0.0;
@@ -570,13 +570,13 @@ const GUEST_FACE = /* glsl */ `{
         float mouth = step(upper, 0.0) * step(lower, 0.0) * lips;
         if (gape > 0.0) body = mix(body, mix(vec3(0.62, 0.59, 0.54) * (0.75 + 0.25 * smoothstep(0.0004, 0.0012, abs(fract(q.x / 0.0072) - 0.5) * 0.0072)), vec3(0.05, 0.010, 0.010), smoothstep(-0.0052, -0.0066, upper)), mouth * seen);
         else body *= 1.0 - 0.55 * smoothstep(0.0011 + soft, 0.0003, abs(upper)) * lips * seen;
-        body *= 1.0 - 0.35 * smoothstep(0.004, 0.001, length((q - vec2(wide + 0.001, line + 0.0004)) * vec2(1.0, 0.8))) * seen;
+        body *= 1.0 - 0.25 * smoothstep(0.0045, 0.001, length((q - vec2(wide + 0.0005, line + 0.0004)) * vec2(1.0, 0.8))) * seen;
         // the fold from the nose to the corner of the mouth, crow's feet, lines of eighty summers
-        float fold = abs(q.x - 0.0205 - (0.55 + 0.25 * smile) * max(-0.034 - q.y, 0.0)) * smoothstep(-0.032, -0.040, q.y) + 9.0 * (step(q.y, -0.068) + step(-0.032, q.y));
-        body *= 1.0 - (0.08 + 0.10 * smile + 0.16 * old) * smoothstep(0.0060, 0.0005, fold) * seen;
+        float fold = abs(q.x - 0.0205 - (0.55 + 0.25 * smile) * max(-0.034 - q.y, 0.0)) + 0.03 * smoothstep(-0.041, -0.032, q.y) + 0.03 * smoothstep(-0.060, -0.070, q.y);
+        body *= 1.0 - (0.06 + 0.08 * smile + 0.10 * old) * smoothstep(0.0075, 0.0005, fold) * seen;
         float crow = abs(fract(atan(q.y + 0.002, q.x - 0.040) * 2.6) - 0.5);
-        body *= 1.0 - (0.24 * old + 0.06 * smile) * smoothstep(0.16, 0.02, crow) * smoothstep(0.046, 0.051, q.x) * smoothstep(0.068, 0.058, q.x) * smoothstep(0.018, 0.008, abs(q.y + 0.002)) * seen;
-        body *= 1.0 - 0.16 * old * smoothstep(0.35, 0.1, abs(fract(q.y / 0.0105 + 0.5 * b.x) - 0.5)) * (smoothstep(0.030, 0.036, q.y) + 0.6 * smoothstep(-0.012, -0.018, q.y) * step(0.030, q.x) * smoothstep(-0.05, -0.03, q.y)) * seen;
+        body *= 1.0 - (0.24 * old + 0.06 * smile) * smoothstep(0.16, 0.02, crow) * smoothstep(0.046, 0.050, q.x) * smoothstep(0.063, 0.052, q.x) * smoothstep(0.012, 0.005, abs(q.y + 0.002)) * seen;
+        body *= 1.0 - 0.16 * old * smoothstep(0.35, 0.1, abs(fract(q.y / 0.0105 + 0.5 * b.x) - 0.5)) * (smoothstep(0.030, 0.036, q.y) + 0.35 * smoothstep(-0.010, -0.014, q.y) * smoothstep(-0.026, -0.020, q.y) * step(q.x, 0.046) * step(0.016, q.x)) * seen;
       }
       }`;
 
@@ -614,6 +614,11 @@ float frieze(vec2 r, float h, float e) {
   if (mod(k, 2.0) > 0.5) p.y = -p.y;
   float soft = max(e * 2.0 / h, 0.03), line = smoothstep(0.045 + soft * 0.5, 0.045 - soft * 0.5, abs(abs(r.y / h - 0.5) - 0.44));
   return mix(max(horns(p * 1.04, soft) * step(abs(r.y / h - 0.5), 0.40), line), 0.42, smoothstep(0.20, 0.60, soft)) * step(0.0, r.y) * step(r.y, h);
+}
+/** Red, gold and green thread by turns. */
+vec3 hue_(float k) {
+  float t = fract(k * 0.381);
+  return t < 0.42 ? vec3(0.32, 0.014, 0.018) : t < 0.72 ? vec3(0.42, 0.22, 0.025) : vec3(0.016, 0.13, 0.09);
 }
 /** How high a goldsmith has driven the sheet: a row of horns on a band (r.x from 20 on), one pair in a frame on a plaque (around 30). */
 float stamped(vec2 r, float e) {
@@ -791,23 +796,31 @@ void main() {
     // velvet, and on it horns in gold or silver thread: along the hem and the opening, at the cuffs, on breast and back
     bool sleeve = r.x > 5.0;
     float round_ = who == 3 ? ${n(CHAPAN.round)} : ${n(KAMZOL.round)}, x = abs(r.x - 0.5 * round_), thread;
+    // his is open from the sash up, a shirt shows
+    if (who == 3 && !sleeve) x -= 0.27 * max(r.y - 0.66, 0.0);
+    bool shirt = who == 3 && !sleeve && x < 0.0 && r.y > 0.66;
     if (sleeve) thread = frieze(r - vec2(0.0, 0.006), 0.075, e);
+    else if (shirt) thread = 0.0;
     else {
       float edge = who == 3 ? 0.062 : 0.050, over = max(r.y - 0.125, 0.0);
       thread = max(frieze(r - vec2(0.0, 0.008), 0.115, e), frieze(vec2(r.y, x - 0.008), edge, e) * step(0.125, r.y));
-      vec2 q = vec2(x - 0.142, r.y - (who == 3 ? 0.80 : 0.52)) / 0.062;
+      vec2 q = vec2(abs(r.x - 0.5 * round_) - (who == 3 ? 0.182 : 0.142), r.y - (who == 3 ? 0.80 : 0.52)) / 0.062;
       if (max(abs(q.x), abs(q.y)) < 1.0) thread = max(thread, horns(q, max(e / 0.062, 0.03)));
-      q = vec2(min(r.x, round_ - r.x), r.y - (who == 3 ? 0.76 : 0.50)) / 0.115;
-      if (max(abs(q.x), abs(q.y)) < 1.0) thread = max(thread, max(horns(q, max(e / 0.115, 0.02)), horns(vec2(q.x, -q.y - 0.9) * 1.5, 0.03)));
+      q = vec2(min(r.x, round_ - r.x), r.y - 0.76) / 0.115;
+      if (who == 3 && max(abs(q.x), abs(q.y)) < 1.0) thread = max(thread, max(horns(q, max(e / 0.115, 0.02)), horns(vec2(q.x, -q.y - 0.9) * 1.5, 0.03)));
     }
-    bend = (a.xy - 0.5) * vec2(0.9, 0.5) * (1.0 - thread) + (b.xy - 0.5) * 0.15;
+    bend = (a.xy - 0.5) * vec2(0.55, 0.35) * (1.0 - thread) + (b.xy - 0.5) * 0.12;
     body *= 0.75 + 0.5 * a.z;
     metal = thread * 0.85;
     glint = (b.xy - 0.5) * 1.3;
     body = mix(body, who == 3 ? PLATE : vec3(0.62, 0.63, 0.66), thread);
     nap = 1.0 - thread;
+    if (shirt) {
+      body = vec3(0.50, 0.48, 0.43) * (0.92 + 0.12 * a.z) * (1.0 - 0.45 * smoothstep(0.012, 0.0, -x)) * (1.0 - 0.4 * smoothstep(0.0012 + e, 0.0004, abs(vRest.x - 0.006)));
+      nap = 0.0;
+    }
   } else if (vSlot == ${SLOT.lacquer} || vSlot == ${SLOT.neck} || vSlot == ${SLOT.wood}) {
-    float grain = texture(uNoise, vec2(r.x * 14.0, r.y * 0.9 + dice)).w;
+    float grain = vSlot == ${SLOT.wood} ? texture(uNoise, vec2(vRest.y * 8.0 + 0.3 * a.x, vRest.x * 0.7)).w : texture(uNoise, vec2(r.x * 14.0, r.y * 0.9 + dice)).w;
     body *= 0.62 + 0.72 * grain;
     gloss = 0.7;
     if (vSlot == ${SLOT.lacquer} && r.x > 5.0) {
@@ -826,21 +839,45 @@ void main() {
     // white cotton; around the face and along its edge red, green and gold thread, r.y metres in from there
     bend = (a.xy - 0.5) * vec2(0.22, 0.14);
     body *= 0.94 + 0.09 * a.z;
+    if (r.y > 3.0) {
+      // the turban: wound around and around, a little across each time
+      float wound = r.y / 0.026 + 1.3 * sin(r.x * 6.2832 + 0.9) + 0.35 * sin(r.x * 18.85) + 0.4 * a.z, layer = fract(wound);
+      bend.y += (0.45 - layer) * 1.1;
+      body *= 1.0 - 0.40 * smoothstep(0.80, 1.0, layer) - 0.12 * smoothstep(0.12, 0.0, layer);
+    } else if (r.x > 0.5) {
+      // the cape falls in folds
+      float fold = r.x * 32.6 + 2.0 * a.z;
+      bend.x += 0.34 * cos(fold) * smoothstep(0.42, 0.10, r.y);
+      body *= 1.0 - 0.16 * (0.5 - 0.5 * sin(fold)) * smoothstep(0.42, 0.10, r.y);
+    }
     float in_ = step(0.0, r.y) * step(r.y, 0.060);
     float thread = max(frieze(vec2(r.x, r.y - 0.010), 0.044, e), smoothstep(0.0022 + e * 0.5, 0.0022 - e * 0.5, abs(r.y - 0.005))) * in_;
-    float hue = fract(floor(r.x / 0.0414) * 0.381);
-    body = mix(body, hue < 0.42 ? vec3(0.44, 0.022, 0.026) : hue < 0.72 ? vec3(0.46, 0.25, 0.03) : vec3(0.02, 0.17, 0.12), thread * 0.92);
+    body = mix(body, hue_(floor(r.x / 0.0414)), thread * 0.92);
+    // down the middle of the breast two rows more
+    float x = abs(r.x - 0.675);
+    if (r.x > 0.6 && x < 0.05 && r.y > 0.062) body = mix(body, hue_(floor(r.y / 0.0376)), frieze(vec2(r.y, x - 0.003), 0.040, e) * 0.92);
   } else if (vSlot == ${SLOT.gown} || vSlot == ${SLOT.sash} || vSlot == ${SLOT.string}) {
-    bend = (a.xy - 0.5) * vec2(0.40, 0.18);
+    bend = (a.xy - 0.5) * vec2(0.24, 0.12);
     body *= 0.90 + 0.18 * a.z;
     if (vSlot == ${SLOT.sash}) {
-      body = mix(body, vec3(0.42, 0.028, 0.02), step(0.5, fract(r.y / 0.022 + 0.1 * sin(r.x * 60.0))) * 0.9 * detail);
+      body = mix(body, vec3(0.19, 0.012, 0.011), mix(smoothstep(0.42, 0.50, abs(fract(r.y / 0.026 + 0.08 * sin(r.x * 47.0)) - 0.5) + 0.22), 0.66, smoothstep(0.004, 0.012, e)));
       gloss = 0.25;
     } else if (vSlot == ${SLOT.gown}) {
-      // small flowers
-      vec2 g = r / 0.062 + vec2(floor(r.y / 0.062) * 0.5, 0.0), k = floor(g), q = fract(g) - 0.5 - 0.25 * vec2(hash(k) - 0.5, hash(k + 9.0) - 0.5);
-      float petals = length(q) - 0.17 - 0.05 * cos(5.0 * atan(q.y, q.x + 1e-5));
-      body = mix(body, mix(vec3(0.42, 0.05, 0.07), vec3(0.06, 0.20, 0.13), step(0.6, hash(k + 5.0))), smoothstep(0.03, -0.03, petals) * mix(0.75, 0.2, smoothstep(0.006, 0.03, e)));
+      // it falls in folds, deeper towards the hem of each flounce
+      float fold = r.x * 41.0 + 1.6 * a.z, deep = r.x > 4.5 ? 0.0 : 0.35 + 0.65 * smoothstep(0.30, 0.08, r.y < 0.335 ? r.y : r.y - 0.25);
+      bend.x += 0.42 * cos(fold) * deep;
+      body *= 1.0 - 0.22 * (0.5 - 0.5 * sin(fold)) * deep;
+      // small roses with two leaves, and buds between them
+      vec2 g = r / 0.068 + vec2(floor(r.y / 0.068) * 0.5, 0.0), k = floor(g), q = (fract(g) - 0.5 - 0.30 * (vec2(hash(k), hash(k + 9.0)) - 0.5)) * 0.068;
+      q = spin(q, hash(k + 3.0) * 6.28);
+      float d = length(q), seen = mix(0.85, 0.25, smoothstep(0.004, 0.02, e)), petals = d - 0.0085 - 0.0016 * cos(5.0 * atan(q.y, q.x + 1e-5));
+      float leaves = length(vec2(abs(q.x) - 0.0135, q.y - 0.35 * abs(q.x)) * vec2(1.0, 2.2)) - 0.0062;
+      body = mix(body, vec3(0.10, 0.17, 0.06), smoothstep(e, -e, leaves) * seen);
+      body = mix(body, mix(vec3(0.40, 0.055, 0.07), vec3(0.50, 0.22, 0.20), smoothstep(0.35, 0.65, fract(d / 0.0052))), smoothstep(e, -e, petals) * seen);
+      vec2 s = fract(g + 0.5) - 0.5;
+      body = mix(body, vec3(0.40, 0.055, 0.07), smoothstep(e, -e, length(s) * 0.068 - 0.0028) * seen);
+      // cuffs with a border
+      if (r.x > 4.5 && r.y < 0.05) body = mix(vec3(0.58, 0.52, 0.43), hue_(floor(r.x / 0.0353)), frieze(vec2(r.x, r.y - 0.004), 0.0375, e) * 0.92);
     }
   } else if (vSlot == ${SLOT.coat} || vSlot == ${SLOT.low} || vSlot == ${SLOT.shoe} || vSlot == ${SLOT.ribbon} || vSlot == ${SLOT.top}) {
     bend = (a.xy - 0.5) * vec2(0.55, 0.35);
