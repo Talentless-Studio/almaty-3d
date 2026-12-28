@@ -15,7 +15,8 @@ npm run data         # download, public/data, data, stats.json, landmarks; 25 to
 npm run landmarks    # after landmarks/out/*.glb changed
 npm run notes        # after content/*.json changed
 node builder/build.ts --street          # only the tiles of the streets, after a change in builder/streets.ts
-node scripts/measure.ts --port 9222     # sizes and frame times, needs npm run preview and a browser with a debugging port
+node scripts/visit.ts --port 9222       # a whole visit by the buttons, phone and laptop, 1 to 2 min; before and after every release, --page takes the live address
+node scripts/measure.ts --port 9222     # sizes and frame times; both need npm run preview and a browser with a debugging port, scripts/tab.ts
 ```
 
 ## Rules
@@ -32,5 +33,5 @@ node scripts/measure.ts --port 9222     # sizes and frame times, needs npm run p
 - Streets (`web/src/street/`): `web/stand.html` shows one block, `web/stand-life.html` the models of cars, people and birds, both with `npm run dev`. Whatever stands in the way goes into `hedges` or `stops` of a block, or people walk through it. Two blocks have to agree at their border, so everything random hangs on the place (`chance`), never on a counter. `tests/street.test.ts` builds real blocks and looks for trees on roads, cars in houses and visitors in walls.
 - Notes and the tour (`content/`): every fact and every story has the page it comes from and the sentence that says so; without a page it is a joke and says so on the screen. After a change to a model, to trees or to parking look at all twenty places of `content/stands.json`, and at the apples from where the guide looks at them (`content/looks.json`).
 - Surprises (`content/wonders.json`, `web/src/street/wonders.ts`): a riddle does not give its answer away, and whoever is shown is there at the time at which they are shown (tests). The id of a note or a surprise is its link (`#yeti`): do not change one that has been published. How many are hidden stands in the three READMEs, in `web/index.html` and in the picture of the link (`public/og.jpg`).
-- Look at a change with less motion asked for as well: it is another page then.
+- Look at a change with less motion asked for as well (`visit.ts --calm`): it is another page then. A new button gets a step in `scripts/visit.ts`.
 - Code and comments in English.

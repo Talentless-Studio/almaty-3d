@@ -18,13 +18,8 @@ interface Answer {
   result?: { result?: { value?: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } };
 }
 
-export async function openTab(port: number): Promise<Tab> {
-  const base = `http://127.0.0.1:${port}`;
-  const made = await fetch(`${base}/json/new?about:blank`, { method: 'PUT' }).catch(() => {
-    throw new Error(`No browser answers on port ${port}. Start one with --remote-debugging-port=${port}, see scripts/tab.ts`);
-  });
-  const { id, webSocketDebuggerUrl } = (await made.json()) as { id: string; webSocketDebuggerUrl: string };
-  const socket = new WebSocket(webSocketDebuggerUrl);
+async function connect(address: string) {
+  const socket = new WebSocket(address);
   await new Promise((done, fail) => {
     socket.onopen = done;
     socket.onerror = fail;
@@ -45,6 +40,25 @@ export async function openTab(port: number): Promise<Tab> {
     if (answer.error) throw new Error(`${method}: ${answer.error.message}`);
     return answer;
   };
+  return { send, close: () => socket.close() };
+}
+
+/** `apart`: in a window of its own. A tab behind another one draws no pictures, so several at once need that. */
+export async function openTab(port: number, apart = false): Promise<Tab> {
+  const base = `http://127.0.0.1:${port}`;
+  const ask = async <T>(path: string, method = 'GET') => {
+    const answer = await fetch(base + path, { method }).catch(() => {
+      throw new Error(`No browser answers on port ${port}. Start one with --remote-debugging-port=${port}, see scripts/tab.ts`);
+    });
+    return (await answer.json()) as T;
+  };
+  let id: string;
+  if (apart) {
+    const browser = await connect((await ask<{ webSocketDebuggerUrl: string }>('/json/version')).webSocketDebuggerUrl);
+    id = ((await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true })).result as { targetId: string }).targetId;
+    browser.close();
+  } else id = (await ask<{ id: string }>('/json/new?about:blank', 'PUT')).id;
+  const { send, close } = await connect(`ws://127.0.0.1:${port}/devtools/page/${id}`);
   await send('Page.enable');
   return {
     async size(width, height, density) {
@@ -65,7 +79,7 @@ export async function openTab(port: number): Promise<Tab> {
     },
     async close() {
       await fetch(`${base}/json/close/${id}`);
-      socket.close();
+      close();
     },
   };
 }
