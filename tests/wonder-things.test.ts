@@ -3,9 +3,12 @@ import { test } from 'node:test';
 import { InstancedBufferGeometry, type Mesh, PerspectiveCamera, RawShaderMaterial, Scene } from 'three';
 import type { City } from '../web/src/city/city.ts';
 import { THING } from '../web/src/street/block.ts';
-import type { Solid } from '../web/src/street/mold.ts';
+import { type Solid, STUFF } from '../web/src/street/mold.ts';
+import { BLOCK } from '../web/src/street/plan.ts';
+import { Trail } from '../web/src/street/trail.ts';
 import { Treats } from '../web/src/street/treats.ts';
-import { lifted, PROPS, WONDER_KINDS } from '../web/src/street/wonder-things.ts';
+import { lifted, PROPS, sayran, SWIM, WONDER_KINDS } from '../web/src/street/wonder-things.ts';
+import { blockAt } from './streets.ts';
 
 const NAMES = Object.keys(PROPS) as (keyof typeof PROPS)[];
 const SPOT = { x: -500, y: 900, z: 780, turn: 1.2 };
@@ -74,6 +77,38 @@ test('what the saucer lifts stays in its light, over the ground and under the ha
   for (let t = 0; t < 100; t += 0.5) {
     const { x, y, z } = lifted(SPOT, t);
     assert.ok(Math.hypot(x - SPOT.x, y - SPOT.y) < 1.5 && z > SPOT.z + 2.5 && z < SPOT.z + 11);
+  }
+});
+
+/** The water that is drawn at a place, metres over the sea; NaN = none. */
+const lake = new Map<string, { x: number; y: number; z: number; water: number[][] }>();
+function waterAt(x: number, y: number): number {
+  const key = `${Math.floor(x / BLOCK)},${Math.floor(y / BLOCK)}`;
+  let b = lake.get(key);
+  if (!b) {
+    const { still: { place, face, index }, ...at } = blockAt(x, y);
+    const water: number[][] = [];
+    for (let i = 0; i < index.length; i += 3) if (face[4 * index[i] + 3] === STUFF.indexOf('water')) water.push([...index.slice(i, i + 3)].flatMap((k) => [...place.slice(3 * k, 3 * k + 3)]));
+    lake.set(key, (b = { x: at.x, y: at.y, z: at.z, water }));
+  }
+  const [px, py] = [x - b.x, y - b.y];
+  for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of b.water) {
+    const d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    const [u, v] = [((px - ax) * (cy - ay) - (cx - ax) * (py - ay)) / d, ((bx - ax) * (py - ay) - (px - ax) * (by - ay)) / d];
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return b.z + az + u * (bz - az) + v * (cz - az);
+  }
+  return NaN;
+}
+
+test('the beast swims on the water of lake Sayran, and far enough from its shores', () => {
+  const trail = new Trail(SWIM, true);
+  for (let s = 0; s < trail.long; s += 6) {
+    const { x, y, turn } = trail.at(s);
+    for (const [ahead, aside] of [[0, 0], [-9, 0], [3, 4], [3, -4], [-9, 4], [-9, -4], [15, 0]]) {
+      const [px, py] = [x + Math.sin(turn) * ahead + Math.cos(turn) * aside, y + Math.cos(turn) * ahead - Math.sin(turn) * aside];
+      const off = sayran(px, py) - waterAt(px, py);
+      assert.ok(Math.abs(off) < 0.09, `${off} m at ${Math.round(px)}, ${Math.round(py)}`);
+    }
   }
 });
 

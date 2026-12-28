@@ -16,8 +16,10 @@ export interface Spot {
   y: number;
   z: number;
   turn: number;
-  /** how the water rises to the east and to the north there: our lakes lean with their shores, see channel.ts */
+  /** how the water rises to the east and to the north there */
   lean?: Lean;
+  /** or how high it stands around whoever swims there, metres over the sea */
+  water?: (x: number, y: number) => number;
 }
 type Lean = [east: number, north: number];
 
@@ -485,12 +487,13 @@ export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, 
     const row = [x, y, z + HOVER.high + 0.35 * Math.sin(t * 0.9) + 700 * (1 - much) ** 2, turn + t * 0.1, 1, light, near, 0];
     return { saucer: row, saucerLight: row, saucerPool: [x, y, z, 0, 1, light, 0, 0] };
   },
-  monster: ({ x, y, z, turn, lean = [0, 0] }, t, gone, near, much = 1) => {
+  monster: ({ x, y, z, turn, lean = [0, 0], water = (px, py) => z + (px - x) * lean[0] + (py - y) * lean[1] }, t, gone, near, much = 1) => {
     const [s, c] = [Math.sin(turn), Math.cos(turn)];
-    slope = lean;
+    const [mx, my] = [x - 4 * s, y - 4 * c];
+    slope = [(water(mx + 4, my) - water(mx - 4, my)) / 8, (water(mx, my + 4) - water(mx, my - 4)) / 8];
     const at = (behind: number, aside: number, up: number, way = 0, size = 1) => {
-      const [east, north] = [c * aside - s * behind, -c * behind - s * aside];
-      return [x + east, y + north, z + east * lean[0] + north * lean[1] + up, turn + way, size];
+      const [px, py] = [x + c * aside - s * behind, y - c * behind - s * aside];
+      return [px, py, water(px, py) + up, turn + way, size];
     };
     // it swims in waves that run through it from its neck to its tail
     const wave = (behind: number) => Math.sin(gone * 0.55 + t * 0.8 - behind * 0.55);
@@ -500,13 +503,13 @@ export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, 
     const look = Math.min(Math.max(Math.min(age, 4 + 3 * near - age) / 1.3, 0), 1);
     const sinks = (deep: number) => (1 - much) * deep;
     const [h1, h2, h3] = [0.1 * wave(2.7) - sinks(1.1), 0.1 * wave(5.2) - 0.03 - sinks(1.1), 0.12 * wave(7.6) - sinks(1.8)];
-    const water = (behind: number, aside: number, wide: number, long: number) => [...at(behind, aside, 0), much, wide, long];
+    const rings = (behind: number, aside: number, wide: number, long: number) => [...at(behind, aside, 0), much, wide, long];
     return {
       monster: [...at(0, 0, 0.05 * wave(0) - sinks(3.7), 0.05 * wave(-1)), much, look * look * (3 - 2 * look), 0],
       monsterHump: [...at(2.7, 0.1 * wave(3.5), h1, 0.06 * wave(3), 1), much, 0, 0, ...at(5.2, 0.14 * wave(6), h2, 0.09 * wave(5.5), 0.78), much, 0, 0],
       monsterTail: [...at(7.6, 0.2 * wave(8.4), h3, 0.35 * wave(8)), much, 0, 0],
       // a hump is as wide in the water as it stands out of it
-      monsterFoam: [...water(-0.04, 0, 0.4, 0.47), ...water(2.75, 0.1 * wave(3.5), 0.66 + 0.4 * h1, 1.18 + h1), ...water(5.25, 0.14 * wave(6), 0.5 + 0.4 * h2, 0.92 + h2), ...water(7.5, 0.2 * wave(8.4), 0.17, 0.24)],
+      monsterFoam: [...rings(-0.04, 0, 0.4, 0.47), ...rings(2.75, 0.1 * wave(3.5), 0.66 + 0.4 * h1, 1.18 + h1), ...rings(5.25, 0.14 * wave(6), 0.5 + 0.4 * h2, 0.92 + h2), ...rings(7.5, 0.2 * wave(8.4), 0.17, 0.24)],
     };
   },
 };
@@ -515,3 +518,11 @@ export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, 
 export const lifted = ({ x, y, z }: Spot, t: number): Spot & { roll: number } => ({
   x: x + 0.7 * Math.sin(t * 0.31), y: y + 0.7 * Math.cos(t * 0.23), z: z + 5.2 + 2.1 * Math.sin(t * 0.4), turn: t * 0.35, roll: 0.55 * Math.sin(t * 0.52) + 0.25 * Math.sin(t * 0.91),
 });
+
+/** Where the beast swims round and round, in the east of lake Sayran, not far from the shore where people walk: x, y, x, y… */
+export const SWIM: number[] = Array.from({ length: 28 }, (_, i) => {
+  const a = ((i + 0.5) / 28) * 2 * Math.PI;
+  return [-6288 + 34 * Math.sin(a), 430 + 60 * Math.sign(Math.cos(a)) + 34 * Math.cos(a)];
+}).flat();
+/** How high the water stands there. Our lakes lean with their shores, see lakeOf() in channel.ts: here it climbs from the lowest place of the shore in the west. */
+export const sayran = (x: number, y: number): number => 773.36 + 0.04 * Math.hypot(x + 6361.9, y - 382.7);
