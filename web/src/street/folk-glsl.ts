@@ -535,6 +535,8 @@ void main() {
 }
 `;
 
+/** What the golden man walks in at night: floodlights, a little paler than the lamps. */
+const FLOOD = 'vec3(1.0, 0.80, 0.54)';
 /** The face of a guest: 0 a Saka prince, 3 the trickster who laughs, 4 nobody in the shade, 5 a grandmother who smiles. Reads r, e, who, old, b; paints body. */
 const GUEST_FACE = /* glsl */ `{
       vec2 q = vec2(abs(r.x), r.y);
@@ -921,6 +923,14 @@ void main() {
   c += (skyColour(vec3(away.xy, max(away.z, 0.0))) * rim * 0.5 + uSunLight * key * pow(max(dot(away, uSun), 0.0), 24.0) * 0.35 + lamps * pow(max(dot(away, to), 0.0), 24.0) * 0.6) * gloss * shade;
   // the pile of velvet, felt and fur stands on end and is bright where one looks along it
   c += nap * (body * 1.5 + 0.012) * pow(1.0 - facing, 2.0) * (uUp * open + uSunLight * key * (0.25 + 0.75 * max(sun, 0.0)) + lamps);
+  // the statue on the column stands in floodlights: at night the golden man walks in two of his own, a low one before whoever looks at him and a high one behind his shoulder
+  vec3 flood = ${FLOOD} * (who == 0 ? uNight * (1.0 + 0.45 * smoothstep(8.0, 30.0, far)) : 0.0), low = vec3(0.0), back = low;
+  if (who == 0) {
+    vec2 ahead = look.xy / max(length(look.xy), 1e-3), aside = vec2(ahead.y, -ahead.x);
+    low = normalize(vec3(-ahead - aside * 0.75, -0.30));
+    back = normalize(vec3(ahead * 0.7 + aside * 0.9, 0.75));
+    c += body * flood * shade * (0.05 + 0.50 * pow(0.5 + 0.5 * dot(n, low), 3.0) * smoothstep(-1.0, 0.0, n.z) + 1.4 * pow(max(dot(n, back), 0.0), 2.0) * (1.0 - facing));
+  }
   if (metal > 0.0) {
     vec3 m = normalize(smooth_ + side * glint.x + rise * glint.y);
     away = reflect(look, m);
@@ -935,6 +945,10 @@ void main() {
     seen = mix(seen, vec3(bright), 0.85 * (1.0 - body.b)) * mix(f * f * 1.15, f, smoothstep(0.05, 1.1, bright));
     seen += f * uSunLight * key * (pow(max(dot(away, uSun), 0.0), fine * 14.0) * 5.0 + pow(max(dot(away, uSun), 0.0), fine * 1.5) * 0.30) * step(0.0, uSun.z);
     seen += f * lamps * shade * (0.12 + 1.1 * pow(max(dot(away, to), 0.0), fine));
+    if (who == 0) {
+      float one = max(dot(away, low), 0.0), two = max(dot(away, back), 0.0);
+      seen += flood * shade * (f * f * 0.10 + f * (0.75 * pow(one, 5.0) + 4.0 * pow(one, 50.0) + 0.9 * pow(two, 4.0) + 6.0 * pow(two, 50.0)));
+    }
     c = mix(c, seen, metal);
   }
   c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
@@ -947,7 +961,7 @@ export const TREAD_VERTEX = /* glsl */ `
 in vec2 aCorner;
 in vec4 aSpot;            // x, y, z from the anchor, turn
 in vec4 aGait;            // as for the person
-in vec4 aTread;           // how the ground rises to the east and to the north; 0 trousers, 1 skirt or coat, 2 a dog; old
+in vec4 aTread;           // how the ground rises to the east and to the north; 0 trousers, 1 skirt or coat, 2 a dog, -1 trousers and light around them; old
 uniform mat4 modelMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
@@ -963,6 +977,8 @@ void main() {
   float far = length(s), tall = aTread.z > 1.5 ? 0.75 : sits > 0.5 ? 1.35 : 1.78;
   vec2 along = far > 0.01 ? s / far : vec2(0.0, 1.0), across = vec2(along.y, -along.x);
   vec2 at = (along * mix(-0.62, far * tall + 0.35, aCorner.y) + across * mix(-0.6, 0.6, aCorner.x)) * size;
+  // somebody who shines lights up the ground around them
+  if (aTread.z < -0.5 && far < 0.01) at = (aCorner * 2.0 - 1.0) * 3.4;
   vec4 p = modelMatrix * vec4(aSpot.xyz + vec3(at, dot(at, aTread.xy) + 0.02), 1.0);
   vPos = p.xyz;
   float si = sin(aSpot.w), co = cos(aSpot.w);
@@ -1009,6 +1025,8 @@ void main() {
     vec2 l = (p - vec2(-0.082, vFeet.x + 0.05)) * vec2(1.6, 1.0), r = (p - vec2(0.082, vFeet.z + 0.05)) * vec2(1.6, 1.0);
     open -= 0.50 * max(exp(-dot(l, l) * 34.0) * smoothstep(0.24, 0.08, vFeet.y), exp(-dot(r, r) * 34.0) * smoothstep(0.24, 0.08, vFeet.w)) + 0.20 * exp(-dot(p, p) * 7.0);
   }
-  lay(vPos, smoothstep(-soft, soft, d), max(open, 0.0), vec3(0.0), vec3(0.0));
+  vec3 light = vec3(0.0);
+  if (vRest.z < -0.5) light = ${FLOOD} * vec3(1.0, 0.86, 0.66) * uNight * smoothstep(0.004, 0.0005, uSunLight.x) * 0.27 * pow(max(1.0 - dot(p, p) / 11.0, 0.0), 3.0) * max(open, 0.0);
+  lay(vPos, smoothstep(-soft, soft, d), max(open, 0.0), light, vec3(0.0));
 }
 `;
