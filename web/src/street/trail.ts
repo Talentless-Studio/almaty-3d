@@ -78,6 +78,13 @@ export class Pacer {
     Object.assign(this, trail.at(s));
   }
 
+  /** It begins here, whatever it did before. */
+  from(s: number, way: 1 | -1 = this.way): void {
+    [this.s, this.way, this.rest, this.aside] = [s, way, 0, 0];
+    const p = this.trail.at(s);
+    [this.x, this.y, this.turn] = [p.x, p.y, p.turn + (way > 0 ? 0 : Math.PI)];
+  }
+
   /** `room` = metres to the next thing in the way, `need` = how many of them it needs */
   step(dt: number, room: (x: number, y: number) => number = () => 9, need = 0.8): void {
     const { trail } = this;

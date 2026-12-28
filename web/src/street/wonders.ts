@@ -49,6 +49,8 @@ type Kind = (typeof BEASTS)[number];
 export interface Actor {
   /** its feet, and where it looks */
   readonly at: Spot;
+  /** whoever it leads */
+  readonly also?: Spot;
   /** how one looks at it: `from` is counted from where it goes when `goes` is set, else from north */
   readonly sight: Omit<Sight, 'at'>;
   readonly goes?: boolean;
@@ -93,8 +95,8 @@ function tram({ height }: Land): Actor {
     sight: { middle: 1.9, from: 20, far: 14.5, high: 2.2, sway: 8, least: 5, wide: 12 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      it.way = s > trail.long / 2 ? 1 : -1;
-      it.s = clamp(s - it.way * 170, 1, trail.long - 1);
+      const way = s > trail.long / 2 ? 1 : -1;
+      it.from(clamp(s - way * 170, 1, trail.long - 1), way);
     },
     step(dt) {
       it.step(dt);
@@ -118,8 +120,8 @@ function saiga(land: Land): Actor {
     sight: { middle: 0.75, from: 48, far: 5.6, high: 1.35, sway: 24, least: 2.5 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      it.way = s > trail.long / 2 ? 1 : -1;
-      it.s = clamp(s - it.way * 110, 1, trail.long - 1);
+      const way = s > trail.long / 2 ? 1 : -1;
+      it.from(clamp(s - way * 110, 1, trail.long - 1), way);
     },
     step(dt) {
       it.step(dt, room, 0.7);
@@ -191,26 +193,35 @@ function yurt({ height }: Land): Actor {
   return { at, reach: 24, range: 200, sight: { middle: 2.1, from: 34, far: 14, high: 1.9, sway: 14, least: 8.5, wide: 9 }, step: () => void (at.z = height(at.x, at.y)), draw() {} };
 }
 
-/** Round and round over the Square, and now and then down on it, on its hind legs. */
+/** Round and round over the Square, and once in every round down on it, on its hind legs. */
 function tulpar({ height }: Land): Actor {
-  const trail = new Trail(ring(2, 28, 46, 38, 40), true);
-  const at = { x: 2, y: 66, z: 0, turn: 0 };
-  let [s, gone, speed, time, pose] = [0, 0, 11, 0, 0];
-  const LAP = 34;
+  const trail = new Trail(ring(2, 16, 46, 32, 40), true);
+  const { long } = trail;
+  const at = { x: 2, y: 48, z: 0, turn: 0 };
+  /** metres along the ring to where nothing stands in its way, seconds that it stays there */
+  const [HERE, STAY] = [16, 6.5];
+  let [s, gone, speed, time, pose, stood, led] = [HERE + 60, 0, 11, 0, 0, 0, false];
   return {
     at, goes: true, reach: 120, range: 900,
-    sight: { middle: 1.4, from: 55, far: 9, high: 0.9, sway: 30, least: 4, wide: 5 },
-    step(dt) {
+    sight: { middle: 1.4, from: -60, far: 9.5, high: 0.9, sway: 26, least: 4, wide: 5 },
+    rest: () => void (led = false),
+    step(dt, _eye, shown) {
+      // whoever is led there sees it come down
+      if (shown && !led) [s, speed, pose, stood, led] = [HERE - 52, 11, 0, 0, true];
       time += dt;
-      const t = time % LAP;
+      // metres to go, and metres since it was there
+      const [left, past] = [(((HERE - s) % long) + long) % long, (((s - HERE) % long) + long) % long];
+      const stays = stood < STAY && (left < 0.6 || past < 3);
+      if (stays) stood += dt;
+      else if (past > 40 && left > 60) stood = 0;
       // 0 in the air, 1 on the ground
-      const down = clamp((t - 20) / 4) * clamp((32 - t) / 3);
-      speed += ((down > 0.92 ? 0 : 11 - 6 * down) - speed) * soft(dt, 2.6);
-      pose += ((down > 0.98 ? 1 : 0) - pose) * soft(dt, 3);
+      const down = stood < STAY ? clamp(1 - (left - 5) / 34) : clamp(1 - (past - 2) / 30);
+      speed += ((stays ? 0 : stood < STAY ? clamp(left * 0.6 + 0.7, 0, 11) : 4 + 7 * (1 - down)) - speed) * soft(dt, stays ? 8 : 2.4);
+      pose += ((stays && stood > 0.5 && stood < STAY - 0.7 ? 1 : 0) - pose) * soft(dt, 3);
       s += speed * dt;
       gone += speed * dt;
       const p = trail.at(s);
-      const soar = 13 + 5 * Math.sin(time * 0.35);
+      const soar = 12 + 4 * Math.sin(time * 0.35);
       Object.assign(at, { x: p.x, y: p.y, z: height(p.x, p.y) + soar * (1 - down * down * (3 - 2 * down)) });
       at.turn += turned(at.turn / RAD, p.turn / RAD) * RAD * soft(dt, 3);
     },
@@ -237,14 +248,16 @@ function apa({ height }: Land, _: Lifts | null, treats: () => Treats): Actor {
   };
 }
 
-/** Along the east wall of the Green Bazaar and back between the wall and the trees, the donkey behind him. */
+/** Along the east wall of the Green Bazaar and back beside the trees: a way that both of them fit through. */
+const BAZAAR = [844.6, 2835.6, 845.9, 2835.8, 847.4, 2835.8, 847.7, 2835.7, 847.8, 2835.4, 847.6, 2833, 847.8, 2828.7, 847.8, 2826, 847.6, 2824.8, 846.8, 2822.3, 846.6, 2820.5, 846.6, 2801.8, 846.9, 2791.8, 847.3, 2790, 848.3, 2787, 848.6, 2785.3, 848.6, 2768.3, 848.4, 2766.3, 848.1, 2765.7, 847.4, 2765.5, 846.1, 2765.6, 844.7, 2766, 843.9, 2766.5, 843.5, 2767, 843.3, 2767.6, 843.1, 2768.5, 843.1, 2801.8, 842.6, 2807.3, 842.6, 2817.3, 842.7, 2819.3, 843.4, 2821.8, 843.5, 2823, 843.6, 2833.5, 843.7, 2834.6, 844, 2835.2];
+/** The donkey goes where he has gone. */
 function aldar({ height }: Land): Actor {
-  const trail = new Trail([846.4, 2834, 846.4, 2748, 841.2, 2746, 841.2, 2836], true);
+  const trail = new Trail(BAZAAR, true);
   const it = new Pacer(trail, 0.95, 0, 30);
   const donkey = { x: 0, y: 0, z: 0, turn: 0 };
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   return {
-    at, goes: true, reach: 16, range: 260,
+    at, also: donkey, goes: true, reach: 16, range: 260,
     sight: { middle: 1.05, from: 52, far: 5.2, high: 1.55, sway: 22, least: 2.4 },
     step(dt) {
       it.step(dt);
@@ -273,9 +286,8 @@ function black(land: Land): Actor {
     sight: { middle: 1.25, from: 180, far: 6.4, high: 1.75, sway: 9, least: 4 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      const along = trail.at(s).turn;
-      it.way = Math.cos(eye.turn - along) >= 0 ? 1 : -1;
-      it.s = clamp(s + it.way * 34, 1, trail.long - 1);
+      const way = Math.cos(eye.turn - trail.at(s).turn) >= 0 ? 1 : -1;
+      it.from(clamp(s + way * 34, 1, trail.long - 1), way);
       was = Infinity;
     },
     step(dt, eye, shown) {
@@ -313,7 +325,7 @@ function cosmonaut({ height }: Land): Actor {
 /** Sits where the stairs up the dam of Medeu end. Whoever comes too near sees it walk away along the crest, and come back later. */
 function leopard({ height }: Land): Actor {
   const trail = new Trail([9499.5, -9682, 9512, -9676, 9530, -9678, 9552, -9673, 9580, -9671]);
-  const it = new Pacer(trail, 0, 1e9);
+  const it = new Pacer(trail, 0);
   const at = { x: it.x, y: it.y, z: 0, turn: 0.05 };
   const home = 0.05;
   let [pose, away] = [1, 0];
@@ -387,7 +399,7 @@ function monster(): Actor {
   return {
     at, goes: true, reach: 190, range: 1200,
     sight: { middle: 1.5, from: 40, far: 13, high: 2.4, sway: 26, least: 7, wide: 8 },
-    wake: (eye) => void (it.s = trail.beside(eye.x, eye.y).s - 60),
+    wake: (eye) => it.from(trail.beside(eye.x, eye.y).s - 60),
     rest: () => void ([time, much] = [0, 0]),
     step(dt, _eye, shown) {
       time += dt;
@@ -415,7 +427,7 @@ function caravan({ height, room }: Land): Actor {
   return {
     at, goes: true, reach: 70, range: 700,
     sight: { middle: 1.35, from: -38, far: 10.5, high: 1.9, sway: 20, least: 4, wide: 9 },
-    wake: (eye) => void (it.s = trail.beside(eye.x, eye.y).s - 30),
+    wake: (eye) => it.from(trail.beside(eye.x, eye.y).s - 30),
     step(dt) {
       it.step(dt, room);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y), turn: it.turn });
