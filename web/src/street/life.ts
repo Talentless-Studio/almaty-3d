@@ -40,6 +40,8 @@ export class Life {
   private wet = 0;
   /** what drivers see of a visitor; null = somebody who is not on the ground */
   visitor: Obstacle | null = null;
+  /** metres that people leave around whoever is there: more when somebody is shown something, or they walk into the picture */
+  aside = 1.5;
   /** the car a visitor has taken */
   own: Drive | null = null;
   /** a car stands before a visitor and would like to go on */
@@ -167,7 +169,7 @@ export class Life {
     this.under.draw(shades, n);
 
     crowd.dry = !this.wet && city.uniforms.uGrass.value.w > 700;
-    crowd.step(Math.min(dt, 0.1), x, y, full * (1 - 0.55 * this.wet), visitor && visitor.long > 1 ? 2.9 : 1.5);
+    crowd.step(Math.min(dt, 0.1), x, y, full * (1 - 0.55 * this.wet), visitor && visitor.long > 1 ? 2.9 : this.aside);
     for (let k = 0; k < crowd.count; k++) crowd.list[k * PERSON + 2] = city.height(crowd.list[k * PERSON], crowd.list[k * PERSON + 1]);
     // the birds are afraid of guests as well
     const people = crowd.count + this.guests.length / PERSON;

@@ -16,6 +16,7 @@ import { buildYurt, lightKind, MARK_FRAGMENT, MARK_VERTEX, type MarkMesh } from 
 import { noiseTexture } from './noise.ts';
 import type { StripBlock } from './strips.ts';
 import { BOX_SIZE, type TileMesh, WALL_SIZE } from './tiles.ts';
+import { warm } from './warm.ts';
 import type { Job } from './worker.ts';
 
 export interface TileInfo {
@@ -343,11 +344,18 @@ export class City {
 
   /** Models of the landmarks, the tallest first. */
   async addMarks(): Promise<void> {
+    // the trees are for those who come near: compiled now, they do not stop a flight in the middle
+    const trees = this.trees && warm(this.renderer, [this.trees.material as RawShaderMaterial]).then(() => {
+      this.leafy = true;
+      this.onChange();
+    });
     for (const m of this.marks) {
       this.addMark(m, m === YURT ? buildYurt() : await this.crew.do<MarkMesh>({ kind: 'mark', from: `${this.base}landmarks/${m.id}.bin` }));
       this.onChange();
     }
+    await trees;
   }
+  private leafy = false;
 
   private addMark(m: Mark, data: MarkMesh): void {
     const g = new BufferGeometry();
@@ -687,7 +695,7 @@ export class City {
       const [far] = this.options.trees;
       // from high up they would be smaller than a pixel
       u.uReach.value = Math.sqrt(Math.max(far * far - above * above, 0));
-      this.trees.visible = u.uReach.value > 60;
+      this.trees.visible = this.leafy && u.uReach.value > 60;
       const field = (this.trees.material as RawShaderMaterial).uniforms.uField.value as Vector4;
       const e = camera.matrixWorld.elements;
       const flat = Math.hypot(e[8], e[9]) || 1;

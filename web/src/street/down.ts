@@ -634,12 +634,14 @@ export class Down {
   /** Those who walk about have a file of their own: nobody waits for it who only wants to go out. */
   surprises(): Promise<void> {
     return (this.calling ??= import('./wonders.ts').then(
-      ({ Wonders }) => {
+      async ({ Wonders }) => {
         const { city, street } = this;
-        city.made = [];
-        this.wonders = new Wonders(city, street, this.eggs.written.wonders, this.lifts, this.phone);
-        street.expect(city.made);
+        const made = (city.made = []);
+        const wonders = new Wonders(city, street, this.eggs.written.wonders, this.lifts, this.phone);
         city.made = null;
+        // whatever is drawn before its shaders are ready stops the picture
+        await street.expect(made);
+        this.wonders = wonders;
       },
       (error) => {
         this.calling = null;
@@ -753,6 +755,7 @@ export class Down {
     if (over < HIGH) {
       street.life.sky(sky);
       street.life.driven = this.how === 'drive';
+      street.life.aside = this.how === 'watch' ? 3.8 : 1.5;
       street.life.visitor = this.how === 'drive' ? this.drive.obstacle : this.how === 'walk' || this.how === 'ski' ? { x: at.x, y: at.y, vx: 0, vy: 0, long: 0.25, half: 0.25 } : null;
       street.update(at.x, at.y, camera, dt);
     } else if (street.open && over > HIGH * 1.15) street.leave();

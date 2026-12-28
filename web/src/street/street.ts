@@ -3,7 +3,7 @@
  * made in a worker, live for as long as they are near, and take the place of the map there.
  */
 import {
-  AddEquation, AlwaysStencilFunc, BufferAttribute, BufferGeometry, Camera, CustomBlending, DataTexture, DoubleSide, GLSL3, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, OneFactor, type PerspectiveCamera,
+  AddEquation, AlwaysStencilFunc, BufferAttribute, BufferGeometry, Camera, CustomBlending, DataTexture, DoubleSide, GLSL3, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, type Object3D, OneFactor, type PerspectiveCamera,
   RawShaderMaterial, RepeatWrapping, ReplaceStencilOp, RGBAFormat, Scene, Sphere, type Texture, UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { STREET_TILE } from '../../../shared/street.ts';
@@ -196,9 +196,13 @@ export class Street {
     this.compiled = warm(this.renderer, [...made, ...later, this.glowMaterial]);
   }
 
-  /** The same for whatever comes later. */
-  expect(made: RawShaderMaterial[]): void {
-    void warm(this.renderer, made);
+  /** The same for whatever comes later. Whoever is drawn before their shader is ready stops the picture, even when there is nothing of them to draw. */
+  async expect(made: RawShaderMaterial[]): Promise<void> {
+    const late: Object3D[] = [];
+    for (const scene of [this.city.scene, this.shadows.scene]) scene.traverseVisible((o) => made.includes((o as Mesh).material as RawShaderMaterial) && late.push(o));
+    for (const o of late) o.visible = false;
+    await warm(this.renderer, made);
+    for (const o of late) o.visible = true;
   }
 
   /**
@@ -341,8 +345,8 @@ export class Street {
     return b.data.roofs[Math.min(j, ROOFS - 1) * ROOFS + Math.min(i, ROOFS - 1)] * ROOF_STEP;
   }
 
-  /** Call every frame. Asks for what is missing around a point and shows what has arrived. */
-  update(x: number, y: number, camera: PerspectiveCamera, dt = 0): void {
+  /** Call every frame. Asks for what is missing around a point and shows what has arrived. `far` = nobody is near enough yet to see any of it. */
+  update(x: number, y: number, camera: PerspectiveCamera, dt = 0, far = false): void {
     this.open = true;
     const m = this.middle;
     // whoever walks along a border does not make the window jump
@@ -352,7 +356,7 @@ export class Street {
       this.arrived = this.arrived.filter((b) => this.near(b.i, b.j));
       this.frame();
     }
-    if (this.cold) return this.ask(x, y);
+    if (this.cold || far) return this.ask(x, y);
     // two a frame: more of them would be felt
     const now = this.arrived.splice(0, 2);
     now.forEach((b, n) => this.add(b.i, b.j, b.data, n === now.length - 1));

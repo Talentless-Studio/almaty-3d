@@ -31,7 +31,7 @@ export class Rig {
   /** hands and keys belong to somebody else: a walker */
   asleep = false;
   private speed = { x: 0, y: 0, heading: 0, tilt: 0, zoom: 0 };
-  private flight: { from: Pose; to: Pose; start: number; seconds: number; path: (t: number) => { s: number; w: number }; done: () => void } | null = null;
+  private flight: { from: Pose; to: Pose; start: number; seconds: number; left: number; path: (t: number) => { s: number; w: number }; done: () => void } | null = null;
   private tapping = 0;
   private pointers = new Map<number, { x: number; y: number }>();
   private keys = new Set<string>();
@@ -67,16 +67,22 @@ export class Rig {
     this.speed = { x: 0, y: 0, heading: 0, tilt: 0, zoom: 0 };
   }
 
-  /** Flies there over an arc: up, across, down (van Wijk and Nuij, 2003). Resolves when it arrives or is interrupted. */
-  fly(to: Pose, seconds?: number): Promise<void> {
+  /** Flies there over an arc: up, across, down (van Wijk and Nuij, 2003). Resolves when it arrives or is interrupted. `haste` = the part of the usual time. */
+  fly(to: Pose, seconds?: number, haste = 1): Promise<void> {
     this.flight?.done();
     this.halt();
     const from = { ...this.pose };
     const u = Math.hypot(to.x - from.x, to.y - from.y);
     const { path, length } = zoomPath(from.distance, to.distance, u);
     return new Promise((done) => {
-      this.flight = { from, to, start: -1, seconds: seconds ?? Math.min(Math.max(1.1 + length * 0.75, 1.4), 5), path, done };
+      const whole = seconds ?? haste * Math.min(Math.max(1.1 + length * 0.75, 1.4), 5);
+      this.flight = { from, to, start: -1, seconds: whole, left: whole, path, done };
     });
+  }
+
+  /** Seconds until a flight arrives. */
+  get left(): number {
+    return this.flight?.left ?? 0;
   }
 
   /** Moves everything on by `dt` seconds and puts the camera in place. */
@@ -86,6 +92,7 @@ export class Rig {
       const f = this.flight;
       if (f.start < 0) f.start = now;
       const t = Math.min((now - f.start) / f.seconds, 1);
+      f.left = f.seconds * (1 - t);
       const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
       const { s, w } = f.path(e);
       p.x = f.from.x + (f.to.x - f.from.x) * s;

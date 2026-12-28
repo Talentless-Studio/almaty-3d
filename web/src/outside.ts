@@ -39,6 +39,10 @@ export interface Surroundings extends Omit<Page, 'travel' | 'toMap'> {
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** After so many milliseconds over a street that does not come somebody has to be told why. */
 const PATIENCE = 7000;
+/** Whoever wants to go out has seen the map: the part of the usual time that the flight takes. */
+const HASTE = 0.68;
+/** The last seconds of a flight, so slow that nobody sees how the graphics card gets its work. */
+const SLOW = 0.75;
 
 export class Outside {
   /** where somebody is: over the map, on the way down, in the street, on the way up */
@@ -116,7 +120,7 @@ export class Outside {
     const { rig, calm, leave, wake, say } = this.at;
     const still = direct || calm();
     const above = { x: to.x, y: to.y, heading: to.heading, distance: way === 'fly' ? Math.max(over * 1.6, 150) : 170, tilt: 32 };
-    const flown = still ? Promise.resolve(rig.set(above)) : rig.fly({ ...rig.pose, ...above });
+    const flown = still ? Promise.resolve(rig.set(above)) : rig.fly({ ...rig.pose, ...above }, undefined, HASTE);
     leave();
     say(null);
     // whoever has to wait gets the map back and may choose something else
@@ -142,8 +146,9 @@ export class Outside {
     rig.asleep = true;
     this.fall.go(0, 0);
     wake();
-    await flown;
+    while (wish === this.wish && rig.left > SLOW) await pause(30);
     await street.settle();
+    await flown;
     // the ground has to be there before anybody lands on it
     while (wish === this.wish && over < 300 && !street.ready(walk.at.x, walk.at.y)) await pause(50);
     clearTimeout(late);
@@ -154,8 +159,10 @@ export class Outside {
     if (way !== 'fly') down.settle(plate ?? to, anywhere && !plate, sight);
     else down.wings.start(to, over);
     down.how = sight ? 'watch' : way;
+    // nobody has seen them yet: they begin where somebody will stand now
+    down.wonders?.hide();
     this.fly = { way, over, shown: !!sight };
-    this.fall.go(1, still ? 0 : sight ? 1.8 : 2.1);
+    this.fall.go(1, still ? 0 : sight ? 1.7 : 1.9);
     wake();
     await new Promise<void>((done) => (this.arrived = done));
     if (wish !== this.wish) return false;
@@ -250,11 +257,16 @@ export class Outside {
     const { street } = down;
     street.life.sky(sky);
     street.life.visitor = null;
-    if (street.open || this.stage === 'down') street.update(at.x, at.y, camera, dt);
-    if (!street.cold) down.apples.update(camera);
-    if (!street.cold) down.wonders?.step(dt, camera, sky);
+    // on the way there the map has the whole picture for itself
+    const far = this.stage === 'down' && rig.left > SLOW;
+    if (street.open || this.stage === 'down') street.update(at.x, at.y, camera, dt, far);
     down.lifts?.run(dt);
-    if (!street.cold) down.lifts?.update(camera);
+    if (!street.cold && !far) {
+      down.apples.update(camera);
+      // nothing happens while nobody can see it
+      down.wonders?.step(this.fall.running ? dt : 0, camera, sky, at);
+      down.lifts?.update(camera);
+    }
     if (this.stage === 'down' && this.share === 1) {
       this.stage = 'out';
       street.arrive();

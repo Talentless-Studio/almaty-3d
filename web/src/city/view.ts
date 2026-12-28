@@ -145,6 +145,8 @@ export class View {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
+    // to ask how a shader went means to wait for the graphics card
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     const gl = this.renderer.getContext();
     // light brighter than white needs these; without them the picture is plainer, but it is there
     const type = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? HalfFloatType : UnsignedByteType;

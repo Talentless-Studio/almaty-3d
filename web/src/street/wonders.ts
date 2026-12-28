@@ -330,7 +330,7 @@ function leopard({ height }: Land): Actor {
   const home = 0.05;
   let [pose, away] = [1, 0];
   return {
-    at, reach: 34, range: 320,
+    at, reach: 24, range: 320,
     sight: { middle: 0.55, from: 168, far: 4.4, high: 1.3, sway: 26, least: 2.2 },
     step(dt, eye, shown) {
       const d = far(at, eye);
@@ -396,7 +396,7 @@ function monster(): Actor {
   const at: Spot = { x: it.x, y: it.y, z: sayran(it.x, it.y), turn: it.turn, water: sayran };
   let [time, much] = [0, 0];
   return {
-    at, goes: true, reach: 190, range: 1200,
+    at, goes: true, reach: 100, range: 1200,
     sight: { middle: 1.5, from: 40, far: 13, high: 2.4, sway: 26, least: 7, wide: 8 },
     wake: (eye) => it.from(trail.beside(eye.x, eye.y).s - 60),
     rest: () => void ([time, much] = [0, 0]),
@@ -443,14 +443,16 @@ function caravan({ height, room }: Land): Actor {
 /** Over the Square, for whoever has said the word. */
 function salute({ height }: Land, _: Lifts | null, treats: () => Treats): Actor {
   const at = { x: 8, y: -62, z: height(8, -62), turn: 0 };
-  let wait = 0;
+  /** seconds: the first rocket rises when whoever comes down can look up */
+  const FIRST = 1.2;
+  let wait = FIRST;
   return {
     at, reach: 0, range: 3000,
     sight: { middle: 92, from: 2.5, far: 236, high: 5, sway: 5, least: 90 },
-    rest: () => void (wait = 0),
+    rest: () => void (wait = FIRST),
     step(dt, _eye, shown) {
       at.z = height(at.x, at.y);
-      wait -= dt;
+      if (shown) wait -= dt;
       if (!shown || wait > 0) return;
       treats().salute(at.x, at.y, 40);
       wait = 40;
@@ -497,10 +499,11 @@ export class Wonders {
     this.actors = engage(wonders, { height: (x, y) => stage.height(x, y), room: (x, y) => stage.room(x, y), roof: (x, y) => stage.roof(x, y), crowd: stage.life.crowd }, lifts, this.treats);
   }
 
-  step(dt: number, camera: PerspectiveCamera, sky: When): void {
+  /** `comes` = where somebody will stand who is still on the way down: what waits for them begins near to that place. */
+  step(dt: number, camera: PerspectiveCamera, sky: When, comes?: { x: number; y: number; heading: number }): void {
     const { eye, awake, shown, stage } = this;
     const e = camera.matrixWorld.elements;
-    Object.assign(eye, { x: camera.position.x, y: camera.position.y, z: camera.position.z, turn: Math.atan2(-e[8], -e[9]) });
+    Object.assign(eye, comes ? { x: comes.x, y: comes.y, z: stage.height(comes.x, comes.y) + 1.7, turn: comes.heading * RAD } : { x: camera.position.x, y: camera.position.y, z: camera.position.z, turn: Math.atan2(-e[8], -e[9]) });
     const slow = Math.min(dt, 0.1);
     this.time += slow;
     const cast: Cast = { guests: [], beasts: [], props: {} };

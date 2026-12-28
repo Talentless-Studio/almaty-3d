@@ -66,7 +66,7 @@ export class Things {
   private kinds: Record<string, Kind>;
   private material: RawShaderMaterial;
   private cast: RawShaderMaterial;
-  /** what the shaders know besides the city; the one for light is made when somebody needs it */
+  /** what the shaders know besides the city */
   private own: Record<string, { value: unknown }>;
   private light: RawShaderMaterial | null = null;
   private lots = new Map<Solid, Lot>();
@@ -82,6 +82,8 @@ export class Things {
     const own = (this.own = { ...uniforms, uBlock: { value: this.anchor } });
     this.material = Object.assign(city.material(STILL_VERTEX, STILL_FRAGMENT, own, { THING: '' }), { side: DoubleSide, alphaToCoverage: true });
     this.cast = Shadows.material(Object.assign(city.material(STILL_VERTEX, CAST_FRAGMENT, own, { THING: '' }), { side: DoubleSide }));
+    // made now, so that it is compiled before somebody sees it
+    if (Object.values(kinds).some((k) => k.light)) this.lit();
   }
 
   add(key: string, things: Record<string, Float32Array>): void {
