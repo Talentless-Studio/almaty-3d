@@ -378,15 +378,16 @@ interface Fur {
   around: number;
   long: number;
   wide: number;
-  /** how far the tips stand off, metres */
+  /** how far the tips stand off and how deep the roots are, metres */
   lift: number;
+  root?: number;
   skin: (p: P) => Skin;
   way?: (p: P) => P;
   bald?: (p: P, t: number, v: number) => boolean;
   range?: readonly [number, number];
 }
 /** Locks that grow out of a surface and hang down, lit as if they were round: for wool a strip of two pieces each, for a shaggy coat one, which the shader cuts to a point. */
-function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, wide, lift, skin, way = () => [0, 0, -1], bald = () => false, range = [0, 1] }: Fur, slot: 'wool' | 'shag' = 'wool'): void {
+function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, wide, lift, root = 0.012, skin, way = () => [0, 0, -1], bald = () => false, range = [0, 1] }: Fur, slot: 'wool' | 'shag' = 'wool'): void {
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < around; i++) {
       const [t, v] = [(i + 0.5 * (j % 2) + 0.6 * (dice() - 0.5)) / around, mix(...range, (j + 0.8 * dice()) / rows)];
@@ -402,8 +403,8 @@ function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, 
         const [x, y, z] = add(add(add(p, along, far * l), side, across * w), out, off);
         return { ...f.vertex([x, y, Math.max(z, 0.01)], slot, skin(p), shade, ...((slot === 'wool' ? [u + across * w, u + far * l] : [Math.floor(u * 2) + 0.5 + 0.49 * across, far]) as [number, number])), n: unit(add(add(out, side, across * 0.75), along, 0.25)) };
       };
-      if (slot === 'shag') f.net([[at(-0.06, -1, -0.004, 0.65), at(-0.06, 1, -0.004, 0.65)], [at(1, -1, lift, 1), at(1, 1, lift, 1)]]);
-      else f.net([[at(-0.08, -0.8, -0.012, 0.30), at(-0.08, 0.8, -0.012, 0.30)], [at(0.5, -1, lift * 0.75, 0.80), at(0.5, 1, lift * 0.75, 0.80)], [at(1, -0.5, lift, 1), at(1, 0.5, lift, 1)]]);
+      if (slot === 'shag') f.net([[at(-0.06, -1, -root, 0.65), at(-0.06, 1, -root, 0.65)], [at(1, -1, lift, 1), at(1, 1, lift, 1)]]);
+      else f.net([[at(-0.08, -0.8, -root, 0.30), at(-0.08, 0.8, -root, 0.30)], [at(0.5, -1, lift * 0.75, 0.80), at(0.5, 1, lift * 0.75, 0.80)], [at(1, -0.5, lift, 1), at(1, 0.5, lift, 1)]]);
     }
   }
 }
@@ -606,8 +607,8 @@ function rags(f: Figure, near: boolean, chapan: readonly Row[]): void {
   const many = near ? 10 : 2;
   const columns = Array.from({ length: many + 1 }, (_, i) => 1 - i / many);
   f.net(rows(0).map((_, j) => columns.map((a) => f.vertex(at(a, rows(a)[j]), 'shag', skin, 1, 20 + a * wide, rows(a)[j]))));
-  // its sleeves hang down on the far side
-  const sleeves = [[0.385, 0.030, 0.50], [0.030, -0.020, 0.56]].map(([y, away, low]): Row[] => [[low, 0.062, 0.050, y + away, 1, -0.366], [low + 0.055, 0.060, 0.048, y + away, 1, -0.366], [mix(low, 0.96, 0.4), 0.054, 0.042, y + away * 0.7, 1, -0.362], [0.95, 0.046, 0.034, y, 1, -0.346], [1.06, 0.020, 0.016, y - 0.02, 1, -0.325]].map(([z, w, d, y1, shade, x]) => [z + dz, w, d, y1 + dy, shade, x + dx]));
+  // its sleeves come out of the far side and hang down
+  const sleeves = [[0.385, 0.030, 0.50], [0.030, -0.020, 0.56]].map(([y, away, low]): Row[] => [[low, 0.062, 0.050, y + away, 1, -0.366], [low + 0.055, 0.060, 0.048, y + away, 1, -0.366], [mix(low, 0.96, 0.4), 0.054, 0.042, y + away * 0.2, 1, -0.362], [0.95, 0.046, 0.036, y - away * 1.2, 1, -0.346], [1.08, 0.030, 0.030, y - away * 2.4, 1, -0.312]].map(([z, w, d, y1, shade, x]) => [z + dz, w, d, y1 + dy, shade, x + dx]));
   for (const rows of sleeves) loft(f, 'shag', near ? 8 : 4, near ? rows : [rows[0], rows[3], rows[4]], { skin: () => skin, square: 2, round: 0.3, from: 22, base: rows[0][0], top: true });
   if (!near) return;
   const dice = diceOf(3);
@@ -617,9 +618,10 @@ function rags(f: Figure, near: boolean, chapan: readonly Row[]): void {
     const rise = add(at(a, d(v + 0.01)), at(a, d(v - 0.01)), -1);
     return { p: at(a, d(v)), out: unit(cross(rise, add(at(a - 0.01, d(v)), at(a + 0.01, d(v)), -1))) };
   };
-  const shaggy = { long: 0.092, wide: 0.020, lift: 0.022, skin: () => skin };
+  const shaggy = { long: 0.092, wide: 0.020, lift: 0.022, root: 0.004, skin: () => skin };
   fur(f, grows, dice, {
-    ...shaggy, rows: 15, around: 12, way: ([x]) => [x > -0.23 ? 0.5 : -0.5, 0, -1],
+    // it is thin, from inside nobody sees a root
+    ...shaggy, root: -0.001, rows: 15, around: 12, way: ([x]) => [x > -0.23 ? 0.5 : -0.5, 0, -1],
     // nothing grows where a hole is, and nothing hangs over it
     bald: (_, t, v) => {
       const d = mix(...edge(1 - t), v);
