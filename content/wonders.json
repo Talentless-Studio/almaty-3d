@@ -34,8 +34,8 @@
   },
   {
     "id": "ram",
-    "at": [1098, 483],
-    "show": {"season": "autumn", "weather": "clear"},
+    "at": [1667, 99],
+    "show": {"season": "autumn", "weather": "clear", "time": "evening"},
     "riddle": {"ru": "Сядь в кабинку на Кок-Тобе. Кажется, ты там не один.", "kk": "Көктөбеге баратын кабинаға отыр. Онда жалғыз емес сияқтысың.", "en": "Take a cabin up Kok-Tobe. You don’t seem to be alone in it."},
     "ru": ["Попутчик", "Барана везут на Кок-Тобе, на той. Он уверен, что едет гостем: бант повязали, место у окна дали. Не говори ему ничего."],
     "kk": ["Жолсерік", "Қошқарды Көктөбеге, тойға апара жатыр. Ол өзін қонақпын деп ойлайды: мойнына бант тағып берді, терезе жағынан орын тиді. Оған ештеңе айтпа."],
@@ -76,7 +76,7 @@
   },
   {
     "id": "aldar",
-    "at": [806, 2790],
+    "at": [846, 2790],
     "when": {"time": "day"},
     "show": {"season": "autumn", "weather": "clear"},
     "riddle": {"ru": "У Зелёного базара безбородый человек с ослом продаёт шубу. Держись за шапку.", "kk": "Көк базардың жанында есек жетелеген көсе тон сатып жүр. Бөркіңе ие бол.", "en": "By the Green Bazaar a beardless man with a donkey is selling a fur coat. Hold on to your hat."},
@@ -98,7 +98,7 @@
   },
   {
     "id": "cosmonaut",
-    "at": [-1432, 196],
+    "at": [-1426, 177],
     "when": {"time": "day"},
     "show": {"season": "spring", "weather": "clear"},
     "riddle": {"ru": "У метро «Байконур» кто-то ждёт ракету. Такси уже предлагали.", "kk": "«Байқоңыр» метросының жанында біреу зымыран күтіп тұр. Такси ұсынып көрген.", "en": "Outside Baikonur metro station somebody is waiting for a rocket. A taxi has been offered."},
@@ -109,7 +109,7 @@
   },
   {
     "id": "leopard",
-    "at": [9372, -9545],
+    "at": [9500, -9682],
     "when": {"time": "day"},
     "show": {"season": "winter", "weather": "clear"},
     "riddle": {"ru": "На плотине Медеу кто-то каждый день проверяет, кто одолел лестницу. Сам он по ней не ходит.", "kk": "Медеу бөгетінде біреу күн сайын баспалдақпен кім көтерілгенін тексереді. Өзі баспалдақпен жүрмейді.", "en": "On the Medeu dam somebody checks every day who has made it up the stairs. And never takes the stairs."},
@@ -131,7 +131,7 @@
   },
   {
     "id": "saucer",
-    "at": [2118, -20045],
+    "at": [2118, -20064],
     "when": {"time": "night"},
     "show": {"season": "winter", "weather": "clear"},
     "riddle": {"ru": "Ночью над обсерваторией в горах горит лишняя звезда. Она мигает разными цветами.", "kk": "Түнде таудағы обсерваторияның үстінде артық бір жұлдыз жанады. Ол түрлі түспен жыпылықтайды.", "en": "At night there is one star too many over the observatory in the mountains. It blinks in different colours."},
@@ -142,7 +142,7 @@
   },
   {
     "id": "monster",
-    "at": [-6480, 430],
+    "at": [-6288, 440],
     "when": {"time": "evening", "season": "summer"},
     "show": {"weather": "clear"},
     "riddle": {"ru": "Летним вечером на Сайране рыбаки сматывают удочки раньше обычного. Посмотри на воду.", "kk": "Жазғы кеште Сайрандағы балықшылар қармақтарын әдеттегіден ерте жинайды. Суға қара.", "en": "On summer evenings the fishermen of Lake Sairan pack up earlier than usual. Look at the water."},
@@ -153,7 +153,7 @@
   },
   {
     "id": "caravan",
-    "at": [-6270, 10240],
+    "at": [-6325, 10880],
     "when": {"time": "dawn"},
     "show": {"season": "spring", "weather": "clear"},
     "riddle": {"ru": "На рассвете у курганов Боралдая звенит колокольчик. Кто-то идёт по старой дороге.", "kk": "Таң ата Боралдай қорғандарының жанында қоңырау сыңғырлайды. Ескі жолмен біреу келе жатыр.", "en": "At dawn a bell rings by the Boralday mounds. Somebody is taking the old road."},

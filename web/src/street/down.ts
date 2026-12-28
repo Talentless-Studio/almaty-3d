@@ -155,6 +155,9 @@ export class Down {
     [this.city, this.camera, this.page, this.calm, this.phone, this.stops, this.eggs] = [city, camera, page, calm, phone, stops, eggs];
     const sights = sightsOf(city.marks.filter((m) => m.id !== 'yurt'), stops);
     const swaths = lifts.flatMap((l) => swathsOf(l.points));
+    // nothing hides the open door of the yurt
+    const yurt = city.marks.find((m) => m.id === 'yurt');
+    if (yurt) swaths.push(...swathsOf([yurt.x, yurt.y, yurt.x + 16, yurt.y + 18]));
     // the woods of the map are cut along the same lines; every rope is straight but for a few metres
     lifts.slice(0, ROPES).forEach(({ points: p }, i) => city.uniforms.uRopes.value[i].set(p[0], p[1], p.at(-2)!, p.at(-1)!));
     this.street = new Street(city, view.renderer, base, phone ? { texels: 256, cells: 25, stuff: 512, shadow: 1024, life: { cars: 44, cars_: 230, people: 34, people_: 90 }, sights, swaths } : { texels: 512, cells: 50, stuff: 1024, shadow: 2048, life: { cars: 100, cars_: 330, people: 80, people_: 150 }, sights, swaths });
