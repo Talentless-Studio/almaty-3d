@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { type InstancedBufferGeometry, Mesh, RawShaderMaterial, Scene, Vector3 } from 'three';
+import type { City } from '../web/src/city/city.ts';
+import { BEAST, Beasts } from '../web/src/street/beasts.ts';
 import { BEASTS, beastBody } from '../web/src/street/beast-body.ts';
 
 for (const [k, name] of BEASTS.entries())
@@ -36,3 +39,33 @@ for (const [k, name] of BEASTS.entries())
       assert.deepEqual(legs[2], legs[3]);
     });
   }
+
+test('the stand can move all 24 across the detail boundary and then clear the street', () => {
+  const scene = new Scene();
+  const city = {
+    scene,
+    uniforms: { uEye: { value: new Vector3(8192, 4096, 800) } },
+    material: () => new RawShaderMaterial(),
+    height: () => 800,
+  };
+  const beasts = new Beasts(city as unknown as City, {});
+  const list = new Float32Array(24 * BEAST);
+  for (let i = 0; i < 24; i++) list.set([8192, 4096, 800, 0, 1, 0, 13, 1, 0, i / 24], i * BEAST);
+  const visible = () => scene.children.filter((mesh): mesh is Mesh<InstancedBufferGeometry> => mesh.visible && mesh instanceof Mesh);
+  beasts.draw(list, 24);
+  const [near, shadow] = visible();
+  assert.equal(visible().length, 2);
+  assert.equal(near.geometry.instanceCount, 24);
+  assert.equal(shadow.geometry.instanceCount, 24);
+  assert.equal(near.geometry.getAttribute('aSpot').getX(0), 0);
+  assert.equal(near.matrixWorld.elements[12], 8192);
+  list[0] += 35;
+  beasts.draw(list, 24);
+  const [same, far] = visible();
+  assert.equal(same, near);
+  assert.equal(near.geometry.instanceCount, 23);
+  assert.equal(far.geometry.instanceCount, 1);
+  assert.ok(far.geometry.index!.count <= 2100);
+  beasts.draw(list, 0);
+  assert.equal(visible().length, 0);
+});

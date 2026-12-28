@@ -1,4 +1,4 @@
-import { COAT } from './beast-body.ts';
+import { COAT, FRONT, WIDTH } from './beast-body.ts';
 import { STREET } from './glsl.ts';
 import { LAID } from './vehicle-ground.ts';
 
@@ -17,8 +17,24 @@ vec2 turnBy(vec2 p, float a) {
 }
 `;
 
+// While planted the hoof travels back exactly one stride per cycle. Shadows use the same path.
+const STEP = /* glsl */ `
+vec2 pawAt(int kind, bool fore, float side, int gait, float cycle) {
+  float offset = gait == 2 ? (side > 0.0 ? .128 : 0.0) : (side > 0.0 ? .5 : 0.0);
+  if (fore) offset += kind == 3 ? .025 : gait == 0 ? .25 : gait == 1 ? .5 : .437;
+  float f = fract(cycle+offset), duty = gait == 0 ? .61 : gait == 1 ? .422 : .31;
+  float stride = gait == 0 ? 1.38 : gait == 1 ? 2.04 : 3.1;
+  float swing = clamp((f-duty)/max(1.0-duty,.01),0.0,1.0);
+  float lift = sin(3.14159265*swing);
+  float dy = stride*(duty*.5-f+smoothstep(0.0,1.0,swing));
+  float dz = lift*lift*(gait == 0 ? .108 : gait == 1 ? .174 : .254);
+  return vec2(dy,dz);
+}
+`;
+
 export const BEAST_VERTEX = /* glsl */ `
 ${ROOT}
+${STEP}
 in vec3 position;
 in vec3 normal;
 in vec4 aSkin;
@@ -77,20 +93,21 @@ void main() {
   vec2 body = pivot + turnBy(p.yz-pivot,pitch) + vec2(0,bob+breath-fall);
   if (leg) {
     bool fore = bone < 3;
-    float offset = gait == 2 ? (side > 0.0 ? .128 : 0.0) : (side > 0.0 ? .5 : 0.0);
-    if (fore) offset += kind == 3 ? .025 : gait == 0 ? .25 : gait == 1 ? .5 : .437;
-    float f = fract(cycle+offset), duty = gait == 0 ? .61 : gait == 1 ? .422 : .31;
-    float stride = gait == 0 ? 1.38 : gait == 1 ? 2.04 : 3.1;
-    float swing = clamp((f-duty)/max(1.0-duty,.01),0.0,1.0);
-    float lift = sin(3.14159265*swing);
-    float dy = stride*(duty*.5-f+smoothstep(0.0,1.0,swing));
-    float dz = lift*lift*(gait == 0 ? .123 : gait == 1 ? .205 : .338);
-    float joint = sin(trunk*3.14159);
-    vec2 paw = p.yz+go*vec2(dy+joint*lift*(fore?.17:-.18),dz);
+    vec2 stepAt = pawAt(kind,fore,side,gait,cycle);
+    float dy = stepAt.x, dz = stepAt.y;
+    float joint = 1.0-abs(2.0*trunk-1.0);
+    vec2 paw = p.yz+go*vec2(dy,dz);
     if (fore) paw += rear*vec2(-.129+.283*joint,.872+side*.091);
     else paw += sit*vec2(.41+.225*joint,-.296*trunk);
-    paw += lie*vec2((fore?-.367:.381)*(1.0-1.64*joint),-.52*trunk);
-    p.yz = mix(paw,body,trunk);
+
+    // Bend the carpus forward and the hock back as the distance to the hoof shortens.
+    float along = clamp((p.z-.096)/.66,0.0,1.0);
+    vec2 span = vec2(0,.66)+body-paw;
+    vec2 across = vec2(span.y,-span.x)/max(length(span),.001);
+    float bend = sqrt(max(.116-.25*dot(span,span),0.0));
+    float knee = 1.0-abs(2.0*along-1.0);
+    p.yz = mix(paw,body,trunk)+go*(fore?1.0:-1.0)*knee*bend*across*.84;
+    n.yz = turnBy(n.yz,-go*span.x*smoothstep(.051,.18,p.z));
     if (kind == 3) {
       float fold = smoothstep(.08,.37,vRest.z)-smoothstep(.37,.714,vRest.z);
       vec2 bent = vec2(vRest.y+(fore?-1.0:1.0)*(.391*(1.0-trunk)-.244*fold),.035+.176*vRest.z+.126*smoothstep(.46,.78,vRest.z));
@@ -98,12 +115,15 @@ void main() {
     }
   } else p.yz = body;
   n.yz = turnBy(n.yz,pitch*trunk);
+  if (bone == 9 && kind == 3) p.z = max(.009,p.z);
+  if (kind == 3 && bone == 5 && aSkin.x == ${COAT.hair}.0) p.z = max(.021,p.z);
   if (bone == 9 && kind == 0) {
     float a = 3.48*t - 1.61, r = .36 + .091*t;
     vec3 curled = vec3(r*cos(a),-.247+r*sin(a)+.555*t,.107+.178*exp(-10.0*t));
     curled.xy += vRest.x*vec2(cos(a),sin(a));
     curled.z += vRest.z-(.86-.67*sin(2.26*t)+.094*sin(6.0*t));
     p = mix(p,curled,sit);
+    p.z = max(.006,p.z);
   }
   p.xy = turnBy(p.xy,-aSpot.w);
   n.xy = turnBy(n.xy,-aSpot.w);
@@ -161,9 +181,9 @@ void main() {
         c = mix(vec3(.82,.814,.765),c,smoothstep(.50,.727,p.z));
       }
       if (bone==6) {
-        vec2 eye = (vec2(abs(p.x),p.z)-vec2(.092,1.085))*vec2(17,21);
+        vec2 eye = (vec2(abs(p.x),p.z)-vec2(.092,1.085))*vec2(17,27);
         float mask = smoothstep(1.1,1.49,length(eye));
-        c = mix(cream,c,mask);
+        c = mix(cream,c,.46+.54*mask);
         spot *= mask;
       }
       if (bone==9) spot = 1.0-smoothstep(.12,.29,abs(fract(t*8.3+.9*p.x+.07*f)-.5));
@@ -176,15 +196,23 @@ void main() {
         c *= 1.0+detail*(.153*sin(12.0*curl)-.28*curl);
       }
     }
+    if (k==0 && bone==7) c*=.38;
+    if ((k==5 || k==1) && bone==6) {
+      vec2 eye = vec2(p.y-(k==1?.935:.913),p.z-(k==1?1.214:1.29));
+      c=mix(c,cream,.62*(1.0-smoothstep(.028,.063,length(eye))));
+    }
     if (k==1 && bone==6) c *= 1.0-.36*smoothstep(1.10,1.23,p.y);
     if (k==5 && bone==0) c = mix(c,coal,(1.0-smoothstep(.018,.048,min(abs(p.x),abs(p.y-.33))))*smoothstep(.687,.944,p.z));
-  } else if (ink==${COAT.milk}) c=cream;
+  } else if (ink==${COAT.milk}) {
+    c=cream;
+    if (k==0 && bone==6 && p.z<1.035) c*=.57+.43*smoothstep(.075,.17,length(fract(p.xz*vec2(53,71)+p.y*9.0)-.5));
+  }
   else if (ink==${COAT.iris}) c=k==0?vec3(.22,.334,.264):vec3(.117,.051,.012);
   else if (ink==${COAT.eye}) c=vec3(.002);
   else if (ink==${COAT.nose}) c=k==0?vec3(.187,.069,.063):vec3(.074,.058,.052);
   else if (ink==${COAT.ear}) c=vec3(.172,.089,.068);
   else if (ink==${COAT.horn}) c=mix(k==1?vec3(.66,.47,.228):vec3(.173,.092,.044),vec3(.64,.48,.29),t)*(.81+.18*sin(109.0*t));
-  else if (ink==${COAT.bow}) c=vec3(.658,.009,.017);
+  else if (ink==${COAT.bow}) c=vec3(.658,.009,.017)*(.76+.24*cos(9.0*vRun.y));
   else if (ink==${COAT.hair}) {
     c=k==4?vec3(.547,.596,.656):k==3?c*.676:coal;
     c*=.78+.41*texture(uNoise,vec2((p.x+p.y)*6.0,p.z*.47)).w;
@@ -194,19 +222,26 @@ void main() {
     vec2 q = vec2((abs(p.x)+abs(p.y))*6.0,(p.z-1.13)*6.0);
     q.x = abs(fract(q.x)-.5);
     vec2 horn = q-vec2(.225,.014);
-    float a = atan(horn.y+.00001,horn.x+.00001);
+    float a = atan(horn.y,abs(horn.x)<.00001?.00001:horn.x);
     float band = abs(length(horn)-(.117+.018*a));
     if (horn.x<0.0 && horn.y<0.0) band=min(band,abs(length(horn)-(.23+.018*a)));
     if (min(band,abs(q.x-.053))<.031 && abs(q.y)<.19 || abs(abs(q.y)-.244)<.015) c=cream;
     if(abs(p.z-1.285)<.008) c*=.19;
   } else if (ink==${COAT.rug}) {
     vec2 q=abs(fract(vec2(p.y+abs(p.x)*.47,p.z)*5.6)-.5);
+    if (k==3 && abs(p.x)>.24) {
+      c=mix(vec3(.29,.089,.048),vec3(.61,.268,.095),step(.58,fract(p.z*16.0)));
+      if(abs(p.z-.774)<.06) c=mix(vec3(.051,.077,.119),cream,step(.37,q.x+abs(p.z-.774)*6.1));
+    } else {
     float d=q.x+q.y;
     c=d<.2 || d>.72?vec3(.022,.038,.103):vec3(.433,.032,.017);
     if(abs(d-.34)<.064 || abs(fract(p.z*11.2)-.5)<.052) c=vec3(.72,.369,.057);
+    }
+    c*=.85+.23*grain.w;
   } else if (ink==${COAT.feather}) {
     c=mix(vec3(.804,.81,.804),vec3(.816,.495,.126),smoothstep(.784,.94,t));
-    c*=.82+.16*t+.1*cos(9.0*vRun.y)+.048*sin(165.0*t-13.0*abs(vRun.y));
+    float shaft = 1.0-smoothstep(.017,.056,abs(vRun.y));
+    c*=.71+.21*t+.19*shaft+.058*sin(165.0*t-13.0*abs(vRun.y))-.22*smoothstep(.78,.98,abs(vRun.y));
   } else c=coal;
   c *= 1.0+detail*.34*f;
   n.xy += detail*.116*(grain.xy-.5);
@@ -222,11 +257,27 @@ void main() {
 
 export const SPOT_VERTEX = /* glsl */ `
 ${ROOT}
+${STEP}
 in vec2 aCorner;
 out vec2 vLocal;
+flat out vec4 vFeet;
+flat out vec4 vWeight;
+flat out float vAcross;
 void main() {
-  vLocal = aCorner;
-  vec2 d = turnBy(aCorner*vec2(.57,aStep.y==0.0?1.47:1.12)*aStep.x,-aSpot.w);
+  int k = int(aStep.y);
+  const float fronts[6] = float[6](${FRONT.join(',')});
+  const float widths[6] = float[6](${WIDTH.join(',')});
+  vAcross = widths[k]*.62;
+  for (int i=0;i<4;i++) {
+    bool fore = i<2;
+    float pose = k==0 || k==3 || k==4 ? aLife.x : 0.0;
+    vec2 foot = aStep.w>0.0 ? pawAt(k,fore,i%2==0?-1.0:1.0,int(aStep.w)-1,aStep.z)*(1.0-pose) : vec2(0);
+    vFeet[i] = foot.x+(fore?fronts[k]:k==0?-.62:-fronts[k])+.022;
+    if (k==0 && !fore) vFeet[i]+=.41*pose;
+    vWeight[i] = (1.0-smoothstep(.0,.102,foot.y))*(k==3 || (k==4 && fore)?1.0-pose:1.0);
+  }
+  vLocal = aCorner*vec2(.57,aStep.y==0.0?1.47:1.12);
+  vec2 d = turnBy(vLocal*aStep.x,-aSpot.w);
   vec4 p = modelMatrix*vec4(aSpot.xyz+vec3(d,.017+dot(d,aLife.zw)),1);
   vPos = p.xyz;
   gl_Position = projectionMatrix*(viewMatrix*p);
@@ -234,10 +285,17 @@ void main() {
 `;
 export const SPOT_FRAGMENT = /* glsl */ `
 in vec2 vLocal;
+flat in vec4 vFeet;
+flat in vec4 vWeight;
+flat in float vAcross;
 in vec3 vPos;
 ${LAID}
 void main() {
-  float d = exp(-4.5*dot(vLocal,vLocal));
-  lay(vPos,1.0-.73*d,1.0-.65*d,vec3(0),vec3(0));
+  vec2 q = vLocal*vec2(3.9,1.86);
+  float d = exp(-dot(q,q));
+  vec4 x = (vec4(vLocal.x)+vec4(1,-1,1,-1)*vAcross)*13.0;
+  vec4 y = (vLocal.y-vFeet)*8.0;
+  float contact = min(1.0,dot(vWeight,exp(-x*x-y*y)));
+  lay(vPos,1.0-.68*d-.29*contact,1.0-.49*d-.49*contact,vec3(0),vec3(0));
 }
 `;

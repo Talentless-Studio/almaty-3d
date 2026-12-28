@@ -88,6 +88,7 @@ export class Beasts {
       row[11] = gait;
       this.herds[2 * kind + Number(distance >= 35 * 35)].put(row);
       if (distance < 110 * 110 && !(kind === 4 && speed > 4)) {
+        row[7] = speed > 0 ? gait + 1 : 0;
         row[10] = city.height(x + 0.5, y) - city.height(x - 0.5, y);
         row[11] = city.height(x, y + 0.5) - city.height(x, y - 0.5);
         this.spots.put(row);

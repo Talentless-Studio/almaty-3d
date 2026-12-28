@@ -2,6 +2,8 @@ import { BufferAttribute, BufferGeometry } from 'three';
 
 export const BEASTS = ['leopard', 'saiga', 'ram', 'camel', 'tulpar', 'donkey'] as const;
 export const HEIGHT = [0.6, 0.75, 0.75, 1.8, 1.6, 1.05];
+export const FRONT = [0.54, 0.41, 0.43, 0.39, 0.4, 0.42];
+export const WIDTH = [0.235, 0.184, 0.31, 0.224, 0.194, 0.215];
 export const COAT = { fur: 0, dark: 1, milk: 2, eye: 3, horn: 4, hoof: 5, nose: 6, ear: 7, box: 8, rug: 9, bow: 10, hair: 11, feather: 12, leather: 13, iris: 14 } as const;
 type Ink = keyof typeof COAT;
 type Cut = [y: number, z: number, width: number, depth?: number, x?: number];
@@ -26,7 +28,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
   };
   // A fixed section for the rib cage and legs, a moving frame for tails and horns.
   function sweep(ink: Ink, bone: number, cuts: Cut[], axis = 'curve', sides = 10, square = 1) {
-    const n = far ? 4 : sides,
+    const n = far ? (axis === 'y' && !bone ? 8 : ink === 'box' ? 8 : 4) : sides,
       base = xyz.length / 3;
     const rows = far && cuts.length > 4 ? cuts.filter((_, i) => i % 2 === 0 || i === cuts.length - 1) : cuts;
     for (let j = 0; j < rows.length; j++) {
@@ -35,7 +37,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
         b = rows[Math.min(rows.length - 1, j + 1)];
       const angle = axis === 'y' ? 0 : axis === 'z' ? PI / 2 : Math.atan2(b[1] - a[1], b[0] - a[0]);
       for (let i = 0; i < n; i++) {
-        const q = (2 * PI * i) / n,
+        const q = (2 * PI * (i + (far && square < 0.7 ? 0.5 : 0))) / n,
           c = cos(q),
           s = sin(q);
         const r = Math.sign(s) * Math.abs(s) ** square * d;
@@ -61,9 +63,9 @@ export function beastBody(k: number, far = false): BufferGeometry {
       n,
     );
   }
-  const front = [0.54, 0.41, 0.43, 0.39, 0.4, 0.42][k],
+  const front = FRONT[k],
     rear = cat ? 0.62 : front;
-  const width = [0.235, 0.184, 0.31, 0.224, 0.194, 0.215][k],
+  const width = WIDTH[k],
     belly = [0.46, 0.5, 0.37, 0.51, 0.51, 0.48][k];
   const depth = (1 - belly) / 2;
   sweep(
@@ -120,7 +122,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
       'y',
       14,
     );
-  const scale = camel ? 0.67 : horse ? 0.83 : ass ? 1.04 : 1;
+  const scale = camel ? 0.67 : horse ? 0.89 : ass ? 1.04 : 1;
   if (cat) {
     head([
       [-0.17, 0, 0.085, 0.1],
@@ -203,7 +205,54 @@ export function beastBody(k: number, far = false): BufferGeometry {
       oval('iris', 6, x + s * 0.009 * scale, y + 0.014 * scale, z, 0.024 * scale, 0.016 * scale, 0.021 * scale);
       oval('eye', 6, x + s * 0.014 * scale, y + 0.024 * scale, z, 0.013 * scale, 0.009 * scale, 0.017 * scale);
       oval('milk', 6, x + s * 0.021 * scale, y + 0.03 * scale, z + 0.009 * scale, 0.004, 0.004, 0.004, 5);
+      if (!cat) {
+        sweep(
+          'fur',
+          6,
+          [
+            [y - 0.044 * scale, z + 0.011 * scale, 0.009 * scale, 0.007 * scale, x],
+            [y - 0.012 * scale, z + 0.024 * scale, 0.016 * scale, 0.014 * scale, x * 1.061],
+            [y + 0.024 * scale, z + 0.017 * scale, 0.009 * scale, 0.009 * scale, x],
+            [y + 0.052 * scale, z - 0.016 * scale, 0.002, 0.003, x * 0.89],
+          ],
+          'y',
+          6,
+        );
+        sweep(
+          'dark',
+          6,
+          [
+            [hy + 0.197 * scale, hz - 0.157 * scale, 0.002, 0.004, s * 0.066 * scale],
+            [hy + 0.251 * scale, hz - 0.187 * scale, 0.005, 0.005, s * 0.062 * scale],
+            [hy + 0.301 * scale, hz - 0.201 * scale, 0.004, 0.005, s * 0.048 * scale],
+          ],
+          'y',
+          5,
+        );
+      }
       if (cat) {
+        sweep(
+          'dark',
+          6,
+          [
+            [hy + 0.089, hz - 0.063, 0.004, 0.005, s * 0.158],
+            [hy + 0.144, hz - 0.004, 0.009, 0.011, s * 0.117],
+            [hy + 0.147, hz + 0.016, 0.005, 0.006, s * 0.114],
+          ],
+          'z',
+          6,
+        );
+        sweep(
+          'dark',
+          6,
+          [
+            [hy + 0.202, hz - 0.123, 0.003, 0.004, s * 0.082],
+            [hy + 0.237, hz - 0.117, 0.006, 0.005, s * 0.042],
+            [hy + 0.25, hz - 0.101, 0.004, 0.004, 0],
+          ],
+          'y',
+          6,
+        );
         oval('milk', 6, s * 0.056, hy + 0.201, hz - 0.078, 0.065, 0.056, 0.053);
         for (let i = 0; i < 4; i++) {
           const z = hz - 0.059 - i * 0.012;
@@ -330,6 +379,12 @@ export function beastBody(k: number, far = false): BufferGeometry {
         );
   }
   if (sheep) {
+    // The hem breaks into locks where the fleece hangs clear of the flank.
+    if (!far)
+      for (let i = 0; i < 10; i++) {
+        const y = -0.417 + i * 0.093;
+        for (const side of [-1, 1]) oval('fur', 0, side * (0.124 + 0.03 * sin(i * 4)), y, 0.468 + 0.022 * sin(i * 4) + 0.32 * (y - 0.06) ** 2, 0.092, 0.101, 0.085, 5);
+      }
     sweep(
       'bow',
       5,
@@ -341,8 +396,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
       20,
     );
     for (const s of [-1, 1]) {
-      if (far) oval('bow', 5, 0.261, 0.53 + s * 0.07, 0.909, 0.042, 0.082, 0.059);
-      else {
+      if (!far) {
         const loop: Cut[] = [
           [0.547, 0.894, 0.012, 0.028, 0.284],
           [0.547 + s * 0.056, 0.908, 0.035, 0.054, 0.296],
@@ -352,17 +406,18 @@ export function beastBody(k: number, far = false): BufferGeometry {
         sweep('bow', 5, s < 0 ? loop.reverse() : loop, 'y', 10, 0.6);
         if (s > 0) oval('bow', 5, 0.298, 0.547, 0.89, 0.04, 0.035, 0.039);
       }
-      sweep(
-        'bow',
-        5,
-        [
-          [0.56 + s * 0.078, 0.672 + s * 0.024, 0.009, 0.042, 0.299],
-          [0.55 + s * 0.037, 0.792, 0.012, 0.042, 0.285],
-          [0.528, 0.903, 0.015, 0.032, 0.291],
-        ],
-        'z',
-        6,
-      );
+      if (!far)
+        sweep(
+          'bow',
+          5,
+          [
+            [0.56 + s * 0.078, 0.672 + s * 0.024, 0.009, 0.042, 0.299],
+            [0.55 + s * 0.037, 0.792, 0.012, 0.042, 0.285],
+            [0.528, 0.903, 0.015, 0.032, 0.291],
+          ],
+          'z',
+          6,
+        );
     }
   }
   if (camel && !far) {
@@ -397,6 +452,36 @@ export function beastBody(k: number, far = false): BufferGeometry {
       );
   }
   if (camel || ass) {
+    if (!far)
+      for (const side of [-1, 1]) {
+        const x = width * side * 1.25;
+        for (const y of [-0.129, 0.129])
+          sweep(
+            'leather',
+            0,
+            [
+              [y, 0.554, 0.079, 0.009, x],
+              [y, 0.606, 0.101, 0.011, x],
+              [y, 0.831, 0.097, 0.009, x],
+              [y, 0.89, 0.082, 0.009, x],
+            ],
+            'z',
+            10,
+            0.5,
+          );
+        sweep(
+          'rug',
+          0,
+          [
+            [0, 0.733, 0.017, 0.165, x + side * 0.093],
+            [0, 0.761, 0.026, 0.19, x + side * 0.09],
+            [0, 0.857, 0.029, 0.184, x + side * 0.071],
+          ],
+          'z',
+          10,
+          0.45,
+        );
+      }
     if (camel) {
       for (const y of [-0.254, 0.227]) {
         sweep(
@@ -512,7 +597,7 @@ export function beastBody(k: number, far = false): BufferGeometry {
           const steps = far ? 2 : 5;
           for (let j = 0; j <= steps; j++) {
             const u = j / steps,
-              w = (far ? 0.25 : 0.126) * (j === steps ? 0.19 : 0.59 + 0.41 * sin(PI * u));
+              w = (far ? 0.25 : 0.128) * (j === steps ? 0.26 : 0.59 + 0.41 * sin(PI * u));
             for (const v of [-1, 0, 1])
               point(
                 s * (x + len * u * cos(a) - v * w * sin(a)),
