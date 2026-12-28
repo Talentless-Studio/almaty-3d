@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, type RawShaderMaterial } from 'three';
 import type { City } from '../city/city.ts';
 import { BEASTS, HEIGHT, beastBody } from './beast-body.ts';
-import { BEAST_VERTEX, BEAST_FRAGMENT, SPOT_VERTEX, SPOT_FRAGMENT } from './beast-glsl.ts';
+import { BEAST_VERTEX, BEAST_FRAGMENT, SPOT_VERTEX, SPOT_FRAGMENT, STRIDES } from './beast-glsl.ts';
 import { laid } from './vehicle-ground.ts';
 
 export { BEASTS };
@@ -73,7 +73,7 @@ export class Beasts {
       const tall = HEIGHT[kind] * size,
         speed = list[j + 7];
       const gait = kind === 4 && speed > 4 ? 2 : speed > 3.6 * Math.sqrt(tall) ? 2 : speed > 1.7 * Math.sqrt(tall) ? 1 : 0;
-      const cycle = list[j + 6] / (tall * (gait === 2 ? 3.1 : gait === 1 ? 2.04 : 1.38)) + list[j + 9];
+      const cycle = list[j + 6] / Math.max(tall * STRIDES[gait], 1e-6) + list[j + 9];
       row[0] = x - ax;
       row[1] = y - ay;
       row[2] = z - az;
