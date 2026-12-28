@@ -58,6 +58,12 @@ export class Outside {
   }
 
   private loading: Promise<Down> | null = null;
+  /** Its code comes while somebody looks at the map: whoever goes out then does not wait for the line. Nothing of it runs yet. */
+  ahead(): void {
+    if (this.loading || this.module || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    void import('./street/down.ts').then((m) => (this.module ??= m), () => {}); // whoever goes out will try again
+  }
+
   /** Everything that is needed down there. May be called before somebody goes. */
   load(): Promise<Down> {
     return (this.loading ??= this.fetch().catch((error) => {

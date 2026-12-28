@@ -1,6 +1,7 @@
 /**
  * From where one looks at an apple: past it at what its note is about.
  *   node builder/looks.ts          adds what is missing in content/looks.json
+ *   node builder/looks.ts again    looks again where a tree is in the way
  *   node builder/looks.ts all      everything anew
  * The street around every note is built as in the browser. The eye stands on free ground, nothing is between
  * it and the apple, and behind the apple there is a landmark, the mountains or at least a long view.
@@ -9,6 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { project } from '../shared/projection.ts';
+import { THING } from '../web/src/street/block.ts';
 import { BLOCK } from '../web/src/street/plan.ts';
 import { spot } from '../web/src/street/walk.ts';
 import { blockAt, marks } from '../tests/streets.ts';
@@ -46,6 +48,26 @@ function view(x: number, y: number, heading: number, far: number): number {
 }
 const turned = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
 
+/** Trees that have branches as low as an eye: a spruce, and the ones in yards. Metres around the trunk. */
+const LOW: Record<number, number> = { 4: 2.9, 5: 2.5 };
+/** One of them hides the apple from an eye that goes a little to both sides, see watch.ts. */
+const hides = (x: number, y: number, from: number, far: number) => [-14, 0, 14].some((sway) => hidden(x, y, (from + sway) * RAD, far));
+function hidden(x: number, y: number, from: number, far: number): boolean {
+  const [dx, dy] = [Math.sin(from), Math.cos(from)];
+  const [ex, ey] = [x + dx * far, y + dy * far];
+  for (const [bx, by] of new Set([[x, y], [ex, ey], [x - 4, y - 4], [x + 4, y + 4], [ex - 4, ey - 4], [ex + 4, ey + 4]])) {
+    const trees = block(bx, by).things.tree ?? [];
+    for (let k = 0; k < trees.length; k += THING) {
+      const wide = (LOW[trees[k + 6]] ?? 0) * trees[k + 4];
+      const [px, py] = [trees[k] - x, trees[k + 1] - y];
+      const along = px * dx + py * dy;
+      // one behind the apple is a good background
+      if (wide && ((along > 0.3 && along < far && Math.abs(px * dy - py * dx) < wide * 0.8) || Math.hypot(trees[k] - ex, trees[k + 1] - ey) < wide + 0.6)) return true;
+    }
+  }
+  return false;
+}
+
 export function lookAt(x0: number, y0: number): Look {
   const { x, y } = spot(free, x0, y0, 0.9, 1.1, 30);
   let best: Look = [0, 7, 2.4];
@@ -54,7 +76,7 @@ export function lookAt(x0: number, y0: number): Look {
     const heading = (from + 180) % 360;
     for (const far of [5.4, 6.8, 8.4]) {
       const [ex, ey] = [x + Math.sin(from * RAD) * far, y + Math.cos(from * RAD) * far];
-      if (free(ex, ey) < 0.7 || view(ex, ey, heading, far) < far) continue;
+      if (free(ex, ey) < 0.7 || view(ex, ey, heading, far) < far || hides(x, y, from, far)) continue;
       const open = view(x, y, heading, 70);
       let score = 0.9 * Math.sqrt(open / 70) + 0.25 * Math.sqrt((view(x, y, heading - 16, 40) + view(x, y, heading + 16, 40)) / 80);
       for (const m of marks) {
@@ -81,9 +103,17 @@ if (import.meta.main) {
   const notes = JSON.parse(readFileSync(join(content, 'notes.json'), 'utf8')) as { id: string; lat: number; lon: number }[];
   let n = 0;
   for (const { id, lat, lon } of notes) {
-    if (looks[id]) continue;
-    looks[id] = lookAt(...project(lon, lat));
+    if (looks[id] && process.argv[2] !== 'again') continue;
     blocks.clear();
+    const [x0, y0] = project(lon, lat);
+    if (looks[id]) {
+      const { x, y } = spot(free, x0, y0, 0.9, 1.1, 30);
+      const [from, far] = looks[id];
+      if (!hides(x, y, from, far)) continue;
+    }
+    const was = JSON.stringify(looks[id]);
+    looks[id] = lookAt(x0, y0);
+    console.log(id, was, JSON.stringify(looks[id]));
     n++;
   }
   writeFileSync(file, `{\n${notes.map(({ id }) => `  "${id}": ${JSON.stringify(looks[id])}`).join(',\n')}\n}\n`);

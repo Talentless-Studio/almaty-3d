@@ -459,7 +459,7 @@ function salute({ height }: Land, _: Lifts | null, treats: () => Treats): Actor 
   };
 }
 
-const ROLES: Record<string, (land: Land, lifts: Lifts | null, treats: () => Treats) => Actor> = { tram, saiga, golden, ram, yurt, tulpar, apa, aldar, black, cosmonaut, leopard, yeti, saucer, monster, caravan, salute };
+const ROLES: Record<string, (land: Land, lifts: Lifts | null, treats: () => Treats) => Actor> = { tram, saiga, golden, ram, yurt, tulpar, apa, aldar, black, cosmonaut, bars: leopard, yeti, saucer, monster, caravan, salute };
 
 /** For the tests as well: they go through the real city without anybody to draw them. */
 export function engage(wonders: Wonder[], land: Land, lifts: Lifts | null, treats: () => Treats): Map<string, Actor> {

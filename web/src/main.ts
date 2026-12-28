@@ -576,5 +576,5 @@ else {
   city.want = (t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y);
   city.pull();
   void open(link);
-  void city.addMarks().then(() => city.addSmallRoads()).then(() => index()).then(() => location.hash || hunt.tease(drifting));
+  void city.addMarks().then(() => city.addSmallRoads()).then(() => index()).then(() => location.hash || hunt.tease(drifting)).then(() => outside.ahead());
 }

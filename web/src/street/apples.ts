@@ -158,6 +158,8 @@ interface Lot {
 }
 
 export interface Way {
+  /** of what one stands on there: the ice of Medeu is not where the map has the ground */
+  height: (x: number, y: number) => number;
   room: (x: number, y: number) => number;
   ready: (x: number, y: number) => boolean;
 }
@@ -167,11 +169,10 @@ export class Apples {
   private placed = new Set<string>();
   private lots: Lot[];
   private anchor = new Vector4();
-  private city: City;
   private way: Way;
 
   constructor(city: City, uniforms: Record<string, { value: unknown }>, way: Way, eggs: Eggs, most = 40) {
-    [this.city, this.way, this.eggs] = [city, way, eggs];
+    [this.way, this.eggs] = [way, eggs];
     const material = Object.assign(city.material(VERTEX, FRAGMENT, { ...uniforms, uBlock: { value: this.anchor } }), { side: DoubleSide });
     this.lots = [WHOLE, CORE].map((profile, n) => {
       const { place, face, index } = shape(profile, n === 1);
@@ -218,7 +219,7 @@ export class Apples {
   update(camera: PerspectiveCamera): void {
     const p = camera.position;
     this.anchor.set(Math.round(p.x / 100) * 100, Math.round(p.y / 100) * 100, Math.round(p.z / 10) * 10, 0);
-    const { city, way } = this;
+    const { way } = this;
     const count = [0, 0];
     for (const [i, n] of this.notes.entries()) {
       if (Math.hypot(n.x - p.x, n.y - p.y) > 700) continue;
@@ -230,7 +231,7 @@ export class Apples {
       const lot = this.eggs.found.has(n.id) ? 1 : 0;
       const { buffer } = this.lots[lot];
       if ((count[lot] + 1) * 4 > buffer.array.length) continue;
-      (buffer.array as Float32Array).set([n.x - this.anchor.x, n.y - this.anchor.y, city.height(n.x, n.y) + HIGH - this.anchor.z, (i * 0.618) % 1], 4 * count[lot]++);
+      (buffer.array as Float32Array).set([n.x - this.anchor.x, n.y - this.anchor.y, way.height(n.x, n.y) + HIGH - this.anchor.z, (i * 0.618) % 1], 4 * count[lot]++);
     }
     this.lots.forEach(({ mesh, buffer }, n) => {
       mesh.geometry.instanceCount = count[n];

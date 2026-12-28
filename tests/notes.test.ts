@@ -52,7 +52,8 @@ test('whatever says that something is true says where it is written', () => {
 
 test('notes lie on the map, no two at one place', () => {
   const { notes: placed, stops } = json('notes.json') as { notes: { id: string; x: number; y: number }[]; stops: { id: string; x: number; y: number; heading: number; pitch: number }[] };
-  assert.equal(new Set(placed.map((n) => n.id)).size, placed.length);
+  const hidden = [...placed, ...wonders].map((n) => n.id);
+  assert.equal(new Set(hidden).size, hidden.length, 'whoever finds one of them has found another one too');
   assert.equal(new Set(stops.map((n) => n.id)).size, stops.length);
   for (const [i, n] of placed.entries()) {
     // the farthest one hangs at the space station, over 3300 m

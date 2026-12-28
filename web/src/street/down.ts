@@ -180,7 +180,7 @@ export class Down {
     street.life.birds.onRise = (x, y, many) => this.audible && this.sound?.wingsFrom(this.mover.at, x, y, many);
     this.eagle = new Eagle(city, street.uniforms);
     document.addEventListener('visibilitychange', () => this.listen());
-    this.apples = new Apples(city, street.uniforms, { room: (x, y) => street.room(x, y), ready: (x, y) => street.ready(x, y) }, eggs);
+    this.apples = new Apples(city, street.uniforms, { height, room: (x, y) => street.room(x, y), ready: (x, y) => street.ready(x, y) }, eggs);
     this.hud = new Hud(page.text, page.tongue, {
       air: () => (this.how === 'fly' ? this.land() : this.takeOff()),
       wheel: () => (this.how === 'drive' ? this.leaveCar() : this.how === 'ski' ? this.skisOff() : this.takeCar()),

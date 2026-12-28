@@ -89,7 +89,7 @@ test('there is somebody for every text', () => {
 });
 
 test('nobody walks through a wall, nobody jumps, and everybody stays on the ground', () => {
-  const least: Record<string, number> = { saiga: 0.3, golden: 0.3, aldar: 0.25, black: 0.3, caravan: 0.4, leopard: 0.2, apa: 0.3, cosmonaut: 0.3, yeti: 0.5 };
+  const least: Record<string, number> = { saiga: 0.3, golden: 0.3, aldar: 0.25, black: 0.3, caravan: 0.4, bars: 0.2, apa: 0.3, cosmonaut: 0.3, yeti: 0.5 };
   for (const [id, a] of cast()) {
     if (id === 'ram' || id === 'salute') continue;
     let was = { ...a.at };
@@ -163,7 +163,7 @@ test('the winged horse comes down once in every round, in a free place, and stan
 });
 
 test('the leopard goes when somebody comes too near, and is back later', () => {
-  const a = cast().get('leopard')!;
+  const a = cast().get('bars')!;
   a.step!(0, nobody, false);
   const home = { ...a.at };
   live(a, 6, eyeAt(home.x - 4, home.y - 3));

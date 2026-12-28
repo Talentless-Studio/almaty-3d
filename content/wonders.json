@@ -108,7 +108,7 @@
     "source": "own joke"
   },
   {
-    "id": "leopard",
+    "id": "bars",
     "at": [9500, -9682],
     "when": {"time": "day"},
     "show": {"season": "winter", "weather": "clear"},
