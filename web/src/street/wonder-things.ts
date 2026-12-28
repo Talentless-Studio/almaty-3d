@@ -16,7 +16,9 @@ export interface Spot {
   y: number;
   z: number;
   turn: number;
-  /** how high the water stands around whoever swims there, else it is level at z */
+  /** how the water rises to the east and to the north there */
+  lean?: Lean;
+  /** or how high it stands around whoever swims there, metres over the sea */
   water?: (x: number, y: number) => number;
 }
 type Lean = [east: number, north: number];
@@ -485,7 +487,7 @@ export const PROPS: Record<'tram' | 'saucer' | 'monster', (at: Spot, t: number, 
     const row = [x, y, z + HOVER.high + 0.35 * Math.sin(t * 0.9) + 700 * (1 - much) ** 2, turn + t * 0.1, 1, light, near, 0];
     return { saucer: row, saucerLight: row, saucerPool: [x, y, z, 0, 1, light, 0, 0] };
   },
-  monster: ({ x, y, z, turn, water = () => z }, t, gone, near, much = 1) => {
+  monster: ({ x, y, z, turn, lean = [0, 0], water = (px, py) => z + (px - x) * lean[0] + (py - y) * lean[1] }, t, gone, near, much = 1) => {
     const [s, c] = [Math.sin(turn), Math.cos(turn)];
     const [mx, my] = [x - 4 * s, y - 4 * c];
     slope = [(water(mx + 4, my) - water(mx - 4, my)) / 8, (water(mx, my + 4) - water(mx, my - 4)) / 8];
