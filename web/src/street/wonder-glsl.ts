@@ -9,8 +9,9 @@ type Is = Record<(typeof STUFF)[number], string>;
 /** Which part of a thing a pixel belongs to: the fourth number of its tone, in steps of 1/255. */
 export const GHOST = { plain: 0, right: 1, left: 2, cab: 3, front: 4, rear: 5, roof: 6, seat: 7, strap: 8, ceiling: 9, tube: 10, wheel: 11, lamp: 12, floor: 13 } as const;
 export const SAUCER = { hull: 0, belly: 1, collar: 2, dome: 3, hatch: 4, lamp: 5 } as const;
+export const BEAST = { neck: 0, eye: 1, hump: 2, tail: 3 } as const;
 /** Up to `halo` they always look at whoever looks at them; their normal says how large they are, in units of 4 m. */
-export const GLARE = { mist: 0, flare: 1, spark: 2, runner: 3, mote: 4, halo: 5, beam: 6, road: 7, wire: 8, shaft: 9, pool: 10 } as const;
+export const GLARE = { mist: 0, flare: 1, spark: 2, runner: 3, mote: 4, halo: 5, beam: 6, road: 7, wire: 8, shaft: 9, pool: 10, foam: 11 } as const;
 /** Metres from the ground to the saucer, from its middle down to its hatch and out to its lamps, how many of those there are; half of the width of the light in the hatch and on the ground. */
 export const HOVER = { high: 16, hatch: 1.4, ring: 6.35, lamps: 24, narrow: 1.35, wide: 4.6 } as const;
 const f = (n: number) => n.toFixed(3);
@@ -33,6 +34,16 @@ export const WONDER_SHAPE = (is: Is): string => /* glsl */ `
     // they hang from a rail, 2.47 m over the ground, and swing
     float low = max(2.47 - aPlace.z, 0.0);
     place.xy += vec2(0.09 * sin(uTime * 1.7 + aPlace.y * 1.3), 0.20 * sin(uTime * 2.3 + aPlace.y * 0.45)) * low;
+  }
+  if (${is.hide} && part <= ${BEAST.eye}) {
+    // its head turns to whoever looks, as far as such a neck can; aLook.z says how much it wants to
+    vec2 to = uEye.xy - uBlock.xy - aSpot.xy, ahead = vec2(sin(aSpot.w), cos(aSpot.w));
+    float high = smoothstep(0.7, 2.9, aPlace.z), before = dot(to, ahead) / max(length(to), 1e-3), aside = clamp(atan(dot(to, vec2(ahead.y, -ahead.x)), dot(to, ahead) + 1e-4), -1.35, 1.35);
+    float a = (aside * smoothstep(-0.85, -0.45, before) * aLook.z + 0.16 * sin(uTime * 0.43)) * high, sa = sin(a), ca = cos(a);
+    mat2 aside_ = mat2(ca, -sa, sa, ca);
+    place.xy = aside_ * (place.xy - vec2(0.0, 0.12)) + vec2(0.10 * sin(uTime * 0.6) * high, 0.12 + 0.09 * sin(uTime * 0.9) * high);
+    place.z += 0.05 * sin(uTime * 0.9 + 0.8) * high;
+    face.xy = aside_ * face.xy;
   }
   float risen = 0.0;
   if (${is.glare} && part == ${GLARE.mote}) {
@@ -63,7 +74,7 @@ export const WONDER_LAST = (is: Is): string => /* glsl */ `
     if (part == ${GLARE.mote}) vTone.rgb = vec3(smoothstep(0.0, 0.06, risen) * smoothstep(1.0, 0.75, risen));
     if (part == ${GLARE.halo} && aPlace.z < 0.0) vTone.rgb *= smoothstep(0.0, 0.9, -back_.z);
     // light on the ground lies a little nearer to the eye than the ground, which is never quite flat
-    if (part == ${GLARE.road} || part == ${GLARE.pool}) {
+    if (part == ${GLARE.road} || part >= ${GLARE.pool}) {
       vec4 q = projectionMatrix * modelViewMatrix * vec4(p + (uEye - uBlock.xyz - p) * 0.035, 1.0);
       if (q.w > 0.01) gl_Position.z = q.z / q.w * gl_Position.w;
     }
@@ -328,6 +339,57 @@ const SAUCERY = /* glsl */ `
     fragColour = vec4(air(c, vPos), 1.0);
     return;`;
 
+const BEASTLY = /* glsl */ `
+    // r.x = around it, 0 on its back and 1 (or -1) under its throat; r.y = metres along it, 0 at the end: at the tip of the nose
+    int part = int(vPart * 255.0 + 0.5);
+    float under_ = abs(r.x), key = shadowAt(vPos, n) * cloudShade(vPos), e = max(px.y, 1e-3), fine = max(log2(max(e * 512.0 * 2.0, 1e-3)), 0.0);
+    vec3 lamps = lampsAt(vAt.xy, vRun.z), m = n, c;
+    float wet_ = 1.0, open = 0.75 + 0.25 * n.z, eye = part == ${BEAST.eye} ? 1.0 : 0.0;
+    vec4 a = textureLod(uNoise, vec2(r.x * 0.62, r.y * 0.55) + float(part) * 0.37, max(fine - 0.8, 0.0)), b = textureLod(uNoise, vec2(r.x * 1.9, r.y * 1.7) + 0.2, fine + 0.6);
+    // dark green on its back, spots along its sides, paler below
+    float pale_ = smoothstep(0.46, 0.78, under_ + (a.z - 0.5) * 0.30), spot = smoothstep(0.57, 0.66, a.w * 0.6 + b.z * 0.4) * (1.0 - pale_);
+    vec3 body_ = mix(vec3(0.020, 0.066, 0.038), vec3(0.052, 0.125, 0.052), smoothstep(0.12, 0.55, under_) * (0.5 + a.z));
+    body_ = mix(body_, vec3(0.110, 0.200, 0.075), spot * 0.55 * smoothstep(0.08, 0.3, under_));
+    body_ = mix(body_, vec3(0.330, 0.355, 0.190), pale_);
+    // folds where the skin bends, warts where it does not
+    float fold = sin(r.y * 46.0 + (a.w - 0.5) * 9.0) * smoothstep(0.012, 0.004, e);
+    body_ *= 1.0 - 0.16 * pale_ * smoothstep(0.2, 1.0, fold);
+    m = normalize(m + vec3(b.x - 0.5, b.y - 0.5, a.y - 0.5) * 0.34 * (1.0 - 0.5 * pale_) + vec3(0.0, 0.0, 0.10) * fold * (0.35 + 0.65 * pale_));
+    if (part == ${BEAST.neck} && r.y > -0.9) {
+      // it smiles: metres from the line of its mouth, which goes up at the corners
+      float half_ = mix(0.42, 0.62, smoothstep(-0.2, -0.65, r.y));
+      float line = (under_ - 0.60 - 0.050 * sin(clamp((r.y + 0.66) / 0.62, 0.0, 1.0) * 3.1416) + 0.10 * smoothstep(-0.50, -0.70, r.y)) * half_;
+      float mouth = lined(line, 0.0065, e) * smoothstep(-0.72, -0.68, r.y);
+      float nose = filled((length(vec2((under_ - 0.19) * half_, r.y + 0.12) / vec2(0.015, 0.026)) - 1.0) * 0.015, e);
+      body_ *= 1.0 - 0.88 * max(mouth, nose);
+      m = normalize(m + vec3(0.0, 0.0, 0.35) * smoothstep(0.03, 0.0, abs(line - 0.02)) * smoothstep(-0.72, -0.66, r.y));
+    }
+    if (eye > 0.5) {
+      // a dark eye that is always on us, under a heavy lid that closes now and then
+      float shut = smoothstep(0.93, 0.97, sin(uTime * 0.83) * 0.5 + 0.5 * sin(uTime * 2.17 + 1.0) + 0.25), lid = max(smoothstep(0.50, 0.58, n.z + shut * 1.6), smoothstep(0.62, 0.70, -n.z));
+      vec3 iris = mix(vec3(0.200, 0.085, 0.018), vec3(0.42, 0.24, 0.05), smoothstep(0.86, 0.66, facing));
+      vec3 ball_ = mix(vec3(0.42, 0.40, 0.32), iris, smoothstep(0.56, 0.62, facing));
+      ball_ = mix(ball_, vec3(0.004), smoothstep(0.83, 0.87, facing));
+      body_ = mix(ball_, mix(vec3(0.045, 0.105, 0.050), vec3(0.02, 0.05, 0.03), smoothstep(0.62, 0.5, n.z)), lid);
+      m = n;
+      wet_ = 2.0 * (1.0 - lid) + lid;
+    }
+    // it has just come up: darker and shinier close to the water
+    float soaked = smoothstep(0.9, 0.05, vRun.z + (a.z - 0.5) * 0.7);
+    body_ *= 1.0 - 0.35 * soaked;
+    vec3 back = reflect(look, m), h = uSun - look;
+    float glance = max(dot(m, h) / max(length(h), 1e-3), 0.0), f = 0.035 + 0.965 * pow(clamp(1.0 + dot(look, m), 0.0, 1.0), 5.0);
+    c = body_ * (daylight(m, 0.9, key, open) + lamps * (0.5 + 0.5 * m.z));
+    // a little of the sun comes through the thin skin at its edges
+    c += body_ * uSunLight * key * 0.35 * pow(clamp(1.0 + dot(look, m), 0.0, 1.0), 2.0) * max(dot(look, uSun), 0.0);
+    c = mix(c, around(back, lamps), f * (0.75 + 0.25 * soaked) * smoothstep(-0.5, 0.1, back.z));
+    c += uSunLight * key * wet_ * (pow(glance, 160.0) * 1.5 + pow(glance, 26.0) * 0.07) + uMoonLight * wet_ * pow(max(dot(back, uMoon), 0.0), 60.0) * 1.6 + lamps * wet_ * 0.5 * pow(max(back.z, 0.0), 24.0);
+    // the glint that makes an eye alive
+    if (eye > 0.5) c += (uUp * 1.6 + lamps * 2.0 + 0.02) * smoothstep(0.955, 0.985, dot(n, normalize(vec3(0.0, 0.0, 0.42) - look + 0.28 * vec3(look.y, -look.x, 0.0)))) * step(n.z, 0.52);
+    c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
+    fragColour = vec4(air(c, vPos), 1.0);
+    return;`;
+
 const LUMINOUS = /* glsl */ `
     int part = int(vPart * 255.0 + 0.5);
     float flash = fract(vLook.w), there = floor(vLook.y / 65536.0) / 255.0, z = vRun.z, d = length(r), power = mix(9.0, 1.0, uNight);
@@ -379,6 +441,23 @@ const LUMINOUS = /* glsl */ `
       // where it reaches the ground; r = metres from the middle
       float grain = textureLod(uNoise, vPos.xy * 0.31, 0.0).w, soft = 0.55 + 0.30 * smoothstep(1.0, 4.4, d);
       light = ${RAY} * (smoothstep(${f(HOVER.wide + 0.25)}, ${f(HOVER.wide - 0.35)}, d) * soft + 0.16 * exp(-max(d - ${f(HOVER.wide)}, 0.0) * 0.9) * smoothstep(9.0, 5.0, d)) * (0.80 + 0.4 * grain) * mix(0.45, 1.0, snowAt(vPos.z, 0.5)) * mix(2.4, 1.0, uNight) * there;
+    } else if (part == ${GLARE.foam}) {
+      // where a body comes out of the water: r = metres from its middle, a and b = half of its width and of its length there
+      vec2 half_ = max(vLook.zw, vec2(0.05)), q_ = r / half_;
+      float off = (length(q_) - 1.0) * min(half_.x, half_.y), behind = max(-r.y, 0.0), beside = abs(r.x) - half_.x * 0.8 - behind * 0.33;
+      vec4 a = textureLod(uNoise, vPos.xy * 0.43 + uTime * vec2(0.021, -0.013), 0.0), b = textureLod(uNoise, vPos.xy * 1.31 - uTime * vec2(0.03, 0.02), 0.0);
+      float bubbles = a.w * 0.5 + b.w * 0.5, fade = smoothstep(4.4, 2.0, max(abs(r.x), -r.y * 0.62)) * smoothstep(3.0, 1.6, r.y);
+      // a collar of foam, a wake to both sides, water still white where it has just passed
+      float froth = smoothstep(0.46, 0.66, bubbles + 0.30 * exp(-abs(off - 0.03) * 9.0) - 0.10) * exp(-max(off, 0.0) * 4.5) * 1.1;
+      froth += smoothstep(0.50, 0.72, bubbles + 0.16) * exp(-beside * beside * 14.0) * exp(-behind * 0.34) * step(0.0, -r.y) * 0.65;
+      froth += smoothstep(0.52, 0.75, bubbles) * smoothstep(0.1, -0.5, beside) * smoothstep(0.0, 0.8, behind) * exp(-behind * 0.42) * 0.45;
+      // rings that run away from it
+      float wave = sin(off * 8.5 - uTime * 3.4 + a.z * 1.6) * exp(-max(off, 0.0) * 0.75) * smoothstep(0.0, 0.25, off);
+      vec3 on = daylight(vec3(0.0, 0.0, 1.0), 0.9, shadowAt(vPos, vec3(0.0, 0.0, 1.0)) * cloudShade(vPos), 0.9) + lampsAt(vAt.xy, 0.0);
+      froth = clamp(froth, 0.0, 0.9) * fade * there;
+      float dip = max(-wave, 0.0) * 0.38 * fade * there * (1.0 - froth);
+      light = on * 0.74 * froth + skyColour(vec3(look.xy, 0.35)) * max(wave, 0.0) * 0.30 * fade * there * (1.0 - froth);
+      veil = froth + dip;
     }
     // what the air takes away on its way to the eye
     vec3 through = max(air(vec3(1.0), vPos) - air(vec3(0.0), vPos), 0.0) * mix(1.0, 0.45 + 0.55 * uDim, uNight);
@@ -396,6 +475,7 @@ export const WONDER = (is: Is): string => /* glsl */ `
 #ifdef THING
   else if ${is.ghost} {${GHOSTLY}
   } else if ${is.saucer} {${SAUCERY}
+  } else if ${is.hide} {${BEASTLY}
   } else if ${is.glare} {${LUMINOUS}
   }
 #endif
