@@ -62,6 +62,8 @@ export interface Actor {
   wake?(eye: Eye): void;
   /** nobody is there any more */
   rest?(): void;
+  /** false = right now there is nothing of it to see: under the water, or not yet out of the dark */
+  there?(): boolean;
   step?(dt: number, eye: Eye, shown: boolean): void;
   draw(to: Cast, t: number, eye: Eye): void;
 }
@@ -102,6 +104,7 @@ function tram({ height }: Land): Actor {
       it.step(dt);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y), turn: it.turn });
     },
+    there: () => Math.min(it.s, trail.long - it.s) > 14,
     draw(to, t, eye) {
       const much = clamp(Math.min(it.s, trail.long - it.s) / 40);
       Object.assign(to.props, PROPS.tram(at, t, it.gone, clamp(1.2 - far(at, eye) / 50), much * much * (3 - 2 * much)));
@@ -181,6 +184,7 @@ function ram(_: Land, lifts: Lifts | null): Actor {
       } else if (!shown) this.rest!();
       sit();
     },
+    there: sit,
     draw(to, t) {
       if (sit()) beast(to, 'ram', { ...at, turn: at.turn + 0.12 * Math.sin(t * 0.4) }, 0, 0, 0, 0.5);
     },
@@ -300,8 +304,9 @@ function black(land: Land): Actor {
       it.step(dt, room, 0.75);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y), turn: it.turn });
     },
+    there: () => it.s > 0.5 && it.s < trail.long - 0.5,
     draw(to) {
-      if (it.s > 0.5 && it.s < trail.long - 0.5) guest(to, 'black', at, it.gone, it.speed);
+      if (this.there!()) guest(to, 'black', at, it.gone, it.speed);
     },
   };
 }
@@ -349,8 +354,9 @@ function leopard({ height }: Land): Actor {
       } else at.turn += turned(at.turn / RAD, it.turn / RAD) * RAD * soft(dt, 3);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y) });
     },
+    there: () => it.s < trail.long - 0.5,
     draw(to) {
-      if (it.s < trail.long - 0.5) beast(to, 'leopard', at, it.gone, it.speed < 0.1 ? 0 : it.speed, pose < 0.03 ? 0 : pose);
+      if (this.there!()) beast(to, 'leopard', at, it.gone, it.speed < 0.1 ? 0 : it.speed, pose < 0.03 ? 0 : pose);
     },
   };
 }
@@ -380,6 +386,7 @@ function saucer({ height }: Land): Actor {
       at.z = height(at.x, at.y);
       if (far(at, eye) < 900) much = Math.min(much + dt / 5, 1);
     },
+    there: () => much > 0.4,
     draw(to, t, eye) {
       const near = clamp(1.25 - far(at, eye) / 90);
       Object.assign(to.props, PROPS.saucer(at, t, 0, near, much));
@@ -408,6 +415,7 @@ function monster(): Actor {
       it.step(dt);
       Object.assign(at, { x: it.x, y: it.y, z: sayran(it.x, it.y), turn: it.turn });
     },
+    there: () => much > 0.4,
     draw(to, t, eye) {
       if (much > 0.01) Object.assign(to.props, PROPS.monster(at, t, it.gone, clamp(1.2 - far(at, eye) / 160), much * much * (3 - 2 * much)));
     },
@@ -536,7 +544,7 @@ export class Wonders {
     this.awake.clear();
     this.stage.life.guests = [];
     this.beasts.draw(new Float32Array(0), 0);
-    this.props.show({});
+    this.props.clear();
     this.made?.clear();
   }
 
@@ -566,7 +574,7 @@ export class Wonders {
     let [best, least]: [Wonder | null, number] = [null, Infinity];
     for (const w of this.wonders) {
       const a = this.actors.get(w.id);
-      if (!a?.reach || !this.awake.has(w.id)) continue;
+      if (!a?.reach || !this.here(w.id, a)) continue;
       const [dx, dy, dz] = [a.at.x - x, a.at.y - y, a.at.z + a.sight.middle - z];
       const d = Math.hypot(dx, dy, dz);
       if (d > a.reach || d >= least) continue;
@@ -590,11 +598,15 @@ export class Wonders {
     return false;
   }
 
+  private here(id: string, a: Actor | undefined): boolean {
+    return !!a?.reach && this.awake.has(id) && (a.there?.() ?? true);
+  }
+
   /** Those that are there right now, the nearest first. */
   around(reach: number): { wonder: Wonder; d: number }[] {
     const { eye } = this;
     return this.wonders
-      .filter((w) => this.awake.has(w.id) && (this.actors.get(w.id)!.reach || 0) > 0)
+      .filter((w) => this.here(w.id, this.actors.get(w.id)))
       .map((wonder) => ({ wonder, d: far(wonder, eye) }))
       .filter(({ d }) => d < reach)
       .sort((a, b) => a.d - b.d);

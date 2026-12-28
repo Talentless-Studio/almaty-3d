@@ -175,6 +175,13 @@ export class Trees {
     this.stale = true;
   }
 
+  /** None of them at once, without waiting for the next picture. */
+  clear(): void {
+    this.close = [];
+    this.stale = true;
+    for (const { mesh } of [...this.near, ...this.cast, this.far, this.boards]) mesh.visible = false;
+  }
+
   /** Call every frame before drawing. */
   update(camera: PerspectiveCamera): void {
     if (!this.ready) {

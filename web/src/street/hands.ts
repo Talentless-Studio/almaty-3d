@@ -29,7 +29,7 @@ export class Hands {
   /** the thumb on the left half of a phone, or null when it is gone */
   onStick = (_s: Stick | null) => {};
   /** a key that does something once */
-  onKey = (_code: string) => {};
+  onKey = (_code: string): boolean => false;
   private dragged = { x: 0, y: 0 };
   private canvas: HTMLCanvasElement;
   private held = new Map<number, { x: number; y: number; ox: number; oy: number; time: number; far: number; role: 'look' | 'stick' }>();
@@ -120,7 +120,8 @@ export class Hands {
       if (!this.on || !meant(e, canvas)) return;
       if (KEYS.test(e.code)) {
         e.preventDefault();
-        if (!e.repeat) this.onKey(e.code);
+        // a word to the guide is not a hand on the picture
+        if (!e.repeat && this.onKey(e.code)) return;
         this.keys.add(e.code);
         this.onInput();
       } else if (!e.repeat) this.onKey(e.code);

@@ -453,6 +453,10 @@ export class Street {
     this.middle = null;
     this.arrived = [];
     for (const [k, b] of this.blocks) this.drop(k, b);
+    // nobody looks for what is near any more: without this the map would go on drawing the last street
+    this.things.clear();
+    this.signs.clear();
+    if (!this.cold) this.trees.clear();
     this.life.leave();
     for (const t of this.city.tiles) if (t) this.city.dress(t, false);
     this.city.uniforms.uWindow.value.set(0, 0, 0, 0);

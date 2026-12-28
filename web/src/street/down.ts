@@ -40,7 +40,7 @@ export interface Trip {
 export interface Page {
   text: () => Text;
   tongue: () => Tongue;
-  travel: (to: Stand, trip?: Trip) => Promise<void>;
+  travel: (to: Stand, trip?: Trip) => Promise<boolean>;
   toMap: () => void;
   /** the light for a picture that somebody is shown; null = back to what they had */
   lit: (show: NonNullable<Wonder['show']> | null) => void;
@@ -142,7 +142,7 @@ export class Down {
   /** everything that is hidden, in the order in which it is shown */
   private parade: { ids: string[]; stages: Stage[] } | null = null;
   /** somebody waits for the end of a flight over the roofs */
-  private landed: (() => void) | null = null;
+  private landed: ((well: boolean) => void) | null = null;
   /** degrees to turn by itself, towards something */
   private turn: { heading: number; pitch: number } | null = null;
   private fresh = 0;
@@ -219,6 +219,7 @@ export class Down {
       if (code === 'Space' && this.how === 'walk') this.walk.jump();
       if (code === 'Space' && this.how === 'ski') this.ski.jump();
       if (code === 'Escape' && this.open) this.shut();
+      return false;
     };
     this.hud.onClose = () => this.shut();
     [this.runs, this.metro] = [runs, metro];
@@ -282,7 +283,9 @@ export class Down {
     this.came = performance.now();
     void this.surprises().catch(() => null);
     const { hints } = this.page.text();
-    if (shown) return this.tell('show', hints.show);
+    // they have said good-bye to the guide on the way
+    if (shown && !this.guide) this.alone();
+    else if (shown) return this.tell('show', hints.show);
     if (!this.guide) this.tell(way, this.phone ? (way === 'fly' ? hints.flyTouch : hints.touch) : way === 'fly' ? hints.flyKeys : hints.keys);
     // they have learned to walk: now they may learn what for
     if (way === 'walk') window.setTimeout(() => this.hands.on && !this.guide && !this.eggs.found.size && this.tell('apples', hints.apples(this.apples.notes.length)), 9500);
@@ -301,13 +304,14 @@ export class Down {
     this.eagle.visible = false;
     this.listen();
     this.open = null;
+    this.change.stop();
+    this.landed?.(false);
     this.landed = null;
     this.apples.hide();
     this.wonders?.hide();
     this.lifts?.hide();
-    this.ride.leave();
+    this.dismount();
     this.drive.there = false;
-    this.pair?.show(null, this.camera);
   }
 
   private goes(how: How): void {
@@ -568,8 +572,10 @@ export class Down {
     this.wonders?.show([...now, ...this.wonders.shown.slice(0, 1)]);
     const seen = sight?.();
     // some of them are somewhere else by now
-    await this.reach({ ...stages[stop].to, ...(seen && { x: seen.at().x, y: seen.at().y }) }, seen);
+    const there = await this.reach({ ...stages[stop].to, ...(seen && { x: seen.at().x, y: seen.at().y }) }, seen);
     if (this.guide !== guide) return;
+    // they have chosen something else on the way, or the line is lost
+    if (!there) return this.stopTour();
     this.wonders?.show(now);
     const words = said[page.tongue()][1].length / 15;
     guide.whole = guide.left = Math.max(6.5, 5 + words - (performance.now() - began) / 1600);
@@ -578,16 +584,25 @@ export class Down {
   }
 
   /** To the next place: over the roofs when it is near, else over the map. */
-  private async reach(to: Stand, sight?: Sight): Promise<void> {
+  private async reach(to: Stand, sight?: Sight): Promise<boolean> {
     const { at } = this.mover;
     const far = Math.hypot(to.x - at.x, to.y - at.y);
     if (!sight || !this.hands.on || far > HOP || this.over > 80) return this.page.travel(to, { sight });
     this.change.start(this.camera, this.calm ? 0 : 1.5 + far / 170, far * 0.2);
+    this.dismount();
     this.watch.start(sight);
     this.goes('watch');
     this.page.wake();
-    this.landed?.();
-    await new Promise<void>((done) => (this.landed = done));
+    this.landed?.(false);
+    return new Promise<boolean>((done) => (this.landed = done));
+  }
+
+  /** The cabin goes on empty, the skis are gone, the car stays where it is. */
+  private dismount(): void {
+    this.ride.leave();
+    this.pair?.show(null, this.camera);
+    this.drive.speed = 0;
+    this.drive.braking = false;
   }
 
   private leaf(by: number): void {
@@ -603,17 +618,21 @@ export class Down {
     this.page.wake();
   }
 
-  /** The keys of somebody who is shown around. */
-  private steer(code: string): void {
+  /** The keys of somebody who is shown around. True = the guide has heard it. Whoever leaves with a key that walks walks on with it. */
+  private steer(code: string): boolean {
     if (code === 'ArrowRight' || code === 'ArrowLeft') this.leaf(code === 'ArrowRight' ? 1 : -1);
     else if (code === 'Space') this.pause();
-    else if (/^(Escape|Key[WASD]|ArrowUp)$/.test(code)) this.leaveTour();
+    else {
+      if (/^(Escape|Key[WASD]|ArrowUp)$/.test(code)) this.leaveTour();
+      return false;
+    }
+    return true;
   }
 
-  private stopTour(): void {
+  /** Nobody is shown around any more; where they are they see for themselves. */
+  stopTour(): void {
     if (!this.guide) return;
     this.guide = null;
-    this.landed = null;
     this.hud.guided(false);
     this.hud.paper(null);
     this.wonders?.show([]);
@@ -622,9 +641,14 @@ export class Down {
 
   /** On one's own feet, there where the eye was. */
   leaveTour(): void {
-    const { guide, how, watch } = this;
+    const { guide } = this;
     this.stopTour();
-    if (!guide || how !== 'watch' || !this.hands.on) return;
+    // whoever is still on the way there lands on their feet, see begin()
+    if (guide && this.how === 'watch' && this.hands.on) this.alone();
+  }
+
+  private alone(): void {
+    const { watch } = this;
     const to = { x: watch.at.x, y: watch.at.y, heading: watch.at.heading, pitch: Math.min(Math.max(watch.at.pitch, -5), 12) };
     if (!this.street.ready(to.x, to.y)) return void this.page.travel(to, { loose: true });
     this.change.start(this.camera, this.calm ? 0 : 1);
@@ -745,7 +769,7 @@ export class Down {
     mover.place(camera);
     this.change.step(dt, camera);
     if (this.landed && !this.change.running) {
-      this.landed();
+      this.landed(true);
       this.landed = null;
     }
     // over the roofs the streets come and go with the eye

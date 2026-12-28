@@ -34,7 +34,7 @@ function world(how: (typeof WAYS)[number], calm: boolean) {
   } as unknown as Surroundings);
   return { outside, down, said };
 }
-type Inside = { loading: Promise<unknown>; module: unknown; down: unknown; stage: string; wish: number; fall: { go(to: number, s: number): void }; travel(to: object): Promise<void> };
+type Inside = { loading: Promise<unknown>; module: unknown; down: unknown; stage: string; wish: number; fall: { go(to: number, s: number): void }; travel(to: object): Promise<boolean> };
 
 /** Pictures until a promise is kept, or none is left. */
 async function run(outside: Outside, until: Promise<unknown>): Promise<boolean> {
@@ -64,6 +64,21 @@ for (const how of WAYS) {
     }
   });
 }
+
+test('whoever leads somebody learns whether they came with them', async () => {
+  const { outside, down } = world('walk', true);
+  const inside = outside as unknown as Inside;
+  Object.assign(inside, { loading: Promise.resolve(down), module: { sightOf: () => ({}), between() {} }, down });
+  const there = inside.travel({ x: 9000, y: 4000, heading: 90, pitch: 0 });
+  assert.ok(await run(outside, there));
+  assert.equal(await there, true);
+  // they have chosen another place while they were on the way
+  const led = inside.travel({ x: 100, y: 100, heading: 90, pitch: 0 });
+  const own = outside.go({ x: -5000, y: 700, heading: 0, pitch: 0 });
+  assert.ok(await run(outside, own));
+  assert.deepEqual([await led, await own], [false, true]);
+  assert.deepEqual([down.mover.at.x, down.mover.at.y], [-5000, 700]);
+});
 
 test('streets that cannot be loaded leave the map as it was, and somebody is told', async (t) => {
   t.mock.method(console, 'warn', () => {});

@@ -101,6 +101,17 @@ export class Things {
     this.add('', things);
   }
 
+  /** Nothing of it at once, without waiting for the next picture. */
+  clear(): void {
+    this.blocks.clear();
+    this.stale = true;
+    for (const lot of this.lots.values()) {
+      lot.n = (lot.mesh.geometry as InstancedBufferGeometry).instanceCount = 0;
+      lot.mesh.visible = false;
+      if (lot.shade) lot.shade.visible = false;
+    }
+  }
+
   private lit(): RawShaderMaterial {
     return (this.light ??= Object.assign(this.city.material(STILL_VERTEX, STILL_FRAGMENT, this.own, { THING: '', LIGHT: '' }), {
       side: DoubleSide, transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,

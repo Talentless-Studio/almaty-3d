@@ -257,6 +257,12 @@ export class Signs {
     this.stale = true;
   }
 
+  /** None of them at once, without waiting for the next picture. */
+  clear(): void {
+    this.stale = true;
+    this.mesh.visible = false;
+  }
+
   private free(item: Item): void {
     if (item.at < 0) return;
     this.used[item.sign ? 'boards' : 'plates'][item.at] = null;

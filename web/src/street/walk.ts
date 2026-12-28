@@ -264,6 +264,11 @@ export class Handover {
     this.rise = rise;
   }
 
+  /** Somebody is somewhere else now. */
+  stop(): void {
+    this.from = null;
+  }
+
   /** Call after the camera has been placed where it is going to be. */
   step(dt: number, c: PerspectiveCamera): void {
     if (!this.from) return;

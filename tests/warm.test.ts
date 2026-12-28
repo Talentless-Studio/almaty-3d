@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { BufferGeometry, InstancedBufferGeometry, Mesh, RawShaderMaterial, Scene } from 'three';
 import { Thaw } from '../web/src/city/warm.ts';
 
-const thing = (scene: Scene, material = new RawShaderMaterial(), count?: number) => {
+let texts = 0;
+const thing = (scene: Scene, material = new RawShaderMaterial({ fragmentShader: `// ${texts++}` }), count?: number) => {
   const g = count === undefined ? new BufferGeometry() : Object.assign(new InstancedBufferGeometry(), { instanceCount: count });
   const m = new Mesh(g, material);
   scene.add(m);
@@ -11,7 +12,7 @@ const thing = (scene: Scene, material = new RawShaderMaterial(), count?: number)
 };
 const shown = (...all: Mesh[]) => all.map((m) => m.layers.mask);
 
-test('before the first landing one new kind of thing is drawn a picture', () => {
+test('before the first landing one new shader is drawn a picture', () => {
   const scene = new Scene();
   const map = thing(scene);
   const thaw = new Thaw(scene);
@@ -49,6 +50,28 @@ test('a system that knows the shaders is not kept waiting, and an empty crowd do
   assert.deepEqual(shown(nobody), [0]);
   thaw.end();
   assert.deepEqual(shown(nobody), [1]);
+});
+
+test('a copy of what has been drawn does not wait for its turn, another way to mix it does', () => {
+  const scene = new Scene();
+  const thaw = new Thaw(scene);
+  const like = (more: object = {}) => thing(scene, new RawShaderMaterial({ fragmentShader: '// brick', defines: {}, ...more }));
+  const [house, twin, lit, glass] = [like(), like(), like({ defines: { LIGHT: '' } }), like({ transparent: true })];
+  thaw.step(1000);
+  assert.deepEqual(shown(house, twin, lit, glass), [1, 1, 0, 0]);
+  thaw.step(1300);
+  assert.deepEqual(shown(lit, glass), [1, 0]);
+});
+
+test('nobody is drawn before their shader, not even an empty crowd: to ask for it alone stops the picture', () => {
+  const scene = new Scene();
+  const thaw = new Thaw(scene);
+  const nobody = thing(scene, undefined, 0);
+  thaw.hold();
+  assert.deepEqual(shown(nobody), [0]);
+  for (const t of [100, 116, 132, 148]) thaw.step(t);
+  assert.deepEqual(shown(nobody), [0]);
+  assert.equal(thaw.quiet, 4, 'and nobody waits for them');
 });
 
 test('the ground does not wait for its turn', () => {

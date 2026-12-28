@@ -104,7 +104,7 @@ export class Life {
     this.traffic.clear();
     this.crowd.clear();
     this.riders.clear();
-    this.moving.show({ car: new Float32Array(0) });
+    this.moving.clear();
     this.under.draw(this.shades, 0);
     this.folk.draw(new Float32Array(0), 0);
     this.birds.flock(new Float32Array(0));

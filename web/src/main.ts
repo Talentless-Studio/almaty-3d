@@ -393,6 +393,7 @@ async function open(l: Link): Promise<void> {
 }
 addEventListener('hashchange', () => {
   const l = readLink(location.hash);
+  outside.down?.stopTour();
   skied = true;
   const { season: s = climate.when.season, weather = 'clear' } = { season: l.season ?? undefined, weather: l.weather ?? undefined };
   setClimate({ season: s, weather, hour: l.hour ?? (l.day ? DAY_HOUR : nightHour(s)) });

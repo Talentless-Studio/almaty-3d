@@ -346,7 +346,7 @@ export class Lifts {
 
   hide(): void {
     this.city.wires.visible = true;
-    this.things.show({});
+    this.things.clear();
     for (const m of this.meshes) m.visible = false;
   }
 }

@@ -230,3 +230,16 @@ test('nobody looks through a house', () => {
   const w = look(sight, 1.6, { ...open, roof: (x: number) => (x > 7 ? 12 : 0) });
   assert.ok(w.at.x > 3 && w.at.x < 7.1, `${w.at.x}`);
 });
+
+test('what cannot be seen has not been found: the beast under the water, the ram without a cabin', () => {
+  const all = cast();
+  const beast = all.get('monster')!;
+  const eye = eyeAt(beast.at.x + 20, beast.at.y);
+  let [up, below] = [0, 0];
+  live(beast, 86, eye, () => (beast.there!() ? up++ : below++));
+  // two rounds of 43 seconds, 9 of them under the water
+  assert.ok(up / 30 > 55 && below / 30 > 12, `${up / 30} s up, ${below / 30} s below`);
+  const ram = all.get('ram')!;
+  ram.step!(0.1, nobody, false);
+  assert.equal(ram.there!(), false);
+});

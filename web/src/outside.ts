@@ -78,11 +78,9 @@ export class Outside {
 
   private async fetch(): Promise<Down> {
     // the places of the tour and the ropes of the cable cars have to be known before the first tree is planted
-    const [module, rides] = await Promise.all([
-      this.module ?? import('./street/down.ts'),
-      json<Rides>(`${this.at.base}rides.json`).catch(() => ({ lifts: [], runs: [], metro: [] })),
-      this.at.hidden.load(),
-    ]);
+    const [module, rides, written] = await Promise.all([this.module ?? import('./street/down.ts'), json<Rides>(`${this.at.base}rides.json`), this.at.hidden.load()]);
+    // a city where some of the buttons lead nowhere is worse than none: the next click tries again
+    if (!written.stops.length) throw new Error('the list of places has not come');
     this.module = module;
     const { city, rig, view, canvas, base, phone, calm, hidden, address, wake } = this.at;
     const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), hidden, rides, { ...this.at, toMap: () => void this.up(), travel: (to, trip) => this.travel(to, trip) });
@@ -179,7 +177,7 @@ export class Outside {
   private fly = { way: 'walk' as Way, over: 60, shown: false };
 
   /** From one place in the street to another. */
-  private async travel(to: Stand, { under, loose = !!under, way, over, sight }: Trip = {}): Promise<void> {
+  private async travel(to: Stand, { under, loose = !!under, way, over, sight }: Trip = {}): Promise<boolean> {
     const { down } = this;
     const { calm } = this.at;
     const near = down && this.stage === 'out' && Math.hypot(down.mover.at.x - to.x, down.mover.at.y - to.y) < 60;
@@ -189,7 +187,7 @@ export class Outside {
       if (under) await pause(350);
       this.cut();
     }
-    await this.go(to, { direct, anywhere: loose, ...(way && { way, over }), ...(sight && { sight }) });
+    return this.go(to, { direct, anywhere: loose, ...(way && { way, over }), ...(sight && { sight }) });
   }
 
   /** At once back over the map, without a flight. */
