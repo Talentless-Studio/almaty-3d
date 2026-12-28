@@ -14,7 +14,7 @@ export const PAINT: Partial<Record<Slot, Colour>> = {
   gold: [1.0, 0.61, 0.17], plaques: [1.0, 0.61, 0.17], hide: [0.072, 0.0072, 0.0058], sheath: [0.070, 0.022, 0.012],
   wool: [0.66, 0.67, 0.69], bare: [0.085, 0.07, 0.066], eye: [0.02, 0.012, 0.008], pass: [0.8, 0.8, 0.8], ribbon: [0.55, 0.03, 0.03],
   suit: [0.64, 0.64, 0.62], trim: [0.62, 0.10, 0.02], visor: [1.0, 0.62, 0.20], steel: [0.62, 0.64, 0.68], hose: [0.20, 0.23, 0.27], rubber: [0.035, 0.035, 0.04],
-  felt: [0.72, 0.70, 0.65], chapan: [0.0105, 0.0125, 0.040], sash: [0.40, 0.20, 0.028], lacquer: [0.50, 0.26, 0.09], neck: [0.13, 0.05, 0.022], boot: [0.035, 0.018, 0.013], string: [0.75, 0.72, 0.62],
+  felt: [0.72, 0.70, 0.65], chapan: [0.0105, 0.0125, 0.040], sash: [0.40, 0.20, 0.028], lacquer: [0.50, 0.26, 0.09], neck: [0.13, 0.05, 0.022], boot: [0.035, 0.018, 0.013], string: [0.75, 0.72, 0.62], shag: [0.082, 0.043, 0.025],
   coat: [0.011, 0.011, 0.013], low: [0.012, 0.012, 0.014], shoe: [0.010, 0.010, 0.011], top: [0.55, 0.53, 0.48],
   linen: [0.62, 0.62, 0.60], kamzol: [0.052, 0.0034, 0.0058], silver: [0.80, 0.81, 0.84], gown: [0.62, 0.55, 0.45], wood: [0.27, 0.115, 0.045], dough: [0.72, 0.36, 0.09],
   hair: [0.011, 0.0085, 0.0075], dark: [0.016, 0.016, 0.016],
@@ -23,6 +23,8 @@ export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.11
 /** Coats with an ornament: how many metres their pattern has around, how high the hem hangs. */
 export const CHAPAN = { round: 1.2, hem: 0.44 } as const;
 export const KAMZOL = { round: 1.12, hem: 0.62 } as const;
+/** Where the coat that Aldar sells has holes: metres along his arm, metres over it and down (less than nothing = on the side away from him), how wide. */
+export const HOLES: readonly (readonly [number, number, number])[] = [[0.26, 0.36, 0.058], [0.29, -0.36, 0.054], [0.19, 0.54, 0.048], [0.34, 0.60, 0.043], [0.10, 0.66, 0.046], [0.12, -0.35, 0.056], [2.14, 0.27, 0.034]];
 
 // ------------------------------------------------------------ tools
 
@@ -380,17 +382,17 @@ interface Fur {
   lift: number;
   skin: (p: P) => Skin;
   way?: (p: P) => P;
-  bald?: (p: P) => boolean;
+  bald?: (p: P, t: number, v: number) => boolean;
   range?: readonly [number, number];
 }
-/** Locks that grow out of a surface and hang down: a strip of two pieces each, lit as if it was round. */
-function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, wide, lift, skin, way = () => [0, 0, -1], bald = () => false, range = [0, 1] }: Fur): void {
+/** Locks that grow out of a surface and hang down, lit as if they were round: for wool a strip of two pieces each, for a shaggy coat one, which the shader cuts to a point. */
+function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, wide, lift, skin, way = () => [0, 0, -1], bald = () => false, range = [0, 1] }: Fur, slot: 'wool' | 'shag' = 'wool'): void {
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < around; i++) {
       const [t, v] = [(i + 0.5 * (j % 2) + 0.6 * (dice() - 0.5)) / around, mix(...range, (j + 0.8 * dice()) / rows)];
       const { p, out } = grows(t, v);
       const [l, w, u, turn] = [long * (0.7 + 0.6 * dice()), wide * (0.75 + 0.5 * dice()), dice() * 7, dice() - 0.5];
-      if (bald(p)) continue;
+      if (bald(p, t, v)) continue;
       const falls = way(p);
       const down = unit(add(falls, out, -(falls[0] * out[0] + falls[1] * out[1] + falls[2] * out[2])));
       const flat = cross(down, out);
@@ -398,9 +400,10 @@ function fur(f: Figure, grows: Skin3, dice: () => number, { rows, around, long, 
       const side = unit(cross(along, out));
       const at = (far: number, across: number, off: number, shade: number): Vertex => {
         const [x, y, z] = add(add(add(p, along, far * l), side, across * w), out, off);
-        return { ...f.vertex([x, y, Math.max(z, 0.01)], 'wool', skin(p), shade, u + across * w, u + far * l), n: unit(add(add(out, side, across * 0.75), along, 0.25)) };
+        return { ...f.vertex([x, y, Math.max(z, 0.01)], slot, skin(p), shade, ...((slot === 'wool' ? [u + across * w, u + far * l] : [Math.floor(u * 2) + 0.5 + 0.49 * across, far]) as [number, number])), n: unit(add(add(out, side, across * 0.75), along, 0.25)) };
       };
-      f.net([[at(-0.08, -0.8, -0.012, 0.30), at(-0.08, 0.8, -0.012, 0.30)], [at(0.5, -1, lift * 0.75, 0.80), at(0.5, 1, lift * 0.75, 0.80)], [at(1, -0.5, lift, 1), at(1, 0.5, lift, 1)]]);
+      if (slot === 'shag') f.net([[at(-0.06, -1, -0.004, 0.65), at(-0.06, 1, -0.004, 0.65)], [at(1, -1, lift, 1), at(1, 1, lift, 1)]]);
+      else f.net([[at(-0.08, -0.8, -0.012, 0.30), at(-0.08, 0.8, -0.012, 0.30)], [at(0.5, -1, lift * 0.75, 0.80), at(0.5, 1, lift * 0.75, 0.80)], [at(1, -0.5, lift, 1), at(1, 0.5, lift, 1)]]);
     }
   }
 }
@@ -574,11 +577,65 @@ function apa(f: Figure, near: boolean): void {
 
 // ------------------------------------------------------------ Aldar Kose, who outwits every rich man of the steppe
 
+/** The fur coat he sells, thrown over the arm that he holds out: the wind goes in through one hole and out through another. */
+function rags(f: Figure, near: boolean, chapan: readonly Row[]): void {
+  const skin: Skin = { a: BONE.hang };
+  // what hangs from a hand is built where that hand is while the arm hangs down
+  const [dx, dy, dz] = [0.024, -0.311, -0.311];
+  const [round, wide, inner, outer] = [0.086, 0.46, 0.73, 0.48];
+  const cloth = over(chapan, 2.35);
+  /** a = from the elbow to the hand, d = metres over the arm, on the side of the body more than nothing */
+  const at = (a: number, d: number): P => {
+    const turn = clamp(d / round, -Math.PI / 2, Math.PI / 2);
+    const hangs = Math.abs(d) - Math.abs(turn) * round;
+    const y = 0.185 + (a - 0.5) * (0.30 + 0.28 * hangs) + 0.02 * hangs;
+    const z = 1.154 - 0.138 * y + round * Math.cos(turn) - hangs;
+    let x = -0.254 + round * Math.sin(turn) + hangs * (0.060 * Math.sin(a * 9 + 1.2) + 0.035 * Math.sin(a * 21 + d * 3));
+    // inside it lies on what he wears himself
+    if (d > 0) {
+      const v = lies(chapan, z);
+      const [w, deep] = [-cloth(0.25, v).p[0], cloth(0.5, v).p[1]];
+      x = Math.min(x - 0.070 * soft(0.1, 0.55, hangs), -w * (1 - clamp(Math.abs(y) / deep) ** 2.35) ** (1 / 2.35) - 0.016);
+    } else x -= 0.09 * hangs;
+    return [x + dx, y + dy, z + dz];
+  };
+  const edge = (a: number): [number, number] => [inner + 0.025 * Math.sin(a * 8), -outer - 0.02 * Math.sin(a * 7 + 1)];
+  const quarter = round * Math.PI / 2;
+  const [down, top, up] = near ? [[1, 0.8, 0.6, 0.4, 0.2], [1, 0.5, 0, -0.5, -1], [0.35, 0.7, 1]] : [[1, 0.5], [1, 0, -1], [1]];
+  const rows = (a: number) => [...down.map((k) => mix(quarter, edge(a)[0], k)), ...top.map((k) => k * quarter), ...up.map((k) => mix(-quarter, edge(a)[1], k))];
+  const many = near ? 10 : 2;
+  const columns = Array.from({ length: many + 1 }, (_, i) => 1 - i / many);
+  f.net(rows(0).map((_, j) => columns.map((a) => f.vertex(at(a, rows(a)[j]), 'shag', skin, 1, 20 + a * wide, rows(a)[j]))));
+  // its sleeves hang down on the far side
+  const sleeves = [[0.385, 0.030, 0.50], [0.030, -0.020, 0.56]].map(([y, away, low]): Row[] => [[low, 0.062, 0.050, y + away, 1, -0.366], [low + 0.055, 0.060, 0.048, y + away, 1, -0.366], [mix(low, 0.96, 0.4), 0.054, 0.042, y + away * 0.7, 1, -0.362], [0.95, 0.046, 0.034, y, 1, -0.346], [1.06, 0.020, 0.016, y - 0.02, 1, -0.325]].map(([z, w, d, y1, shade, x]) => [z + dz, w, d, y1 + dy, shade, x + dx]));
+  for (const rows of sleeves) loft(f, 'shag', near ? 8 : 4, near ? rows : [rows[0], rows[3], rows[4]], { skin: () => skin, square: 2, round: 0.3, from: 22, base: rows[0][0], top: true });
+  if (!near) return;
+  const dice = diceOf(3);
+  const grows: Skin3 = (t, v) => {
+    const a = 1 - t;
+    const d = (k: number) => mix(...edge(a), clamp(k));
+    const rise = add(at(a, d(v + 0.01)), at(a, d(v - 0.01)), -1);
+    return { p: at(a, d(v)), out: unit(cross(rise, add(at(a - 0.01, d(v)), at(a + 0.01, d(v)), -1))) };
+  };
+  const shaggy = { long: 0.092, wide: 0.020, lift: 0.022, skin: () => skin };
+  fur(f, grows, dice, {
+    ...shaggy, rows: 15, around: 12, way: ([x]) => [x > -0.23 ? 0.5 : -0.5, 0, -1],
+    // nothing grows where a hole is, and nothing hangs over it
+    bald: (_, t, v) => {
+      const d = mix(...edge(1 - t), v);
+      if (t < 0.10 || Math.abs(d) < 0.075) return true;
+      const [from_, to] = d > 0 ? [d, d + 0.09] : [d - 0.09, d];
+      return HOLES.some(([x, y, r]) => Math.hypot((1 - t) * wide - x, d - clamp(y, from_, to)) < r + 0.010);
+    },
+  }, 'shag');
+  for (const rows of sleeves) fur(f, over(rows, 2), dice, { ...shaggy, rows: 6, around: 7, range: [0.20, 0.95] }, 'shag');
+}
+
 function aldar(f: Figure, near: boolean): void {
   const n = (a: number, b: number) => (near ? a : b);
   // ---- a velvet chapan down to the knees, open at the breast, wide sleeves, a sash
   const chapan: Row[] = [[CHAPAN.hem, 0.268, 0.226, 0, 0.7], [0.60, 0.250, 0.206, -0.002, 0.9], [0.78, 0.230, 0.180, -0.004], [0.93, 0.212, 0.160, -0.004], [1.035, 0.186, 0.138, 0], [1.14, 0.190, 0.140, 0.004], [1.25, 0.203, 0.146, 0.006], [1.335, 0.209, 0.138, 0.001], [1.39, 0.204, 0.116, -0.005], [1.435, 0.166, 0.094, -0.010], [1.468, 0.108, 0.082, -0.012], [1.50, 0.082, 0.078, -0.012]];
-  loft(f, 'chapan', n(34, 8), near ? curve(chapan, 19) : [chapan[0], chapan[3], chapan[4], chapan[7], chapan[9], chapan[11]], { skin: below, square: 2.35, round: CHAPAN.round, base: CHAPAN.hem, wave: (t, row) => (near ? 0.012 * Math.sin(t * 2 * Math.PI * 7 + 1) * soft(0.42, 0, row) : 0) });
+  loft(f, 'chapan', n(30, 8), near ? curve(chapan, 17) : [chapan[0], chapan[3], chapan[4], chapan[7], chapan[9], chapan[11]], { skin: below, square: 2.35, round: CHAPAN.round, base: CHAPAN.hem, wave: (t, row) => (near ? 0.012 * Math.sin(t * 2 * Math.PI * 7 + 1) * soft(0.42, 0, row) : 0) });
   const arm = sleeve(0.030, 0.018, 0.872);
   pair(f, 'chapan', n(13, 5), near ? curve(arm, 11) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.42, base: 0.872, from: 10, wave: (t, row) => (near ? 0.0045 * Math.sin(t * 25 + row * 17) * hill(row, 0.4, 0.3) : 0) });
   hands(f, near);
@@ -594,10 +651,11 @@ function aldar(f: Figure, near: boolean): void {
   face(f, { broad: 0.0035, smile: 1 }, { back: true, far: !near });
   if (near) ears(f);
   // short black hair under the hat, before the ears and behind them
-  if (near) f.net([1.522, 1.532, 1.555, 1.580, 1.596, 1.606, 1.630, 1.662].map((z) => {
+  const hair = n(18, 6);
+  f.net((near ? [1.522, 1.532, 1.555, 1.580, 1.596, 1.606, 1.630, 1.662] : [1.53, 1.58, 1.61, 1.65]).map((z) => {
     const free = z < 1.59 ? 1.98 : z < 1.60 ? 1.42 : 1.22;
-    return Array.from({ length: 19 }, (_, i) => {
-      const t = i / 18;
+    return Array.from({ length: hair + 1 }, (_, i) => {
+      const t = i / hair;
       const p = onHead(z, mix(free, 2 * Math.PI - free, t), (z < 1.53 ? 0.002 : 0.010) * Math.sqrt(Math.sin(Math.PI * t)) + 0.0015);
       return f.vertex([-p[0], p[1], z], 'hair', HEAD, 0.9, t * 0.35, z);
     });
@@ -624,6 +682,7 @@ function aldar(f: Figure, near: boolean): void {
     f.net(sheet(0.0065));
     if (near) f.net(sheet(0));
   }
+  rags(f, near, chapan);
   // ---- a dombra on his back, the neck over the left shoulder
   const carried: Skin = { a: BONE.chest };
   const [low, high]: P[] = [[0.150, -0.245, 0.80], [-0.245, -0.180, 1.655]];
@@ -831,7 +890,7 @@ export const MANNERS: Record<Guest, Manner> = {
   golden: { ...plain, arms: 0.13, cloth: -1, pace: 1.05, tall: 1.02, build: golden },
   yeti: { ...plain, knees: 0.055, stoop: 0.20, nod: 0.04, arms: 0.10, wide: BROAD, old: 0.25, does: [7, 0, 0, 0], pace: 1.15, build: yeti },
   cosmonaut: { ...plain, arms: 0.24, wide: SUITED, old: 0.45, tall: 1.03, pace: 0.7, build: cosmonaut },
-  aldar: { ...plain, arms: 0.10, does: [0, 0, 9, 0], pace: 1.1, cloth: 1, build: aldar },
+  aldar: { ...plain, arms: 0.10, does: [0, 8, 9, 8], pace: 1.1, cloth: 1, build: aldar },
   black: { ...plain, does: [3, 3, 3, 3], arms: -0.085, nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
   apa: { ...plain, stoop: 0.05, arms: 0.045, wide: SMALL, old: 1, does: [8, 8, 8, 8], tall: 0.92, pace: 0.72, cloth: 1, build: apa },
 };
