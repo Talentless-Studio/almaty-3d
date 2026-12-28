@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Rig } from '../web/src/city/rig.ts';
 import { Outside, type Surroundings } from '../web/src/outside.ts';
 
 const WAYS = ['walk', 'fly', 'ride', 'drive', 'ski'] as const;
@@ -108,4 +109,67 @@ test('whoever has to wait for the streets gets the map back', (t) => {
   assert.deepEqual([said.at(-1), ui.dataset.way], [null, '']);
   t.mock.timers.tick(200);
   assert.deepEqual([said.at(-1), ui.dataset.way], ['slow', undefined]);
+});
+
+test('whoever is quicker than the first picture gets into the street when it is there', async () => {
+  const { outside, down } = world('walk', false);
+  let begin = () => {};
+  let known = false;
+  const inside = outside as unknown as Inside & { at: object };
+  Object.assign(inside.at, { ready: new Promise<void>((done) => (begin = done)), address: () => new Promise(() => {}) });
+  // nothing of the streets may be built on ground that nobody knows
+  const module = { prepare: () => (assert.ok(known), Object.assign(down.street, { signs: {} }), down), sightOf: () => ({}), between() {} };
+  Object.assign(inside, { fetch: async () => [module, {}] });
+  const there = outside.go({ x: 10, y: 20, heading: 0, pitch: 0 });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(outside.stage, 'map');
+  known = true;
+  begin();
+  assert.ok(await run(outside, there));
+  assert.equal(await there, true);
+});
+
+test('something else that is wanted of the map ends the way down', async () => {
+  const { outside, down, said } = world('walk', false);
+  const inside = outside as unknown as Inside;
+  let come = (_: unknown) => {};
+  Object.assign(inside, { loading: new Promise((done) => (come = done)), module: { sightOf: () => ({}), between() {} } });
+  // the streets are still loading
+  const first = outside.go({ x: 10, y: 20, heading: 0, pitch: 0 });
+  outside.stay();
+  come(down);
+  assert.equal(await first, false);
+  assert.deepEqual([outside.stage, ui.dataset.way, said.at(-1)], ['map', undefined, null]);
+  // the way is over, but not a single house stands there yet
+  inside.down = down;
+  down.street.ready = () => false;
+  const second = outside.go({ x: 10, y: 20, heading: 0, pitch: 0 });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(outside.stage, 'down');
+  outside.stay();
+  assert.equal(await second, false);
+  assert.deepEqual([outside.stage, ui.dataset.way], ['map', undefined]);
+  // and what only somebody down there can do is forgotten too
+  let done = false;
+  Object.assign(inside, { loading: new Promise((r) => (come = r)) });
+  const sent = outside.send(() => (done = true));
+  outside.stay();
+  come(down);
+  await sent;
+  assert.equal(done, false);
+});
+
+test('nobody waits for a flight that something else has ended', async () => {
+  Object.assign(globalThis, { window: { addEventListener() {} } });
+  const rig = new Rig({ addEventListener() {} } as unknown as HTMLCanvasElement, () => 800);
+  const to = { ...rig.pose, x: 5000 };
+  let arrived = 0;
+  void rig.fly(to).then(() => arrived++);
+  void rig.fly({ ...to, x: 900 }).then(() => arrived++);
+  await new Promise((r) => setTimeout(r));
+  assert.equal(arrived, 1, 'another flight');
+  rig.set({ x: 0 });
+  await new Promise((r) => setTimeout(r));
+  assert.equal(arrived, 2, 'a place');
+  assert.equal(rig.flying, false);
 });

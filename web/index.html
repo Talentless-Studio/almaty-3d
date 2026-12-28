@@ -22,6 +22,8 @@
   window.early = {};
   for (const name of ['index.json', 'landmarks.json', 'ground.bin', 'roads-main.bin', 'land.bin'])
     early[name] = fetch('./data/' + name + '?%DATA%').then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+  // whoever presses a button before the program is there need not press it again
+  addEventListener('click', (window.eager = (e) => void (eager.button = e.target.closest?.('button') ?? eager.button)), true);
 </script>
 </head>
 <body>

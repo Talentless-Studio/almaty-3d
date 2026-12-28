@@ -28,6 +28,8 @@ export interface Surroundings extends Omit<Page, 'travel' | 'toMap'> {
   base: string;
   phone: boolean;
   calm: () => boolean;
+  /** the ground is known: before that nobody can stand on it */
+  ready: Promise<void>;
   hidden: Eggs;
   address: () => Promise<(tile: number, slot: number) => Address>;
   /** the map is left: nothing is chosen there any more */
@@ -70,17 +72,23 @@ export class Outside {
 
   /** Everything that is needed down there. May be called before somebody goes. */
   load(): Promise<Down> {
-    return (this.loading ??= this.fetch().catch((error) => {
-      this.loading = null; // the next click tries again
-      throw error;
-    }));
+    return (this.loading ??= Promise.all([this.fetch(), this.at.ready])
+      .then(([parts]) => this.build(...parts))
+      .catch((error) => {
+        this.loading = null; // the next click tries again
+        throw error;
+      }));
   }
 
-  private async fetch(): Promise<Down> {
+  private async fetch(): Promise<[Module, Rides]> {
     // the places of the tour and the ropes of the cable cars have to be known before the first tree is planted
     const [module, rides, written] = await Promise.all([this.module ?? import('./street/down.ts'), json<Rides>(`${this.at.base}rides.json`), this.at.hidden.load()]);
     // a city where some of the buttons lead nowhere is worse than none: the next click tries again
     if (!written.stops.length) throw new Error('the list of places has not come');
+    return [module, rides];
+  }
+
+  private build(module: Module, rides: Rides): Down {
     this.module = module;
     const { city, rig, view, canvas, base, phone, calm, hidden, address, wake } = this.at;
     const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), hidden, rides, { ...this.at, toMap: () => void this.up(), travel: (to, trip) => this.travel(to, trip) });
@@ -101,11 +109,25 @@ export class Outside {
   /** Something that only whoever is down there can do. It says how to get there itself. */
   async send(act: (down: Down) => void): Promise<void> {
     const { say } = this.at;
+    const { wish } = this;
     const late = setTimeout(() => say('slow'), PATIENCE);
     const down = await this.load().catch((error) => (console.warn(error), null));
     clearTimeout(late);
+    if (wish !== this.wish) return;
     say(down ? null : 'lost');
     if (down) act(down);
+  }
+
+  /** Something else is wanted of the map: whoever was on the way down does not go there any more. */
+  stay(): void {
+    if (this.stage === 'out') return;
+    this.drop();
+    if (this.stage === 'down') this.cut();
+  }
+  private drop(): void {
+    this.wish++;
+    this.at.say(null);
+    this.bare(false);
   }
 
   /** Down from the map to a place in the street. `direct` = without the flight there, `anywhere` = nobody has said where to look, `sight` = what somebody is shown there. */
@@ -113,7 +135,7 @@ export class Outside {
     const wish = ++this.wish;
     this.bare(true);
     // whoever is shown around waits for the next place, not for the way there
-    if (this.stage !== 'map') await this.up(sight ? 1 : 1.6);
+    if (this.stage !== 'map') await this.rise(sight ? 1 : 1.6);
     if (wish !== this.wish) return false;
     const { rig, calm, leave, wake, say } = this.at;
     const still = direct || calm();
@@ -129,9 +151,9 @@ export class Outside {
     }, PATIENCE);
     // no connection, or a newer version of the page has taken the place of this one
     const down = await this.load().catch((error) => (console.warn(error), null));
-    if (wish !== this.wish) return false;
-    if (!down) {
+    if (wish !== this.wish || !down) {
       clearTimeout(late);
+      if (wish !== this.wish) return false;
       say('lost');
       this.bare(false);
       return false;
@@ -211,8 +233,13 @@ export class Outside {
     this.arrived = null;
   }
 
-  /** Back to the map. */
-  async up(seconds = 1.6): Promise<void> {
+  /** Back to the map. Whoever is still on the way down turns round. */
+  up(): Promise<void> {
+    this.drop();
+    return this.rise(1.6);
+  }
+
+  private async rise(seconds: number): Promise<void> {
     const { down } = this;
     if (!down || this.stage === 'map') return;
     const { rig, calm, wake, remember } = this.at;

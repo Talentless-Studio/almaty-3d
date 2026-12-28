@@ -3,7 +3,8 @@
  * #43.23812,76.94551,420,180,22,w123456789,day,smog
  * latitude, longitude, metres to the eye, heading, tilt; then, in any order, a building of
  * OpenStreetMap (w = way, r = relation) or the word yurt, and the switches: day, smog, a season,
- * the weather, t17.5 for the hour, walk for somebody who stands there. Any part may be missing.
+ * the weather, t17.5 for the hour, walk for somebody who stands there, apples for the map with
+ * everything that is hidden. Any part may be missing. #eggs opens the sheet about what is hidden.
  */
 import { project, unproject } from '../../shared/projection.ts';
 import { type Season, SEASONS, type Weather, WEATHERS } from './city/light.ts';
@@ -23,10 +24,14 @@ export interface Link {
   season: Season | null;
   weather: Weather | null;
   way: Way | null;
+  /** everything that is hidden hangs over the map */
+  apples: boolean;
+  /** the sheet about it is open; nobody finds that in the address bar, it is for whoever writes about the page */
+  eggs: boolean;
 }
 
 export function readLink(hash: string): Link {
-  const link: Link = { pose: null, house: null, day: false, smog: false, hour: null, season: null, weather: null, way: null };
+  const link: Link = { pose: null, house: null, day: false, smog: false, hour: null, season: null, weather: null, way: null, apples: false, eggs: false };
   const numbers: number[] = [];
   // some messengers write a comma as %2C
   for (const part of hash.replace(/^#/, '').replace(/%2c/gi, ',').split(',')) {
@@ -37,6 +42,8 @@ export function readLink(hash: string): Link {
     else if (part === 'yurt') link.house = 0;
     else if (part === 'day') link.day = true;
     else if (part === 'smog') link.smog = true;
+    else if (part === 'apples') link.apples = true;
+    else if (part === 'eggs') link.eggs = true;
     else if (SEASONS.includes(part as Season)) link.season = part as Season;
     else if (WEATHERS.includes(part as Weather)) link.weather = part as Weather;
     else if (WAYS.includes(part as Way)) link.way = part as Way;
@@ -50,7 +57,7 @@ export function readLink(hash: string): Link {
   return link;
 }
 
-export type Rest = { house: number | null } & Partial<Omit<Link, 'pose' | 'house'>>;
+export type Rest = { house: number | null } & Partial<Omit<Link, 'pose' | 'house' | 'eggs'>>;
 
 export function writeLink(pose: Pose, rest: Rest): string {
   const [lon, lat] = unproject(pose.x, pose.y);
@@ -62,5 +69,6 @@ export function writeLink(pose: Pose, rest: Rest): string {
   if (rest.season) parts.push(rest.season);
   if (rest.weather && rest.weather !== 'clear') parts.push(rest.weather);
   if (rest.smog) parts.push('smog');
+  if (rest.apples) parts.push('apples');
   return `#${parts.join(',')}`;
 }

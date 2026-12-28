@@ -14,8 +14,8 @@ export interface Text {
   clear: string;
   city: string;
   buildings: (n: number) => string;
-  /** 183 814 buildings and 114 easter eggs */
-  counted: (buildings: string, eggs: string) => string;
+  /** 183 814 buildings, and 114 easter eggs: a phone writes them one under the other */
+  counted: (buildings: string, eggs: string) => [string, string];
   // ---- what is hidden
   eggs: string;
   eggsOf: (n: number) => string;
@@ -162,7 +162,7 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Искать другой дом',
     city: 'Алматы',
     buildings: (n) => forms(n, 'здание', 'здания', 'зданий'),
-    counted: (b, e) => `${b} и ${e}`,
+    counted: (b, e) => [b, `и ${e}`],
     eggs: 'Пасхалки',
     eggsOf: (n) => `${n} ${forms(n, 'пасхалка', 'пасхалки', 'пасхалок')}`,
     eggsTitle: 'В городе спрятаны пасхалки',
@@ -303,7 +303,7 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Басқа үйді іздеу',
     city: 'Алматы',
     buildings: () => 'ғимарат',
-    counted: (b, e) => `${b} және ${e}`,
+    counted: (b, e) => [b, `және ${e}`],
     eggs: 'Құпиялар',
     eggsOf: (n) => `${n} құпия`,
     eggsTitle: 'Қалада құпиялар жасырылған',
@@ -444,7 +444,7 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Look for another house',
     city: 'Almaty',
     buildings: (n) => (n === 1 ? 'building' : 'buildings'),
-    counted: (b, e) => `${b} and ${e}`,
+    counted: (b, e) => [b, `and ${e}`],
     eggs: 'Easter eggs',
     eggsOf: (n) => `${n} easter ${n === 1 ? 'egg' : 'eggs'}`,
     eggsTitle: 'The city is full of easter eggs',

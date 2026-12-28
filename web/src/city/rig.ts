@@ -56,6 +56,7 @@ export class Rig {
   }
 
   set(pose: Partial<Pose>): void {
+    this.flight?.done();
     this.flight = null;
     this.halt();
     Object.assign(this.pose, pose);

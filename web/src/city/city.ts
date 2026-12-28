@@ -96,6 +96,8 @@ declare global {
   interface Window {
     /** downloads that index.html has started */
     early?: Record<string, Promise<ArrayBuffer | null>>;
+    /** index.html: what somebody has pressed before the program was there */
+    eager?: ((e: MouseEvent) => void) & { button?: HTMLButtonElement };
   }
 }
 

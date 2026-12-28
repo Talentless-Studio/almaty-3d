@@ -129,7 +129,8 @@ export class Ui {
 
   counted(n: number): void {
     this.count = n;
-    $('count').textContent = n ? this.text.counted(`${number(n)} ${this.text.buildings(n)}`, this.text.eggsOf(import.meta.env.EGGS)) : '';
+    const pieces = n ? this.text.counted(`${number(n)} ${this.text.buildings(n)}`, this.text.eggsOf(import.meta.env.EGGS)) : [];
+    $('count').replaceChildren(...pieces.flatMap((p) => [Object.assign(document.createElement('span'), { textContent: p }), ' ']));
   }
 
   /** The visitor has started: the big title steps back. */

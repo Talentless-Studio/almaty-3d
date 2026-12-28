@@ -359,6 +359,9 @@ h1 small {
   letter-spacing: 0;
   font-feature-settings: 'tnum';
 }
+h1 small span {
+  display: inline-block;
+}
 [data-seen] h1 {
   font-size: 25px;
 }

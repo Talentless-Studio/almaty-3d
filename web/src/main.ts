@@ -54,7 +54,10 @@ const ui = new Ui(remembered && TONGUES.includes(remembered) ? remembered : brow
     } catch {}
   },
   warm: () => void index().catch(() => {}),
-  started: () => hunt.tease(false),
+  started: () => {
+    fresh = false;
+    hunt.tease(false);
+  },
   out: goOut,
   outSoon: () => void outside.load().catch(() => {}),
   sky: (to) => {
@@ -69,9 +72,13 @@ giveBack();
 const $tease = document.querySelector<HTMLElement>('#tease')!;
 const hunt = new Hunt(eggs, () => ui.text, () => ui.tongue, {
   seek: () => (outside.stage === 'out' ? void outside.send((down) => down.leaveTour()) : goOut()),
-  show: (id) => void outside.send((down) => down.show(id)),
+  show: (id) => {
+    ui.seen();
+    void outside.send((down) => down.show(id));
+  },
   map: (on) => void chart(on),
   act: (deed) => {
+    ui.seen();
     if (deed !== 'sky') return void outside.send((down) => down.act(deed));
     skied = true;
     setClimate({ weather: 'storm' });
@@ -79,6 +86,7 @@ const hunt = new Hunt(eggs, () => ui.text, () => ui.tongue, {
   },
   speak: () => ui.speak(ui.tongue),
 });
+hunt.calm = calm.matches;
 
 let view: View;
 try {
@@ -96,6 +104,8 @@ const { light, growth } = climate;
 const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], drops: 16000, light, growth } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9], drops: 5000, light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], drops: 14000, light, growth });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
+/** The ground is known, the first picture can be drawn. */
+const started = city.start();
 
 // ------------------------------------------------------------ what the visitor has chosen
 
@@ -106,6 +116,8 @@ let ground: Ground | null = null;
 const dim = new Slide(1);
 const smog = new Slide(smogOn ? 1 : 0);
 const wind = new Slide(-20000);
+/** nobody has started yet */
+let fresh = true;
 /** nobody has touched anything yet: the camera drifts by itself */
 let drifting = !calm.matches && !link.pose;
 
@@ -154,6 +166,7 @@ function setSmog(on: boolean): void {
 }
 
 function go(to: Partial<Pose>, seconds?: number): Promise<void> {
+  outside.stay();
   drifting = false;
   const pose = { ...rig.pose, ...to };
   wake();
@@ -252,6 +265,7 @@ function visit(hit: Hit, area: Ground, pose: Partial<Pose> = {}): void {
 }
 
 function select(h: House, address: Address | null, fly = true): void {
+  outside.stay();
   ground = null;
   house = h;
   drifting = false;
@@ -329,7 +343,7 @@ let hung = false;
 const $pin = document.querySelector<HTMLElement>('#pin')!;
 /** Their code and their shader come when somebody has found something, or wants to see all of it. */
 function hang(): Promise<Pins> {
-  return (hanging ??= Promise.all([import('./city/pins.ts'), eggs.load()])
+  return (hanging ??= Promise.all([import('./city/pins.ts'), eggs.load(), started])
     .then(async ([module]) => {
       if (!eggs.all.length) throw new Error('the list of what is hidden has not come');
       const made = new module.Pins(city, eggs);
@@ -345,12 +359,13 @@ function hang(): Promise<Pins> {
 }
 
 /** All of the city with everything that is hidden in it, or the usual map again. */
-async function chart(on: boolean): Promise<void> {
+async function chart(on: boolean, from: Partial<Pose> | null = null): Promise<void> {
   hunt.mapped = on;
   hunt.tease(false);
   wake();
   if (!on) {
     if (pins) pins.all = false;
+    remember();
     return point(null);
   }
   ui.seen();
@@ -364,7 +379,7 @@ async function chart(on: boolean): Promise<void> {
     hunt.tease(false);
     return ui.message(ui.text.lost);
   }
-  const over: Pose = { x: 1300, y: -900, distance: innerWidth < innerHeight ? 15000 : 11000, heading: 176, tilt: 34 };
+  const over: Pose = { x: 1300, y: -900, distance: innerWidth < innerHeight ? 15000 : 11000, heading: 176, tilt: 34, ...from };
   all.wave(over.x, over.y);
   all.all = true;
   await go(over);
@@ -418,7 +433,7 @@ function here(): string {
     const { x, y, heading, pitch } = mover.at;
     return writeLink({ x, y, distance: Math.max(over, 2), heading, tilt: pitch }, { house: null, way, ...sky });
   }
-  return writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, ...sky });
+  return writeLink(rig.pose, { house: house?.id ?? ground?.id ?? null, ...sky, apples: hunt.mapped });
 }
 
 async function share(): Promise<void> {
@@ -452,8 +467,9 @@ async function open(l: Link): Promise<void> {
     await outside.go({ x, y, heading, pitch: tilt }, { direct: true, way: l.way === 'fly' ? 'fly' : 'walk', over: distance });
     return;
   }
-  if (outside.stage !== 'map') await outside.up();
+  await outside.up();
   if (l.pose) rig.set(l.pose);
+  if (l.apples !== hunt.mapped) await chart(l.apples, l.pose);
   if (l.house === null || !l.pose) return;
   const h = await city.byId(l.house, rig.pose.x, rig.pose.y);
   if (!h) {
@@ -468,6 +484,7 @@ async function open(l: Link): Promise<void> {
 }
 addEventListener('hashchange', () => {
   const l = readLink(location.hash);
+  if (l.eggs) return void hunt.open();
   outside.down?.stopTour();
   skied = true;
   const { season: s = climate.when.season, weather = 'clear' } = { season: l.season ?? undefined, weather: l.weather ?? undefined };
@@ -527,6 +544,7 @@ function lighten(): void {
 const outside = new Outside({
   city, rig, view, canvas, base: data, phone, hidden: eggs,
   calm: () => calm.matches,
+  ready: started,
   text: () => ui.text,
   tongue: () => ui.tongue,
   address: () => index().then((s) => (tile, slot) => s.at(tile, slot)),
@@ -643,8 +661,15 @@ ui.about((t, tongue) => {
   ];
 });
 
+// a button that was pressed before this program was there
+const { eager } = window;
+if (eager) {
+  removeEventListener('click', eager, true);
+  eager.button?.click();
+}
+
 try {
-  await city.start();
+  await started;
 } catch (error) {
   ui.message(ui.text.offline);
   throw error;
@@ -653,11 +678,13 @@ lighten();
 Object.assign(window, { app: { city, rig, view, ui, climate, setDay, setSmog, setClimate, outside, goOut, get down() { return outside.down; } } });
 if (shot) await import('./shot.ts').then(({ shoot }) => shoot(shot, asked.get('size'), { city, rig, view, climate, outside }));
 else {
-  rig.set({});
+  // whoever was quicker than the first picture is on the way already, and that counts more than a link
+  if (!rig.flying) rig.set({});
   requestAnimationFrame(frame);
   canvas.classList.add('ready');
   city.want = (t) => Math.hypot(t.x + 1000 - rig.pose.x, t.y + 1000 - rig.pose.y);
   city.pull();
-  void open(link);
-  void city.addMarks().then(() => city.addSmallRoads()).then(() => index()).then(() => location.hash || hunt.tease(drifting)).then(() => outside.ahead());
+  if (link.eggs) void hunt.open();
+  if (fresh) void open(link);
+  void city.addMarks().then(() => city.addSmallRoads()).then(() => index()).then(() => hunt.tease(fresh && !link.pose)).then(() => outside.ahead());
 }

@@ -53,3 +53,14 @@ test('the hour, the season, the weather and the way to move are in the link too'
   assert.deepEqual([old.day, old.hour, old.season, old.weather, old.way], [true, null, null, null, null]);
   assert.equal(readLink('#43.238,76.9455,330,180,21,t25').hour, null);
 });
+
+test('everything that is hidden has links of its own', () => {
+  const hash = writeLink({ ...pose, distance: 11000 }, { house: null, apples: true });
+  assert.match(hash, /,apples$/);
+  assert.equal(readLink(hash).apples, true);
+  // the words alone are for whoever writes about the page
+  const [all, sheet] = ['#apples', '#eggs'].map(readLink);
+  assert.deepEqual([all.apples, all.eggs, all.pose], [true, false, null]);
+  assert.deepEqual([sheet.apples, sheet.eggs, sheet.pose], [false, true, null]);
+  assert.doesNotMatch(writeLink(pose, { house: null }), /apples|eggs/);
+});

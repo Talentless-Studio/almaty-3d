@@ -51,6 +51,8 @@ export class Hunt {
   private hint = -1;
   /** all of them hang over the map now */
   mapped = false;
+  /** nothing changes by itself: one riddle has to do */
+  calm = false;
 
   constructor(eggs: Eggs, text: () => Text, tongue: () => Tongue, wishes: Wishes) {
     [this.eggs, this.text, this.tongue] = [eggs, text, tongue];
@@ -174,7 +176,7 @@ export class Hunt {
       };
       next();
       clearInterval(this.hinting);
-      this.hinting = window.setInterval(next, 7000);
+      if (!this.calm) this.hinting = window.setInterval(next, 7000);
     });
   }
 }
