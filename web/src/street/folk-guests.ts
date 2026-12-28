@@ -883,15 +883,15 @@ export interface Manner {
   tall: number;
   /** metres a second */
   pace: number;
-  /** what their shadow looks like: 0 trousers, 1 a coat, -1 trousers and at night light around them */
+  /** what their shadow looks like: 0 trousers, 1 a coat, -1 trousers and at night light around them, -2 broad and it waves, -3 broad with a pack on the back */
   cloth: number;
   build: (f: Figure, near: boolean) => void;
 }
 const plain: Omit<Manner, 'build'> = { knees: 0, stoop: 0, nod: 0, arms: 0, wide: 0, old: 0, does: [0, 0, 0, 0], tall: 1, pace: 1.2, cloth: 0 };
 export const MANNERS: Record<Guest, Manner> = {
   golden: { ...plain, arms: 0.13, cloth: -1, pace: 1.05, tall: 1.02, build: golden },
-  yeti: { ...plain, knees: 0.055, stoop: 0.20, nod: 0.04, arms: 0.10, wide: BROAD, old: 0.25, does: [7, 0, 0, 0], pace: 1.15, build: yeti },
-  cosmonaut: { ...plain, arms: 0.24, wide: SUITED, old: 0.45, tall: 1.03, pace: 0.7, build: cosmonaut },
+  yeti: { ...plain, knees: 0.055, stoop: 0.20, nod: 0.04, arms: 0.10, wide: BROAD, old: 0.25, does: [7, 0, 0, 0], pace: 1.15, cloth: -2, build: yeti },
+  cosmonaut: { ...plain, arms: 0.24, wide: SUITED, old: 0.45, tall: 1.03, pace: 0.7, cloth: -3, build: cosmonaut },
   aldar: { ...plain, arms: 0.10, does: [0, 8, 9, 8], pace: 1.1, cloth: 1, build: aldar },
   black: { ...plain, does: [3, 3, 3, 3], arms: -0.085, nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
   apa: { ...plain, stoop: 0.05, arms: 0.045, wide: SMALL, old: 1, does: [8, 8, 8, 8], tall: 0.92, pace: 0.72, cloth: 1, build: apa },

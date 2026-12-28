@@ -1007,7 +1007,7 @@ export const TREAD_VERTEX = /* glsl */ `
 in vec2 aCorner;
 in vec4 aSpot;            // x, y, z from the anchor, turn
 in vec4 aGait;            // as for the person
-in vec4 aTread;           // how the ground rises to the east and to the north; 0 trousers, 1 skirt or coat, 2 a dog, -1 trousers and light around them; old
+in vec4 aTread;           // how the ground rises to the east and to the north; 0 trousers, 1 skirt or coat, 2 a dog, -1 trousers and light around them, -2 a yeti, -3 a space suit; old
 uniform mat4 modelMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
@@ -1016,15 +1016,17 @@ out vec2 vOwn;            // metres to the right and forwards, as if it was 1.72
 flat out vec2 vThrown;
 flat out vec4 vFeet;      // y, z of both ankles
 flat out vec4 vRest;      // y of both hands, what it wears, sits
+flat out vec4 vArm;       // to the right and up: elbow and fingertips of the right arm of the broad ones
 ${GAIT}
 void main() {
   float size = abs(aGait.z), sits = step(aGait.z, 0.0), go = smoothstep(0.05, 0.6, aGait.y) * (1.0 - sits), run = smoothstep(1.9, 2.8, aGait.y / max(sqrt(size), 0.5)), t = aGait.x, dice = aGait.w;
   vec2 s = uSunLight.x > 0.004 ? -uSun.xy / max(uSun.z, 0.12) : vec2(0.0);
-  float far = length(s), tall = aTread.z > 1.5 ? 0.75 : sits > 0.5 ? 1.35 : 1.78;
+  bool broad = aTread.z < -1.5;
+  float far = length(s), tall = aTread.z > 1.5 ? 0.75 : broad ? 2.0 : sits > 0.5 ? 1.35 : 1.78, wide = broad ? 1.1 : 0.6;
   vec2 along = far > 0.01 ? s / far : vec2(0.0, 1.0), across = vec2(along.y, -along.x);
-  vec2 at = (along * mix(-0.62, far * tall + 0.35, aCorner.y) + across * mix(-0.6, 0.6, aCorner.x)) * size;
+  vec2 at = (along * mix(-0.62, far * tall + 0.35, aCorner.y) + across * mix(-wide, wide, aCorner.x)) * size;
   // somebody who shines lights up the ground around them
-  if (aTread.z < -0.5 && far < 0.01) at = (aCorner * 2.0 - 1.0) * 3.4;
+  if (aTread.z < -0.5 && !broad && far < 0.01) at = (aCorner * 2.0 - 1.0) * 3.4;
   vec4 p = modelMatrix * vec4(aSpot.xyz + vec3(at, dot(at, aTread.xy) + 0.02), 1.0);
   vPos = p.xyz;
   float si = sin(aSpot.w), co = cos(aSpot.w);
@@ -1034,6 +1036,9 @@ void main() {
   vec3 rest = vec3(sits > 0.5 ? 0.42 : 0.0, ${n(ANKLE)}, 0.0), a = mix(rest, footAt(t, run, aTread.w), go), b = mix(rest, footAt(fract(t + 0.5), run, aTread.w), go);
   vFeet = vec4(a.xy, b.xy);
   vRest = vec4(0.03 + 0.26 * swing(t) * go, 0.03 + 0.26 * swing(fract(t + 0.5)) * go, aTread.z, sits);
+  // the yeti waves while it stands
+  float lift = 2.56 + 0.34 * sin(uTime * 5.0);
+  vArm = mix(vec4(0.55, 1.41, vec2(0.55, 1.41) + 0.47 * vec2(sin(lift), -cos(lift))), vec4(0.33, 1.08, 0.35, 0.68), aTread.z > -2.5 ? go : 1.0);
   gl_Position = projectionMatrix * (viewMatrix * p);
 }
 `;
@@ -1043,11 +1048,17 @@ in vec2 vOwn;
 flat in vec2 vThrown;
 flat in vec4 vFeet;
 flat in vec4 vRest;
+flat in vec4 vArm;
 ${LAID}
 /** Metres from the shadow of a stick between two points: x, y, height. */
 float stick(vec2 p, vec3 a, vec3 b, float r) {
   vec2 u = a.xy + vThrown * a.z, v = b.xy + vThrown * b.z - u;
   return length(p - u - v * clamp(dot(p - u, v) / max(dot(v, v), 1e-5), 0.0, 1.0)) - r;
+}
+/** The same of a ball that is longer one way than another: its middle, its half axes. A low sun draws it out, so shoulders and heads stay round. */
+float ball(vec2 p, vec3 at, vec3 r) {
+  vec3 from = vec3(p - at.xy, -at.z) / r, way = vec3(-vThrown, 1.0) / r;
+  return (length(cross(from, way)) / length(way) - 1.0) * min(r.x, r.y);
 }
 void main() {
   vec2 p = vOwn, s = vThrown;
@@ -1059,20 +1070,34 @@ void main() {
     open -= 0.35 * exp(-dot(p * vec2(7.0, 3.2), p * vec2(7.0, 3.2)));
   } else {
     float hips = vRest.w > 0.5 ? 0.53 : 0.90, up = hips - 0.90;
-    d = min(stick(p, vec3(-0.088, 0.0, hips), vec3(-0.082, vFeet.xy), 0.062), stick(p, vec3(0.088, 0.0, hips), vec3(0.082, vFeet.zw), 0.062));
-    if (vRest.w > 0.5) d = min(d, thrown(p - vec2(0.0, 0.22), vec2(0.16, 0.22), s * 0.44, s * 0.58));
-    // soles
-    d = min(d, min(length((p - vec2(-0.082, vFeet.x + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.y - 0.09, 0.0), length((p - vec2(0.082, vFeet.z + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.w - 0.09, 0.0)));
-    d = min(d, thrown(p, vec2(0.17, 0.10), s * (0.88 + up), s * (1.36 + up)) - 0.02);
-    d = min(d, thrown(p, vec2(0.045, 0.055), s * (1.40 + up), s * (1.68 + up)) - 0.04);
-    if (vRest.z > 0.5 && vRest.w < 0.5) d = min(d, thrown(p, vec2(0.19, 0.15), s * 0.50, s * 0.92) - 0.02);
-    d = min(d, min(stick(p, vec3(-0.21, 0.0, 1.36 + up), vec3(-0.24, vRest.x, 0.80 + up), 0.045), stick(p, vec3(0.21, 0.0, 1.36 + up), vec3(0.24, vRest.y, 0.80 + up), 0.045)));
+    if (vRest.z < -1.5) {
+      // the broad ones: legs down to the soles, for they stand on clean snow in a low sun
+      d = min(ball(p, vec3(0.0, 0.15, 1.62), vec3(0.155, 0.165, 0.20)), min(ball(p, vec3(0.0, 0.02, 1.05), vec3(0.29, 0.23, 0.46)), ball(p, vec3(0.0, 0.08, 1.30), vec3(0.31, 0.20, 0.21))));
+      for (float k = -1.0; k < 2.0; k += 2.0) {
+        vec2 foot = k < 0.0 ? vFeet.xy : vFeet.zw;
+        vec3 ankle = vec3(k * 0.10, foot), heel = vec3(k * 0.10, foot.x - 0.05, max(foot.y - 0.09, 0.0));
+        d = min(d, min(stick(p, vec3(k * 0.105, 0.0, 0.84), ankle, 0.095), min(stick(p, ankle, heel, 0.075), stick(p, heel, heel + vec3(0.0, 0.20, 0.0), 0.062))));
+      }
+      vec3 bend = vec3(vArm.x, 0.0, vArm.y);
+      d = min(d, min(stick(p, vec3(-0.27, 0.0, 1.34), vec3(-0.35, vRest.x, 0.68), 0.075), min(stick(p, vec3(0.27, 0.0, 1.34), bend, 0.080), stick(p, bend, vec3(vArm.z, vRest.y, vArm.w), 0.060))));
+      if (vRest.z < -2.5) d = min(d, thrown(p + vec2(0.0, 0.26), vec2(0.19, 0.09), s * 0.94, s * 1.46));
+      else d += 0.05 * (texture(uNoise, p * 0.9).x - 0.5);
+    } else {
+      d = min(stick(p, vec3(-0.088, 0.0, hips), vec3(-0.082, vFeet.xy), 0.062), stick(p, vec3(0.088, 0.0, hips), vec3(0.082, vFeet.zw), 0.062));
+      if (vRest.w > 0.5) d = min(d, thrown(p - vec2(0.0, 0.22), vec2(0.16, 0.22), s * 0.44, s * 0.58));
+      // soles
+      d = min(d, min(length((p - vec2(-0.082, vFeet.x + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.y - 0.09, 0.0), length((p - vec2(0.082, vFeet.z + 0.05)) * vec2(2.4, 1.0)) - 0.13 + 2.0 * max(vFeet.w - 0.09, 0.0)));
+      d = min(d, thrown(p, vec2(0.17, 0.10), s * (0.88 + up), s * (1.36 + up)) - 0.02);
+      d = min(d, thrown(p, vec2(0.045, 0.055), s * (1.40 + up), s * (1.68 + up)) - 0.04);
+      if (vRest.z > 0.5 && vRest.w < 0.5) d = min(d, thrown(p, vec2(0.19, 0.15), s * 0.50, s * 0.92) - 0.02);
+      d = min(d, min(stick(p, vec3(-0.21, 0.0, 1.36 + up), vec3(-0.24, vRest.x, 0.80 + up), 0.045), stick(p, vec3(0.21, 0.0, 1.36 + up), vec3(0.24, vRest.y, 0.80 + up), 0.045)));
+    }
     // the ground next to the soles, and all around a little
     vec2 l = (p - vec2(-0.082, vFeet.x + 0.05)) * vec2(1.6, 1.0), r = (p - vec2(0.082, vFeet.z + 0.05)) * vec2(1.6, 1.0);
     open -= 0.50 * max(exp(-dot(l, l) * 34.0) * smoothstep(0.24, 0.08, vFeet.y), exp(-dot(r, r) * 34.0) * smoothstep(0.24, 0.08, vFeet.w)) + 0.20 * exp(-dot(p, p) * 7.0);
   }
   vec3 light = vec3(0.0);
-  if (vRest.z < -0.5) light = ${FLOOD} * vec3(1.0, 0.86, 0.66) * uNight * smoothstep(0.004, 0.0005, uSunLight.x) * 0.27 * pow(max(1.0 - dot(p, p) / 11.0, 0.0), 3.0) * max(open, 0.0);
+  if (abs(vRest.z + 1.0) < 0.5) light = ${FLOOD} * vec3(1.0, 0.86, 0.66) * uNight * smoothstep(0.004, 0.0005, uSunLight.x) * 0.27 * pow(max(1.0 - dot(p, p) / 11.0, 0.0), 3.0) * max(open, 0.0);
   lay(vPos, smoothstep(-soft, soft, d), max(open, 0.0), light, vec3(0.0));
 }
 `;
