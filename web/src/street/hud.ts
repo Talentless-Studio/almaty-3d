@@ -228,6 +228,13 @@ export class Hud {
     left.append(big);
     $('here').replaceChildren(left);
     if (no) $('here').append(Object.assign(document.createElement('strong'), { textContent: no, className: no.length > 3 ? 'long' : '' }));
+    this.below();
+  }
+
+  /** On a phone the paper lies under the plate and the counter, however long the name of the street is. */
+  private below(): void {
+    const over = this.root.querySelector<HTMLElement>('.over')!;
+    if (!this.sheet.hidden && over.offsetHeight) this.sheet.style.setProperty('--below', `${over.offsetTop + over.offsetHeight + 8}px`);
   }
 
   get address(): string {
@@ -282,7 +289,10 @@ export class Hud {
     if (!note) return;
     const t = this.text();
     const [title, text] = note[this.tongue()];
-    paper.querySelector('.kind')!.textContent = [note.kind && t.kinds[note.kind], stop && `${stop[0]} / ${stop[1]}`].filter(Boolean).join(', ');
+    const alone = stop?.[1] === 1;
+    paper.querySelector('.kind')!.textContent = [note.kind && t.kinds[note.kind], stop && !alone && `${stop[0]} / ${stop[1]}`].filter(Boolean).join(', ');
+    $('guide-back').hidden = $('guide-next').hidden = alone;
+    this.below();
     paper.toggleAttribute('data-wonder', note.kind === 'wonder');
     paper.querySelector('h2')!.textContent = title;
     paper.querySelector('.text')!.textContent = text;

@@ -102,9 +102,10 @@
   left: var(--edge);
   right: var(--edge);
   /* over the sky: the street and the thumb stay free */
-  top: calc(122px + env(safe-area-inset-top));
+  --below: calc(122px + env(safe-area-inset-top));
+  top: var(--below);
   max-width: 400px;
-  max-height: calc(100dvh - 296px);
+  max-height: calc(100dvh - 174px - var(--below));
   overflow-y: auto;
   padding: 17px 20px 11px;
   font-weight: 500;
