@@ -120,6 +120,25 @@ This downloads the Geofabrik extract of Kazakhstan (230 MB) and 109 elevation ti
 
 The notes and the tour are plain JSON in [content/](content). After a change there `npm run notes` is enough.
 
+## Another city
+
+The same builder makes other cities. For Astana we changed five values, and with the downloads in place 50,464 buildings were ready in 21 seconds:
+
+```ts
+// shared/projection.ts: the middle of the city
+export const ORIGIN = { lat: 51.1283, lon: 71.4304 } as const;
+
+// builder/config.ts: the box to fill, two terrain grids around it, the boundary
+export const BBOX = { south: 51.02, west: 71.24, north: 51.28, east: 71.66 };
+export const TERRAIN = { west: -27000, south: -33000, step: 30, cols: 2241, rows: 1961 };
+export const GROUND = { west: -27000, south: -33000, step: 64, cols: 1025, rows: 1025 };
+export const CITY = { name: 'Астана', adminLevel: '4' };
+```
+
+`CITY` holds the name and the `admin_level` of the boundary in OpenStreetMap. `TERRAIN` and `GROUND` are in metres from the middle, and the whole boundary has to fit into `TERRAIN`, or the build stops with "the city boundary does not close". For a city outside Kazakhstan put another [Geofabrik](https://download.geofabrik.de/) extract into `OSM_URL`. Then `npm run data` and `npm run dev`.
+
+The seventeen landmarks, the easter eggs, the words on the page and the tests stay Almaty's. They live in `landmarks/`, `content/`, `web/src/ui/text.ts` and `tests/`.
+
 ## Use it in Blender
 
 ![The same city rendered in Blender](docs/blender.jpg)
