@@ -6,7 +6,7 @@ import { STREET } from './glsl.ts';
 import { STUFF } from './mold.ts';
 import { ALIVE } from './alive.ts';
 import { FLAG, PRINT } from './print.ts';
-import { WONDER, WONDER_LAST, WONDER_PLACE, WONDER_SHAPE, WONDER_TOOLS } from './wonder-glsl.ts';
+import { WONDER, WONDER_HELP, WONDER_LAST, WONDER_PLACE, WONDER_SHAPE, WONDER_TOOLS } from './wonder-glsl.ts';
 
 /** `${stuffTest.wood}` is the question whether this is wood, to be used after `if`. */
 export const stuffTest = Object.fromEntries(STUFF.map((s, i) => [s, `(kind == ${i})`])) as Record<(typeof STUFF)[number], string>;
@@ -22,6 +22,7 @@ in vec4 aLook;            // size (less than nothing: it hangs on a wall), colou
 in vec4 aLean;            // how the ground under it rises to the east and to the north; how much wider and taller than its model it is
 flat out vec4 vLook;
 flat out float vRoll;     // metres along its way: a wheel turns with it
+${WONDER_HELP}
 #endif
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;

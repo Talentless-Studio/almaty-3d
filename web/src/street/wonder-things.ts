@@ -6,7 +6,7 @@ import { block, disc, face, lid, type Made, mold, tube } from './models-parts.ts
 import type { Mold, Point, Solid, Stuff, Tone } from './mold.ts';
 import type { Kind, Model } from './things.ts';
 import { type Corner, Shell, type Skin } from './vehicle-shell.ts';
-import { GHOST, GLARE } from './wonder-glsl.ts';
+import { GHOST, GLARE, HOVER, SAUCER } from './wonder-glsl.ts';
 
 /** Rows for Things.show, THING numbers each, by the name of the kind. */
 export type Rows = Record<string, number[]>;
@@ -253,6 +253,84 @@ function tramLight(m: Mold): void {
   }
 }
 
+// ------------------------------------------------------------ the saucer
+
+type Line = readonly (readonly [out: number, up: number])[];
+/** Its body from the foot up, metres from its axis and over its middle: every line is smooth and has an edge to the next one. */
+const HATCH: Line = [[0, -HOVER.hatch], [1.72, -HOVER.hatch]];
+const BELLY: Line = [[1.72, -1.44], [2.45, -1.46], [2.62, -1.4], [3.55, -1.24], [4.6, -0.98], [5.6, -0.68], [6.35, -0.41], [6.8, -0.22], [6.95, -0.13]];
+const RIM: Line = [[6.95, -0.13], [7, 0], [6.95, 0.12]];
+const HULL: Line = [[6.95, 0.12], [6.4, 0.25], [5.4, 0.5], [4.4, 0.76], [3.55, 0.96], [2.9, 1.09], [2.44, 1.2]];
+const COLLAR: Line = [[2.44, 1.2], [2.38, 1.27], [2.32, 1.55], [2.22, 1.62], [2.12, 1.63]];
+const DOME: Line = [[2.12, 1.63], [2.1, 1.9], [1.98, 2.25], [1.74, 2.6], [1.36, 2.89], [0.88, 3.07], [0.42, 3.14], [0, 3.16]];
+
+/** Turned on a lathe. The shader gets the angle, a step for every lamp, and how far out it is. */
+function turned(m: Mold, line: Line, sides: number, part: number): void {
+  const rows = line.map(([r, z], j) => {
+    const [a, b] = [line[Math.max(j - 1, 0)], line[Math.min(j + 1, line.length - 1)]];
+    const n = unit([b[1] - a[1], 0, a[0] - b[0]]);
+    return Array.from({ length: sides + 1 }, (_, k) => {
+      const [c, s] = [Math.cos((k / sides) * 2 * Math.PI), Math.sin((k / sides) * 2 * Math.PI)];
+      return m.vertex(c * r, s * r, z, c * n[0], s * n[0], n[2], (k / sides) * HOVER.lamps, r, 'saucer', WHITE, part / 255);
+    });
+  });
+  rows.slice(1).forEach((high, j) => {
+    const low = rows[j];
+    for (let k = 0; k < sides; k++) {
+      if (line[j][0] > 0) m.triangle(low[k], low[k + 1], high[k + 1]);
+      if (line[j + 1][0] > 0) m.triangle(low[k], high[k + 1], high[k]);
+    }
+  });
+}
+
+/** Half a ball at p that looks to n. */
+function bulb(m: Mold, p: Point, n: Point, r: number, sides: number, which: number): void {
+  const right = unit(cross(n, [0, 0, 1]));
+  const up = cross(right, n);
+  const at = (a: number, k: number) => {
+    const [c, s] = [Math.cos((k / sides) * 2 * Math.PI) * Math.cos(a), Math.sin((k / sides) * 2 * Math.PI) * Math.cos(a)];
+    const d = [0, 1, 2].map((i) => right[i] * c + up[i] * s + n[i] * Math.sin(a)) as Point;
+    return m.vertex(p[0] + d[0] * r, p[1] + d[1] * r, p[2] + d[2] * r, ...d, which + 0.5, HOVER.ring, 'saucer', WHITE, SAUCER.lamp / 255);
+  };
+  const rings = [0, 0.8].map((a) => Array.from({ length: sides + 1 }, (_, k) => at(a, k)));
+  const top = at(Math.PI / 2, 0);
+  for (let k = 0; k < sides; k++) {
+    m.triangle(rings[0][k + 1], rings[0][k], rings[1][k]);
+    m.triangle(rings[0][k + 1], rings[1][k], rings[1][k + 1]);
+    m.triangle(rings[1][k + 1], rings[1][k], top);
+  }
+}
+
+function saucer(m: Mold, sides: number, thin: (l: Line) => Line): void {
+  ([[HATCH, SAUCER.hatch], [BELLY, SAUCER.belly], [RIM, SAUCER.hull], [HULL, SAUCER.hull], [COLLAR, SAUCER.collar], [DOME, SAUCER.dome]] as const).forEach(([line, part]) => turned(m, thin(line), sides, part));
+}
+
+const lampAt = (i: number, out: number, up: number): Point => [Math.cos(((i + 0.5) / HOVER.lamps) * 2 * Math.PI) * out, Math.sin(((i + 0.5) / HOVER.lamps) * 2 * Math.PI) * out, up];
+
+/** The light out of its hatch and what floats up in it, a glare around every lamp and around the dome. */
+function saucerLight(m: Mold): void {
+  const deep = HOVER.high + 3;
+  const grow = (HOVER.wide - HOVER.narrow) / (HOVER.high - HOVER.hatch);
+  cone(m, [0, 0, -HOVER.hatch], [0, 0, -deep], HOVER.narrow, HOVER.narrow + grow * (deep - HOVER.hatch), 44, [0, 0.06, 0.2, 0.5, 1], GLARE.shaft, WHITE);
+  for (let i = 0; i < HOVER.lamps; i++) sprite(m, lampAt(i, HOVER.ring + 0.1, -0.55), 1.7, 1.7, GLARE.runner, [(i / 255) ** 2, 0, 0]);
+  for (let i = 0; i < 48; i++) sprite(m, [chance(i) * 2 * Math.PI, Math.sqrt(chance(i + 60)) * 0.94, chance(i + 120)], 0.09 + 0.07 * chance(i + 180), 0.09 + 0.07 * chance(i + 180), GLARE.mote, [chance(i + 240), 0, 0]);
+  sprite(m, [0, 0, 2.2], 7.6, 5.6, GLARE.halo, [1, 0.56, 0.22]);
+  sprite(m, [0, 0, -1.6], 7, 7, GLARE.halo, [0.62, 1, 0.84]);
+}
+
+/** Where the light reaches the ground. */
+function saucerPool(m: Mold): void {
+  const at = (r: number, k: number) => m.vertex(Math.cos((k / 12) * Math.PI) * r, Math.sin((k / 12) * Math.PI) * r, 0.05, 0, 0, 1, Math.cos((k / 12) * Math.PI) * r, Math.sin((k / 12) * Math.PI) * r, 'glare', WHITE, GLARE.pool / 255);
+  const middle = at(0, 0);
+  const ring = Array.from({ length: 25 }, (_, k) => at(9, k));
+  for (let k = 0; k < 24; k++) m.triangle(middle, ring[k], ring[k + 1]);
+}
+
+/** How it leans right now: things.ts asks for it when it draws. */
+let tilt: [east: number, north: number] = [0, 0];
+
+// ------------------------------------------------------------ all of them
+
 /** How much of it is there goes into its colour: the shader reads it from there. */
 const there = (much: number) => [much, much, much] as const;
 
@@ -276,6 +354,18 @@ export const WONDER_KINDS: Record<string, Kind> = {
     colour: there,
   },
   tramSkin: { models: [model(() => join(tramSkin(BLACK), tramSkin(WHITE), mold(tramLight)), null, 0, 900)], leans: true, light: true, colour: there },
+  saucer: {
+    models: [model(
+      () => mold((m) => {
+        saucer(m, 72, (l) => l);
+        for (let i = 0; i < HOVER.lamps; i++) bulb(m, lampAt(i, HOVER.ring, -0.41), unit(lampAt(i, 0.38, -0.93)), 0.17, 8, i);
+      }),
+      () => mold((m) => saucer(m, 32, (l) => l.filter((_, i) => i % 2 === 0 || i === l.length - 1))), 90, 6000)],
+    leans: () => tilt,
+    colour: there,
+  },
+  saucerLight: { models: [model(() => mold(saucerLight), null, 0, 6000)], leans: () => tilt, light: true, colour: there },
+  saucerPool: { models: [model(() => mold(saucerPool), null, 0, 6000)], leans: true, light: true, colour: there },
 };
 
 /** Now and then the pantograph loses the wire: how bright the spark is, 0..1. Never more than two flashes in two seconds. */
@@ -294,9 +384,21 @@ const two = (whole: number, rest: number) => Math.round(Math.min(Math.max(whole,
  * Where every part of it is at second t. `gone` = metres it has driven, `near` 0..1 = how close
  * the visitor is, `much` 0..1 = how much of it is there: it may come out of nothing and go back.
  */
-export const PROPS: Record<'tram', (at: Spot, t: number, gone: number, near: number, much?: number) => Rows> = {
+export const PROPS: Record<'tram' | 'saucer', (at: Spot, t: number, gone: number, near: number, much?: number) => Rows> = {
   tram: ({ x, y, z, turn }, t, gone, near, much = 1) => {
     const row = [x, y, z + 0.012 * Math.sin(t * 2.2) + 0.01 * Math.sin(gone * 0.9), turn + 0.0025 * Math.sin(t * 1.4), 1, much, gone, two(near, sparkAt(t))];
     return { tram: row, tramSkin: row };
   },
+  saucer: ({ x, y, z, turn }, t, _gone, near, much = 1) => {
+    tilt = [0.055 * Math.sin(t * 0.83), 0.055 * Math.cos(t * 0.67)];
+    // it comes down from the stars, and only then turns its light on
+    const light = Math.max(much * 8 - 7, 0);
+    const row = [x, y, z + HOVER.high + 0.35 * Math.sin(t * 0.9) + 700 * (1 - much) ** 2, turn + t * 0.1, 1, light, near, 0];
+    return { saucer: row, saucerLight: row, saucerPool: [x, y, z, 0, 1, light, 0, 0] };
+  },
 };
+
+/** Whatever floats in the light of the saucer at this place: it slowly goes up and down, turns, and does not know which way is up. */
+export const lifted = ({ x, y, z }: Spot, t: number): Spot & { roll: number } => ({
+  x: x + 0.7 * Math.sin(t * 0.31), y: y + 0.7 * Math.cos(t * 0.23), z: z + 5.2 + 2.1 * Math.sin(t * 0.4), turn: t * 0.35, roll: 0.55 * Math.sin(t * 0.52) + 0.25 * Math.sin(t * 0.91),
+});

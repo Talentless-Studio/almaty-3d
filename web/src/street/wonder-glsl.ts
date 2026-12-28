@@ -8,8 +8,23 @@ type Is = Record<(typeof STUFF)[number], string>;
 
 /** Which part of a thing a pixel belongs to: the fourth number of its tone, in steps of 1/255. */
 export const GHOST = { plain: 0, right: 1, left: 2, cab: 3, front: 4, rear: 5, roof: 6, seat: 7, strap: 8, ceiling: 9, tube: 10, wheel: 11, lamp: 12, floor: 13 } as const;
-/** The first three always look at whoever looks at them; their normal says how large they are, in units of 4 m. */
-export const GLARE = { mist: 0, flare: 1, spark: 2, beam: 3, road: 4, wire: 5 } as const;
+export const SAUCER = { hull: 0, belly: 1, collar: 2, dome: 3, hatch: 4, lamp: 5 } as const;
+/** Up to `halo` they always look at whoever looks at them; their normal says how large they are, in units of 4 m. */
+export const GLARE = { mist: 0, flare: 1, spark: 2, runner: 3, mote: 4, halo: 5, beam: 6, road: 7, wire: 8, shaft: 9, pool: 10 } as const;
+/** Metres from the ground to the saucer, from its middle down to its hatch and out to its lamps, how many of those there are; half of the width of the light in the hatch and on the ground. */
+export const HOVER = { high: 16, hatch: 1.4, ring: 6.35, lamps: 24, narrow: 1.35, wide: 4.6 } as const;
+const f = (n: number) => n.toFixed(3);
+
+/** The lamps around the saucer: three lights run around it, and every lamp has a colour of its own. */
+const RUNNER = /* glsl */ `
+vec3 runner(float i) {
+  float k = mod(i, 4.0);
+  vec3 tint = k < 0.5 ? vec3(1.0, 0.13, 0.07) : k < 1.5 ? vec3(1.0, 0.60, 0.10) : k < 2.5 ? vec3(0.12, 1.0, 0.42) : vec3(0.14, 0.46, 1.0);
+  return tint * (0.07 + exp(-3.6 * fract(uTime * 0.8 - i / 8.0)));
+}`;
+
+/** Before main() of the vertex shader. */
+export const WONDER_HELP = RUNNER;
 
 /** Before a thing is turned. Reads and changes `place`. */
 export const WONDER_SHAPE = (is: Is): string => /* glsl */ `
@@ -18,11 +33,18 @@ export const WONDER_SHAPE = (is: Is): string => /* glsl */ `
     // they hang from a rail, 2.47 m over the ground, and swing
     float low = max(2.47 - aPlace.z, 0.0);
     place.xy += vec2(0.09 * sin(uTime * 1.7 + aPlace.y * 1.3), 0.20 * sin(uTime * 2.3 + aPlace.y * 0.45)) * low;
+  }
+  float risen = 0.0;
+  if (${is.glare} && part == ${GLARE.mote}) {
+    // snow that the light takes with it, in a spiral; its place says where it begins: turn, share of the way out, share of the way up
+    risen = fract(aPlace.z + uTime * (0.045 + 0.05 * aTone.r));
+    float a = aPlace.x + uTime * 0.6 + risen * 4.0, wide = mix(${f(HOVER.wide)}, ${f(HOVER.narrow)}, risen) * aPlace.y;
+    place = vec3(cos(a) * wide, sin(a) * wide, risen * ${f(HOVER.high - HOVER.hatch)} - ${f(HOVER.high)});
   }`;
 
-/** After it: \`p\` is counted from the anchor. */
+/** After it: `p` is counted from the anchor. */
 export const WONDER_PLACE = (is: Is): string => /* glsl */ `
-  bool sprite = ${is.glare} && part <= ${GLARE.spark};
+  bool sprite = ${is.glare} && part <= ${GLARE.halo};
   if (sprite) {
     vec3 right = vec3(modelViewMatrix[0][0], modelViewMatrix[1][0], modelViewMatrix[2][0]), over = vec3(modelViewMatrix[0][1], modelViewMatrix[1][1], modelViewMatrix[2][1]);
     p += (right * aRun.x * aFace.x + over * aRun.y * aFace.y) * (4.0 / 127.0);
@@ -32,12 +54,16 @@ export const WONDER_PLACE = (is: Is): string => /* glsl */ `
 export const WONDER_LAST = (is: Is): string => /* glsl */ `
   if ${is.glare} {
     vRun.z = p.z - aSpot.z;
-    // a lamp dazzles only those it looks at
+    vec3 back_ = normalize(uEye - vPos + 1e-4);
     // where on the screen the tram goes, for the mist it pulls along
     if (part == ${GLARE.mist}) vTone.r = dot(vec2(modelViewMatrix[0][0], modelViewMatrix[1][0]), vec2(s, c));
-    if (part == ${GLARE.flare}) vTone.rgb *= 0.12 + 0.88 * smoothstep(-0.1, 0.9, dot(normalize(uEye - vPos + 1e-4), vec3(s, c, 0.0)));
+    // a lamp dazzles only those it looks at
+    if (part == ${GLARE.flare}) vTone.rgb *= 0.12 + 0.88 * smoothstep(-0.1, 0.9, dot(back_, vec3(s, c, 0.0)));
+    if (part == ${GLARE.runner}) vTone.rgb = runner(floor(aTone.r * 255.0 + 0.5)) * (0.45 + 0.55 * smoothstep(-0.2, 0.7, dot(back_.xy, normalize(p.xy - aSpot.xy + 1e-4))));
+    if (part == ${GLARE.mote}) vTone.rgb = vec3(smoothstep(0.0, 0.06, risen) * smoothstep(1.0, 0.75, risen));
+    if (part == ${GLARE.halo} && aPlace.z < 0.0) vTone.rgb *= smoothstep(0.0, 0.9, -back_.z);
     // light on the ground lies a little nearer to the eye than the ground, which is never quite flat
-    if (part == ${GLARE.road}) {
+    if (part == ${GLARE.road} || part == ${GLARE.pool}) {
       vec4 q = projectionMatrix * modelViewMatrix * vec4(p + (uEye - uBlock.xyz - p) * 0.035, 1.0);
       if (q.w > 0.01) gl_Position.z = q.z / q.w * gl_Position.w;
     }
@@ -45,6 +71,7 @@ export const WONDER_LAST = (is: Is): string => /* glsl */ `
 
 /** What the branches below need before main(). */
 export const WONDER_TOOLS = /* glsl */ `
+${RUNNER}
 float boxed(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
 /** How much of a pixel e metres wide lies inside of an outline; the same for a line along it, w to each side. */
 float filled(float d, float e) { return clamp(0.5 - d / e, 0.0, 1.0); }
@@ -210,9 +237,100 @@ const GHOSTLY = /* glsl */ `
 #endif
     return;`;
 
+/** What shines out of the hatch. */
+const RAY = 'vec3(0.62, 1.0, 0.84)';
+
+const SAUCERY = /* glsl */ `
+    // r.x = around it, a step for every lamp; r.y = metres from its axis; vRun.z = metres over its middle
+    int part = int(vPart * 255.0 + 0.5);
+    float out_ = max(r.y, 1e-3), step_ = ${f((2 * Math.PI) / HOVER.lamps)} * out_, e = max(px.y, 1e-3), z = vRun.z, there = floor(vLook.y / 65536.0) / 255.0;
+    float power = mix(5.0, 1.0, uNight), beside = (fract(r.x) - 0.5) * step_, key = shadowAt(vPos, n) * cloudShade(vPos);
+    vec3 axis = vec3(n.xy / max(length(n.xy), 1e-4), 0.0), along = vec3(-axis.y, axis.x, 0.0);
+    vec3 warm = vec3(1.0, 0.60, 0.25), ray = ${RAY}, c = vec3(0.0);
+    if (part == ${SAUCER.dome}) {
+      // through the glass one sees the plane in the middle that looks at us: so its pilot always looks back
+      float level = max(length(look.xy), 1e-3);
+      vec2 flat_ = look.xy / level, own = axis.xy * out_;
+      vec2 q_ = vec2(dot(own, vec2(flat_.y, -flat_.x)), z - look.z * dot(own, flat_) / level);
+      vec3 inside = warm * (0.16 + 0.85 * exp(-max(q_.y - 1.5, 0.0) * 1.5) + 0.35 * exp(-dot(q_ - vec2(0.0, 1.5), q_ - vec2(0.0, 1.5)) * 1.2));
+      vec2 h = q_ - vec2(0.03 * sin(uTime * 0.7), 2.26);
+      h.x *= 1.0 + 0.9 * smoothstep(0.10, -0.32, h.y);
+      float soft = max(e, 0.006), head = filled((length(h / vec2(0.30, 0.33)) - 1.0) * 0.30, soft), trunk = filled((length((q_ - vec2(0.0, 1.52)) / vec2(0.30, 0.42)) - 1.0) * 0.30, soft);
+      // it waves to whoever comes close
+      vec2 hand = vec2(0.50 + 0.10 * sin(uTime * 7.0), 2.22), elbow = vec2(0.46, 1.78), a = q_ - elbow, b = hand - elbow;
+      float arm = min(length(a - b * clamp(dot(a, b) / dot(b, b), 0.0, 1.0)) - 0.040, length(q_ - hand) - 0.075);
+      a = q_ - vec2(0.22, 1.72); b = elbow - vec2(0.22, 1.72);
+      arm = min(arm, length(a - b * clamp(dot(a, b) / dot(b, b), 0.0, 1.0)) - 0.045);
+      float who = max(max(head, trunk), filled(arm, soft) * step(0.4, vLook.z));
+      vec3 being = vec3(0.10, 0.24, 0.15) * (0.10 + 0.50 * smoothstep(2.5, 1.4, q_.y) + 0.5 * pow(clamp(length(h / vec2(0.30, 0.33)), 0.0, 1.0), 4.0) * head);
+      vec2 eye = vec2(abs(h.x) - 0.135, h.y + 0.02);
+      eye = vec2(0.86 * eye.x + 0.5 * eye.y, 0.86 * eye.y - 0.5 * eye.x);
+      being = mix(being, vec3(0.006, 0.008, 0.010), filled((length(eye / vec2(0.105, 0.062)) - 1.0) * 0.062, soft) * step(0.03, abs(sin(uTime * 0.37))));
+      being += vec3(1.0) * filled(length(eye - vec2(-0.02, 0.026)) - 0.014, soft) * head;
+      inside = mix(inside, being, who);
+      vec3 back = reflect(look, n);
+      float f = 0.04 + 0.96 * pow(clamp(1.0 - facing, 0.0, 1.0), 5.0);
+      c = inside * mix(1.8, 1.0, uNight) * (1.0 - f) + around(vec3(back.xy, abs(back.z)), vec3(0.0)) * f + uSunLight * key * pow(max(dot(back, uSun), 0.0), 400.0) * 3.0 + uMoonLight * pow(max(dot(back, uMoon), 0.0), 300.0) * 6.0;
+      // eight ribs of steel
+      float rib = lined((fract(r.x / 3.0) - 0.5) * 3.0 * step_, 0.022, e);
+      c = mix(c, vec3(0.16) * daylight(n, 0.9, key, 1.0) + warm * 0.02, rib * step(0.12, out_));
+    } else if (part == ${SAUCER.hatch}) {
+      c = ray * (1.6 + 3.6 * smoothstep(1.25, 0.1, out_)) * (0.72 + 0.28 * smoothstep(0.35, 0.65, abs(fract(out_ * 3.2) - 0.5) * 2.0)) * power * there + 0.02;
+    } else if (part == ${SAUCER.lamp}) {
+      c = runner(floor(r.x)) * (0.9 + 2.6 * facing * facing) * power + vec3(0.02);
+    } else {
+      // turned on a lathe as large as a house: fine grooves run around it
+      bool above = part == ${SAUCER.hull};
+      float fine = log2(max(e * 512.0, 1e-3));
+      vec4 a = textureLod(uNoise, vec2(out_ * 0.9, r.x * 0.013), max(fine, 0.0)), b = textureLod(uNoise, vec2(out_ * 6.1, r.x * 0.047 + 0.3), max(fine + 2.6, 0.0));
+      float ring = out_ < 3.55 ? 0.0 : out_ < 5.05 ? 1.0 : 2.0, many = ring < 0.5 ? 0.25 : ring < 1.5 ? 0.5 : 1.0, x = r.x * many + ring * 0.5;
+      float no = hash(vec2(floor(x) + (above ? 40.0 : 0.0), ring + 3.0)), gap = (0.5 - abs(fract(x) - 0.5)) * step_ / many;
+      float seam = part == ${SAUCER.collar} ? 0.0 : max(max(lined(gap, 0.008, e), lined(out_ - 3.55, 0.009, e)), max(lined(out_ - 5.05, 0.009, e), lined(out_ - 6.72, 0.012, e)));
+      // rivets along the seams
+      float rivet = smoothstep(0.012, 0.004, e) * filled(length(vec2(gap - 0.05, (fract(out_ / 0.17) - 0.5) * 0.17)) - 0.011, e) * step(gap, 0.08);
+      vec3 steel = vec3(0.47, 0.49, 0.52) * (0.80 + 0.32 * no) * (1.0 - 0.75 * seam) * (1.0 + 0.3 * rivet) * (0.90 + 0.2 * a.z);
+      vec3 m = normalize(n + axis * ((a.w - 0.5) * 0.14 + (b.w - 0.5) * 0.20 + (no - 0.5) * 0.05 + 0.15 * rivet)), across = cross(m, along);
+      // what lies under it: snow, or whatever there is, and the bright place where the light falls
+      vec3 below = (uUp * 0.8 + uSunLight * max(uSun.z, 0.0) + uMoonLight * max(uMoon.z, 0.0)) * mix(0.14, 0.62, lies), sky = vec3(0.0);
+      for (float k = -1.0; k < 1.5; k++) {
+        // blurred across the grooves, not along them
+        vec3 back = reflect(look, normalize(m + axis * k * 0.13));
+        vec2 falls = axis.xy * out_ + back.xy * (${f(HOVER.high)} + z) / max(-back.z, 0.05);
+        vec3 ground = below + ray * smoothstep(${f(HOVER.wide + 0.9)}, ${f(HOVER.wide - 0.7)}, length(falls)) * 1.1 * power * there;
+        sky += mix(ground, skyColour(vec3(back.xy, max(back.z, 0.0))), smoothstep(-0.10, 0.06, back.z)) / 3.0;
+      }
+      c = steel * (sky + 0.22 * daylight(n, 0.9, key, 1.0));
+      for (int k = 0; k < 2; k++) {
+        vec3 to = k == 0 ? uSun : uMoon, h = to - look;
+        h /= max(length(h), 1e-3);
+        float u_ = dot(h, along) / 0.11, w_ = dot(h, across) / 0.40;
+        c += steel * (k == 0 ? uSunLight * key * 1.3 : uMoonLight * 2.6) * exp(-2.0 * (u_ * u_ + w_ * w_) / (1.0 + max(dot(h, m), 0.0))) * smoothstep(0.0, 0.15, dot(n, to));
+      }
+      // light of its own on it: from the ground below, from the lamps, from the dome
+      if (!above) c += steel * ray * max(-n.z, 0.0) * 0.11 * power * there;
+      vec3 lamps = vec3(0.0);
+      for (float k = -1.0; k < 1.5; k++) {
+        float i = floor(r.x) + k;
+        vec2 d = vec2((r.x - i - 0.5) * step_, out_ - ${f(HOVER.ring)});
+        lamps += runner(mod(i + ${f(HOVER.lamps)}, ${f(HOVER.lamps)})) * exp(-dot(d, d) * 5.0);
+      }
+      c += (steel * 0.8 + 0.04) * lamps * power * (above ? 0.10 : 0.85);
+      if (above) c += steel * warm * exp(-max(out_ - 2.2, 0.0) * 1.5) * 0.22 * power;
+      if (part == ${SAUCER.collar}) {
+        // round windows
+        float d = length(vec2(beside, z - 1.40)) - 0.085;
+        c = mix(c * (1.0 - 0.6 * lined(d - 0.02, 0.014, e)), warm * 1.5 * power, filled(d, e));
+      }
+      // soot where it comes down hardest
+      if (part == ${SAUCER.belly}) c *= 1.0 - 0.45 * smoothstep(2.7, 1.8, out_) * (0.6 + 0.8 * a.z);
+    }
+    c *= mix(1.0, 0.45 + 0.55 * uDim, uNight);
+    fragColour = vec4(air(c, vPos), 1.0);
+    return;`;
+
 const LUMINOUS = /* glsl */ `
     int part = int(vPart * 255.0 + 0.5);
-    float closely = floor(vLook.w) * 0.01, flash = fract(vLook.w), z = vRun.z, d = length(r), power = mix(9.0, 1.0, uNight);
+    float flash = fract(vLook.w), there = floor(vLook.y / 65536.0) / 255.0, z = vRun.z, d = length(r), power = mix(9.0, 1.0, uNight);
     vec3 light = vec3(0.0);
     float veil = 0.0;         // how much of what lies behind it hides
     if (part == ${GLARE.mist}) {
@@ -221,7 +339,7 @@ const LUMINOUS = /* glsl */ `
       float soft = max(1.0 - d * d, 0.0);
       vec2 q_ = r * vec2(0.17, 0.10) + vTone.g * vec2(37.0, 91.0) + vec2((vLook.z * 0.02 + uTime * 0.03) * vTone.r, -uTime * 0.02);
       float a = textureLod(uNoise, q_, 1.0).z, b = textureLod(uNoise, q_ * 2.3 + 0.37, 1.0).w;
-      veil = soft * soft * smoothstep(0.30, 0.80, a * 0.60 + b * 0.45) * smoothstep(0.02, 0.50, z) * 0.55 * vTone.b * floor(vLook.y / 65536.0) / 255.0;
+      veil = soft * soft * smoothstep(0.30, 0.80, a * 0.60 + b * 0.45) * smoothstep(0.02, 0.50, z) * 0.55 * vTone.b * there;
       light = vec3(0.60, 0.80, 1.0) * (here + 0.055 * uNight) * veil;
     } else if (part == ${GLARE.flare}) {
       float a = max(1.0 - d, 0.0);
@@ -244,6 +362,23 @@ const LUMINOUS = /* glsl */ `
     } else if (part == ${GLARE.wire}) {
       // the wire is gone too, one sees it only where it is touched; r.x = metres from there
       light = vec3(0.45, 0.70, 1.0) * (0.10 * uNight + 5.0 * flash * power) * exp(-abs(r.x) * mix(0.45, 0.9, flash)) * max(1.0 - r.y * r.y, 0.0);
+    } else if (part == ${GLARE.runner}) {
+      float a = max(1.0 - d, 0.0);
+      light = vTone.rgb * (a * a * a * 0.30 + pow(a, 12.0) * 2.2) * mix(2.2, 1.0, uNight);
+    } else if (part == ${GLARE.halo}) {
+      float a = max(1.0 - d, 0.0);
+      light = vTone.rgb * a * a * a * 0.30 * mix(2.0, 1.0, uNight);
+    } else if (part == ${GLARE.mote}) {
+      float a = max(1.0 - d * d, 0.0);
+      light = ${RAY} * vTone.r * a * a * 1.5 * power * there;
+    } else if (part == ${GLARE.shaft}) {
+      // r.x = around it, r.y = 0 at the hatch .. 1 far under the ground
+      float edge = clamp(abs(dot(look, n)), 0.0, 1.0), streaks = textureLod(uNoise, vec2(r.x * 2.0 + uTime * 0.02, r.y * 0.11), 0.0).z, dust = textureLod(uNoise, vec2(r.x * 3.0 - uTime * 0.03, z * 0.045 - uTime * 0.05), 0.0).w;
+      light = ${RAY} * edge * sqrt(edge) * (0.040 + 0.30 * exp(-r.y * 7.0)) * (0.35 + 0.75 * streaks + 0.55 * dust) * mix(3.0, 1.0, uNight) * there;
+    } else if (part == ${GLARE.pool}) {
+      // where it reaches the ground; r = metres from the middle
+      float grain = textureLod(uNoise, vPos.xy * 0.31, 0.0).w, soft = 0.55 + 0.30 * smoothstep(1.0, 4.4, d);
+      light = ${RAY} * (smoothstep(${f(HOVER.wide + 0.25)}, ${f(HOVER.wide - 0.35)}, d) * soft + 0.16 * exp(-max(d - ${f(HOVER.wide)}, 0.0) * 0.9) * smoothstep(9.0, 5.0, d)) * (0.80 + 0.4 * grain) * mix(0.45, 1.0, snowAt(vPos.z, 0.5)) * mix(2.4, 1.0, uNight) * there;
     }
     // what the air takes away on its way to the eye
     vec3 through = max(air(vec3(1.0), vPos) - air(vec3(0.0), vPos), 0.0) * mix(1.0, 0.45 + 0.55 * uDim, uNight);
@@ -256,10 +391,11 @@ const LUMINOUS = /* glsl */ `
 #endif
     return;`;
 
-/** Branches of the big \`if\` over all materials. They do their own light and leave. */
+/** Branches of the big `if` over all materials. They do their own light and leave. */
 export const WONDER = (is: Is): string => /* glsl */ `
 #ifdef THING
   else if ${is.ghost} {${GHOSTLY}
+  } else if ${is.saucer} {${SAUCERY}
   } else if ${is.glare} {${LUMINOUS}
   }
 #endif
