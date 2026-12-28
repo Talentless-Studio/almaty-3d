@@ -44,7 +44,7 @@ const BAGS: Palette = [[34, BLACK], [16, COAL], [12, NAVY], [10, [0.1, 0.052, 0.
 const SHOPS: Palette = [[45, WHITE], [20, [0.5, 0.33, 0.17]], [12, [0.04, 0.3, 0.12]], [12, [0.48, 0.05, 0.04]], [11, [0.55, 0.42, 0.04]]];
 const FURS: Palette = [[30, [0.3, 0.19, 0.09]], [24, [0.025, 0.021, 0.019]], [18, [0.42, 0.37, 0.3]], [16, [0.13, 0.075, 0.04]], [12, [0.2, 0.19, 0.18]]];
 
-/** What an arm does, for the shader: 0 swings, 1 holds a phone, 2 an umbrella, 3 hand in the pocket, 4 carries something, 5 folded, 6 on a stick, 7 waves, 8 one side of a dish, 9 leads somebody by a rope. */
+/** What an arm does, for the shader: 0 swings, 1 holds a phone, 2 an umbrella, 3 hand in the pocket, 4 carries something, 5 folded, 6 on a stick, 7 waves, 8 held out with a dish or a coat on it, 9 leads somebody by a rope. */
 const ARMS = { swing: 0, phone: 1, umbrella: 2, pocket: 3, load: 4, folded: 5, stick: 6 } as const;
 type Arm = keyof typeof ARMS;
 

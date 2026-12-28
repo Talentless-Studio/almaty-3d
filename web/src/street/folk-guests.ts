@@ -19,7 +19,7 @@ export const PAINT: Partial<Record<Slot, Colour>> = {
   linen: [0.62, 0.62, 0.60], kamzol: [0.052, 0.0034, 0.0058], silver: [0.80, 0.81, 0.84], gown: [0.62, 0.55, 0.45], wood: [0.27, 0.115, 0.045], dough: [0.72, 0.36, 0.09],
   hair: [0.011, 0.0085, 0.0075], dark: [0.016, 0.016, 0.016],
 };
-export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.085, 0.056, 0.043], [0.44, 0.292, 0.212]];
+export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.080, 0.059, 0.049], [0.44, 0.292, 0.212]];
 /** Coats with an ornament: how many metres their pattern has around, how high the hem hangs. */
 export const CHAPAN = { round: 1.2, hem: 0.44 } as const;
 export const KAMZOL = { round: 1.12, hem: 0.62 } as const;

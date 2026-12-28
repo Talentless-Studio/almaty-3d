@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pace } from '../web/src/street/folk.ts';
 import { BONE, SLOT } from '../web/src/street/folk-body.ts';
-import { type Guest, guestBody, GUESTS, PAINT } from '../web/src/street/folk-guests.ts';
+import { type Guest, guestBody, GUESTS, HOLES, MANNERS, PAINT } from '../web/src/street/folk-guests.ts';
 
 const bodies = GUESTS.flatMap((who) => [true, false].map((near) => ({ who, near, name: `${who} ${near ? 'near' : 'far'}`, body: guestBody(who, near) })));
 const top = (place: Float32Array) => place.reduce((high, v, i) => (i % 3 === 2 ? Math.max(high, v) : high), -Infinity);
@@ -46,5 +46,17 @@ test('everybody is as tall as the story says, from near and from far', () => {
     // they stand on the ground
     const low = -top(body.place.map((v) => -v));
     assert.ok(Math.abs(low) < 0.05, `${name}: ${low} m`);
+  }
+});
+
+test('the coat Aldar sells hangs from the arm that does not lead the donkey, and its holes are where it is', () => {
+  assert.deepEqual(MANNERS.aldar.does.slice(2), [9, 8]);
+  for (const near of [true, false]) {
+    const { place, face, bone, run } = guestBody('aldar', near);
+    const coat = Array.from({ length: place.length / 3 }, (_, i) => i).filter((i) => face[4 * i + 3] === SLOT.shag);
+    assert.ok(coat.length > 20 && coat.every((i) => bone[4 * i] === BONE.hang && place[3 * i] < 0));
+    // the pelt is measured from 20 on, its locks are not
+    const pelt = coat.filter((i) => run[2 * i] > 15).map((i) => [run[2 * i] - 20, run[2 * i + 1]]);
+    for (const [x, y, r] of HOLES) for (const [k, at] of [x, y].entries()) assert.ok(pelt.some((p) => p[k] <= at - r) && pelt.some((p) => p[k] >= at + r), `the hole at ${x}, ${y}`);
   }
 });

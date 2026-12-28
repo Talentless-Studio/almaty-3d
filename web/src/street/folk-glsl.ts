@@ -949,10 +949,11 @@ void main() {
   vec3 rise = cross(side, n), smooth_ = n;
   n = normalize(n + (side * bend.x + rise * bend.y) * detail);
   vec2 uv = vPos.xy * uWrap;
-  // the face of the man in black is always in the shade
-  float key = shadowAt(vPos, smooth_) * cloudShade(vPos) * (who == 4 && vSlot <= ${SLOT.face} ? 0.12 : 1.0);
+  // the face of the man in black is always in the shade, of the sun and of the lamps
+  bool shy = who == 4 && vSlot <= ${SLOT.face};
+  float key = shadowAt(vPos, smooth_) * cloudShade(vPos) * (shy ? 0.12 : 1.0);
   float open = shade * mix(0.62, 1.0, smoothstep(0.0, 1.1, up)) * corner(texture(uPlace, uv).b);
-  vec3 lamps = lampsAt(uv, up), to = vec3(0.0, 0.0, 1.0);
+  vec3 lamps = lampsAt(uv, up) * (shy ? 0.45 : 1.0), to = vec3(0.0, 0.0, 1.0);
     ${LAMPWARD}
   // light from a lamp comes back from the pavement
   vec3 c = body * (daylight(n, 0.9, key, open) + lamps * (0.34 + 0.76 * smoothstep(-0.45, 1.0, dot(n, to))) * shade);
