@@ -383,10 +383,41 @@ h1 small {
 
 /* ---------------------------------------------------------------- the way out, the weather */
 
-#out-now {
+#starts {
+  gap: 8px;
   margin: 10px 0 0 1px;
 }
-:is([data-state='typing'], [data-state='found']) #out-now {
+#eggs-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.apple {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  filter: drop-shadow(0 1px 2px rgb(2 6 16 / 0.35));
+}
+/* a riddle, for as long as nobody has started */
+#tease {
+  display: flex;
+  gap: 9px;
+  margin: 13px 4px 0;
+  max-width: 330px;
+  font-weight: 600;
+  line-height: 1.26;
+  text-shadow: 0 0 10px rgb(var(--shade) / 0.95), 0 0 3px rgb(var(--shade) / 0.9);
+  animation: whisper 7s both;
+}
+@keyframes whisper {
+  0%, 100% {
+    opacity: 0;
+  }
+  9%, 93% {
+    opacity: 1;
+  }
+}
+:is([data-state='typing'], [data-state='found']) :is(#starts, #tease) {
   display: none;
 }
 #sky {
@@ -526,6 +557,132 @@ dialog[open] {
   overflow-y: auto;
 }
 
+/* ---------------------------------------------------------------- sheets with lists: what is hidden, where to go */
+
+:is(#places, #eggs) {
+  width: min(620px, calc(100vw - 24px));
+}
+:is(#places, #eggs) .scroll {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -8px;
+  padding: 0 8px;
+}
+:is(#places, #eggs) :is(h3, summary) {
+  margin: 18px 0 2px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #b4231a;
+}
+:is(#places, #eggs) ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:is(#places, #eggs) li button:not(.word) {
+  display: block;
+  width: 100%;
+  padding: 9px 0 8px;
+  border-top: 1px solid rgb(16 37 77 / 0.18);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.2;
+}
+:is(#places, #eggs) li:first-child button:not(.word) {
+  border-top: 0;
+}
+:is(#places, #eggs) li button:hover {
+  color: #b4231a;
+}
+:is(#places, #eggs) small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+:is(#places, #eggs) .plate {
+  margin-top: 4px;
+}
+:is(#places, #eggs) .plate b {
+  font-size: 19px;
+}
+:is(#places, #eggs) :is(button, a, summary):focus-visible {
+  outline-color: var(--enamel);
+}
+
+#eggs .ways {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+}
+#eggs .ways .plate:not(.white) {
+  color: #fff;
+}
+#eggs :is(h3, summary) small {
+  display: inline;
+  margin-left: 3px;
+  color: #10254d;
+  font-feature-settings: 'tnum';
+}
+#eggs-wonders li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 0;
+  border-top: 1px solid rgb(16 37 77 / 0.18);
+  line-height: 1.25;
+}
+#eggs-wonders li:first-child {
+  border-top: 0;
+}
+#eggs-wonders p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+#eggs .word {
+  flex: none;
+  color: var(--enamel);
+}
+#eggs details {
+  border-top: 1px solid rgb(16 37 77 / 0.18);
+}
+#eggs h3 + ul + details {
+  margin-top: 10px;
+}
+#eggs summary {
+  margin: 0;
+  padding: 11px 0 10px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+}
+#eggs summary::-webkit-details-marker {
+  display: none;
+}
+#eggs summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: -4px 5px 0 auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#eggs details[open] summary::after {
+  margin-top: 5px;
+  transform: rotate(-135deg);
+}
+#eggs li button .apple {
+  width: 18px;
+  height: 18px;
+  margin: -3px 6px -3px 0;
+  vertical-align: middle;
+}
+
 #message {
   position: absolute;
   inset: auto var(--edge) 46%;
@@ -555,9 +712,21 @@ dialog[open] {
     visibility: hidden;
   }
 }
+@media (min-width: 560px) {
+  #eggs .ways {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 @media (min-width: 760px) {
   :root {
     --edge: 26px;
+  }
+  dialog .two {
+    columns: 2;
+    column-gap: 28px;
+  }
+  dialog .two li {
+    break-inside: avoid;
   }
   #sky {
     bottom: 50px;

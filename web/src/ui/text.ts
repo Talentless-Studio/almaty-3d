@@ -1,5 +1,6 @@
 /** Everything the page says, in three languages. */
 import type { Season, Weather } from '../city/light.ts';
+import type { Kind } from '../eggs.ts';
 import type { Names } from '../search.ts';
 
 export type Tongue = 'kk' | 'ru' | 'en';
@@ -13,6 +14,27 @@ export interface Text {
   clear: string;
   city: string;
   buildings: (n: number) => string;
+  /** 183 814 buildings and 114 easter eggs */
+  counted: (buildings: string, eggs: string) => string;
+  // ---- what is hidden
+  eggs: string;
+  eggsOf: (n: number) => string;
+  eggsTitle: string;
+  eggsLead: (notes: number, wonders: number) => string;
+  /** the two ways: to search, to be shown around */
+  seek: string;
+  seekAbout: (found: number, all: number) => string;
+  showAll: string;
+  showAbout: (all: number) => string;
+  showOne: string;
+  /** headings of the lists */
+  hidden: Record<Kind, string>;
+  /** everything else one can do */
+  more: string;
+  deeds: Record<Deed, [name: string, about: string]>;
+  back: string;
+  pause: string;
+  goOn: string;
   nothing: string;
   waiting: string;
   streetHouses: (n: number) => string;
@@ -71,12 +93,14 @@ export interface Text {
   photo: string;
   soundOn: string;
   soundOff: string;
-  /** for those who hear the page: how many apples have been eaten */
+  /** for those who hear the page: how much has been found */
   apples: (n: number, all: number) => string;
   /** on the way to the next one */
   apple: (metres: string) => string;
+  /** no apples are left, but surprises are; and nothing at all is left */
   allEaten: string;
-  kinds: Record<'story' | 'fact' | 'joke', string>;
+  allFound: string;
+  kinds: Record<Kind, string>;
   source: string;
   metres: (m: string) => string;
   above: (metres: string) => string;
@@ -96,7 +120,7 @@ export interface Text {
   metroAsk: string;
   /** said in the train, always in Kazakh first */
   station: (name: string) => string;
-  hints: { keys: string; touch: string; flyKeys: string; flyTouch: string; driveKeys: string; driveTouch: string; rideKeys: string; rideTouch: string; skiKeys: string; skiTouch: string; skate: string; apples: (n: number) => string };
+  hints: { keys: string; touch: string; flyKeys: string; flyTouch: string; driveKeys: string; driveTouch: string; rideKeys: string; rideTouch: string; skiKeys: string; skiTouch: string; skate: string; apples: (n: number) => string; near: (riddle: string) => string; show: string };
   streetCanvas: string;
   noWebgl: string;
   offline: string;
@@ -104,6 +128,10 @@ export interface Text {
   slow: string;
   lost: string;
 }
+
+/** What the page offers besides the search and the walk. */
+export const DEEDS = ['tour', 'fly', 'ride', 'ski', 'skate', 'drive', 'metro', 'sky'] as const;
+export type Deed = (typeof DEEDS)[number];
 
 const KAZAKH_MONTHS = 'қаңтар ақпан наурыз сәуір мамыр маусым шілде тамыз қыркүйек қазан қараша желтоқсан'.split(' ');
 /** 183 814 with thin spaces in every language: the Kazakh locale is missing in some browsers. */
@@ -130,6 +158,31 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Искать другой дом',
     city: 'Алматы',
     buildings: (n) => forms(n, 'здание', 'здания', 'зданий'),
+    counted: (b, e) => `${b} и ${e}`,
+    eggs: 'Пасхалки',
+    eggsOf: (n) => `${n} ${forms(n, 'пасхалка', 'пасхалки', 'пасхалок')}`,
+    eggsTitle: 'В городе спрятаны пасхалки',
+    eggsLead: (n, w) => `По городу развешано ${n} апортов с записками: истории, факты и байки. Ещё ${w} сюрпризов ходят, летают и ездят сами, у каждого своё время и место.`,
+    seek: 'Искать самому',
+    seekAbout: (n, all) => (n ? `Найдено ${n} из ${all}. Компас и загадки помогут.` : 'Компас ведёт к ближайшему апорту, загадки к сюрпризам.'),
+    showAll: 'Просто показать',
+    showAbout: (all) => `Облетим все ${all} по очереди. Ничего нажимать не надо.`,
+    showOne: 'Показать',
+    hidden: { wonder: 'Сюрпризы', story: 'Истории', fact: 'Факты', joke: 'Байки' },
+    more: 'А ещё тут можно',
+    deeds: {
+      tour: ['Экскурсия', '20 мест, от Дворца Республики до ледников'],
+      fly: ['Полетать беркутом', 'Над проспектами и между пиками'],
+      ride: ['Подняться на Кок-Тобе', 'В кабинке канатки'],
+      ski: ['Шымбулак на лыжах', 'Настоящие трассы, 3,5 км вниз'],
+      skate: ['Коньки на Медеу', 'Выходишь на лёд, и они уже на тебе'],
+      drive: ['Сесть за руль', 'Проспекты, дворы, дорога в горы'],
+      metro: ['Спуститься в метро', '12 станций, выбирай любую'],
+      sky: ['Устроить грозу', 'Или рассвет, туман, снег в июле'],
+    },
+    back: 'Назад',
+    pause: 'Пауза',
+    goOn: 'Продолжить',
     nothing: 'Такого адреса на карте нет. Проверь улицу или нажми на сам дом.',
     waiting: 'Адреса ещё загружаются',
     streetHouses: (n) => `${number(n)} ${forms(n, 'дом', 'дома', 'домов')}, добавь номер`,
@@ -191,10 +244,11 @@ export const TEXT: Record<Tongue, Text> = {
     photo: 'Фото',
     soundOn: 'Звук',
     soundOff: 'Тишина',
-    apples: (n, all) => `Апорты с записками: съедено ${n} из ${all}`,
+    apples: (n, all) => `Пасхалки: найдено ${n} из ${all}`,
     apple: (m) => `до апорта ${m} м`,
-    allEaten: 'Все апорты съедены. Город твой.',
-    kinds: { story: 'История', fact: 'Факт', joke: 'Байка' },
+    allEaten: 'Апорты съедены, остались сюрпризы',
+    allFound: 'Все пасхалки найдены. Город твой.',
+    kinds: { wonder: 'Сюрприз', story: 'История', fact: 'Факт', joke: 'Байка' },
     source: 'Откуда это',
     metres: (m) => `${m} м`,
     above: (m) => `${m} м над уровнем моря`,
@@ -225,6 +279,8 @@ export const TEXT: Record<Tongue, Text> = {
       skiTouch: 'Вверх: оттолкнуться. Вбок: поворот. Вниз: плуг.',
       skate: 'Это лёд Медеу, и на тебе коньки. Разгонись и катись.',
       apples: (n) => `По городу висят ${n} апортов с записками. Подойди к любому.`,
+      near: (r) => `Где-то рядом сюрприз. ${r}`,
+      show: 'Тяни картинку, чтобы осмотреться',
     },
     streetCanvas: 'Улицы Алматы глазами прохожего. W, A, S, D ведут, стрелки поворачивают, пробел прыгает.',
     noWebgl: 'Этому браузеру карта не по силам, нужен WebGL 2. Открой страницу в свежем Chrome или Safari.',
@@ -240,6 +296,31 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Басқа үйді іздеу',
     city: 'Алматы',
     buildings: () => 'ғимарат',
+    counted: (b, e) => `${b} және ${e}`,
+    eggs: 'Құпиялар',
+    eggsOf: (n) => `${n} құпия`,
+    eggsTitle: 'Қалада құпиялар жасырылған',
+    eggsLead: (n, w) => `Қалада ${n} апорт ілулі тұр, әрқайсысының ішінде жазу бар: әңгіме, дерек немесе әзіл. Тағы ${w} тосынсый өздері жүреді, ұшады, кабинаға мінеді. Әрқайсысының өз уақыты мен орны бар.`,
+    seek: 'Өзім іздеймін',
+    seekAbout: (n, all) => (n ? `Табылғаны: ${n} / ${all}. Компас пен жұмбақтар көмектеседі.` : 'Компас жақын апортқа, жұмбақтар тосынсыйларға жетелейді.'),
+    showAll: 'Жай ғана көрсет',
+    showAbout: (all) => `${all} құпияның бәрін кезекпен аралаймыз. Ештеңе басудың қажеті жоқ.`,
+    showOne: 'Көрсету',
+    hidden: { wonder: 'Тосынсыйлар', story: 'Әңгімелер', fact: 'Деректер', joke: 'Әзілдер' },
+    more: 'Мұнда тағы не істеуге болады',
+    deeds: {
+      tour: ['Экскурсия', 'Республика сарайынан мұздықтарға дейін 20 орын'],
+      fly: ['Бүркіт болып ұшу', 'Даңғылдардың үстімен, шыңдардың арасымен'],
+      ride: ['Көктөбеге көтерілу', 'Аспалы жолдың кабинасымен'],
+      ski: ['Шымбұлақтан шаңғымен түсу', 'Нағыз трассалар, төмен қарай 3,5 км'],
+      skate: ['Медеуде коньки тебу', 'Мұзға шықсаң, коньки аяғыңда тұр'],
+      drive: ['Рөлге отыру', 'Даңғылдар, аулалар, тау жолы'],
+      metro: ['Метроға түсу', '12 станция, кез келгенін таңда'],
+      sky: ['Найзағай ойнату', 'Не таң, не тұман, не шілдедегі қар'],
+    },
+    back: 'Артқа',
+    pause: 'Кідіріс',
+    goOn: 'Жалғастыру',
     nothing: 'Картада мұндай мекенжай жоқ. Көше атын тексер немесе үйдің өзін бас.',
     waiting: 'Мекенжайлар жүктеліп жатыр',
     streetHouses: (n) => `${number(n)} үй, нөмірін қос`,
@@ -301,10 +382,11 @@ export const TEXT: Record<Tongue, Text> = {
     photo: 'Фото',
     soundOn: 'Дыбыс',
     soundOff: 'Үнсіз',
-    apples: (n, all) => `Ішінде жазуы бар апорттар: ${all} алманың ${n} желінді`,
+    apples: (n, all) => `Құпиялар: табылғаны ${n} / ${all}`,
     apple: (m) => `апортқа дейін ${m} м`,
-    allEaten: 'Барлық апорт желінді. Қала сенікі.',
-    kinds: { story: 'Әңгіме', fact: 'Дерек', joke: 'Әзіл' },
+    allEaten: 'Апорттар желінді, тосынсыйлар қалды',
+    allFound: 'Барлық құпия табылды. Қала сенікі.',
+    kinds: { wonder: 'Тосынсый', story: 'Әңгіме', fact: 'Дерек', joke: 'Әзіл' },
     source: 'Дереккөзі',
     metres: (m) => `${m} м`,
     above: (m) => `теңіз деңгейінен ${m} м биікте`,
@@ -335,6 +417,8 @@ export const TEXT: Record<Tongue, Text> = {
       skiTouch: 'Жоғары: итерілу. Жанға: бұрылу. Төмен: тежеу.',
       skate: 'Бұл Медеудің мұзы, аяғыңда коньки. Екпін ал да, сырғана.',
       apples: (n) => `Қалада ішінде жазуы бар ${n} апорт ілулі тұр. Кез келгеніне жақында.`,
+      near: (r) => `Жақын жерде тосынсый бар. ${r}`,
+      show: 'Жан-жағыңа қарау үшін суретті сүйре',
     },
     streetCanvas: 'Алматы көшелері жүргіншінің көзімен. W, A, S, D жүргізеді, көрсеткілер бұрады, бос орын секіртеді.',
     noWebgl: 'Бұл браузер картаны көрсете алмайды, оған WebGL 2 керек. Бетті жаңа Chrome немесе Safari арқылы аш.',
@@ -350,6 +434,31 @@ export const TEXT: Record<Tongue, Text> = {
     clear: 'Look for another house',
     city: 'Almaty',
     buildings: (n) => (n === 1 ? 'building' : 'buildings'),
+    counted: (b, e) => `${b} and ${e}`,
+    eggs: 'Easter eggs',
+    eggsOf: (n) => `${n} easter ${n === 1 ? 'egg' : 'eggs'}`,
+    eggsTitle: 'The city is full of easter eggs',
+    eggsLead: (n, w) => `${n} aport apples with notes hang around the city: stories, facts and tall tales. Another ${w} surprises walk, fly and ride about on their own, each at its own time and place.`,
+    seek: 'Find them myself',
+    seekAbout: (n, all) => (n ? `${n} of ${all} found. The compass and the riddles will help.` : 'The compass leads to the nearest apple, the riddles to the surprises.'),
+    showAll: 'Just show me',
+    showAbout: (all) => `We fly to all ${all}, one after another. Nothing to press.`,
+    showOne: 'Show me',
+    hidden: { wonder: 'Surprises', story: 'Stories', fact: 'Facts', joke: 'Tall tales' },
+    more: 'What else you can do here',
+    deeds: {
+      tour: ['Take the tour', '20 places, from the Palace of the Republic to the glaciers'],
+      fly: ['Fly as an eagle', 'Over the avenues and between the peaks'],
+      ride: ['Go up Kok-Tobe', 'In a cabin of the cable car'],
+      ski: ['Ski down Shymbulak', 'Real runs, 3.5 km of them'],
+      skate: ['Skate at Medeu', 'Step on the ice and you have skates on'],
+      drive: ['Get behind the wheel', 'Avenues, yards, the road to the mountains'],
+      metro: ['Go down to the metro', '12 stations, take any'],
+      sky: ['Make a thunderstorm', 'Or a sunrise, fog, snow in July'],
+    },
+    back: 'Back',
+    pause: 'Pause',
+    goOn: 'Go on',
     nothing: 'No such address on the map. Check the street or tap the house itself.',
     waiting: 'The addresses are still loading',
     streetHouses: (n) => `${number(n)} ${n === 1 ? 'house' : 'houses'}, add a number`,
@@ -411,10 +520,11 @@ export const TEXT: Record<Tongue, Text> = {
     photo: 'Photo',
     soundOn: 'Sound',
     soundOff: 'Silence',
-    apples: (n, all) => `Apples with a note inside: ${n} of ${all} eaten`,
+    apples: (n, all) => `Easter eggs: ${n} of ${all} found`,
     apple: (m) => `${m} m to an apple`,
-    allEaten: 'Every apple is eaten. The city is yours.',
-    kinds: { story: 'Story', fact: 'Fact', joke: 'Tall tale' },
+    allEaten: 'The apples are eaten, the surprises are not',
+    allFound: 'Everything is found. The city is yours.',
+    kinds: { wonder: 'Surprise', story: 'Story', fact: 'Fact', joke: 'Tall tale' },
     source: 'Where this comes from',
     metres: (m) => `${m} m`,
     above: (m) => `${m} m above sea level`,
@@ -445,6 +555,8 @@ export const TEXT: Record<Tongue, Text> = {
       skiTouch: 'Up: push off. Sideways: turn. Down: snowplough.',
       skate: 'This is the ice of Medeu, and you have skates on. Push off and glide.',
       apples: (n) => `${n} aport apples with notes hang around the city. Walk up to any of them.`,
+      near: (r) => `There is a surprise nearby. ${r}`,
+      show: 'Drag the picture to look around',
     },
     streetCanvas: 'The streets of Almaty as a passer-by sees them. W, A, S, D walk, the arrows turn, space jumps.',
     noWebgl: 'This browser has no WebGL 2. Open the page in a recent Chrome or Safari.',

@@ -12,7 +12,7 @@
     opacity: 0;
   }
 }
-#out :is(article, #ring) {
+#ui > #paper {
   pointer-events: auto;
 }
 
@@ -51,13 +51,18 @@
 
 #hunt {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 7px 4px;
+  flex-wrap: wrap;
+  gap: 0 13px;
+  margin-top: 5px;
   font-weight: 700;
   font-feature-settings: 'tnum';
   text-shadow: 0 0 9px rgb(var(--shade) / 0.95), 0 0 3px rgb(var(--shade) / 0.9);
+}
+#hunt button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 8px 4px;
 }
 #hunt b {
   font-size: 18px;
@@ -66,18 +71,18 @@
   font-weight: 600;
   font-size: 15px;
 }
-#hunt svg {
+#hunt .apple {
   width: 24px;
   height: 24px;
-  flex: none;
-  filter: drop-shadow(0 1px 3px rgb(2 6 16 / 0.5));
 }
 #hunt .arrow {
   width: 17px;
   height: 17px;
+  flex: none;
   fill: currentColor;
+  filter: drop-shadow(0 1px 3px rgb(2 6 16 / 0.5));
 }
-#hunt.bite svg:first-child {
+#hunt .bite .apple {
   animation: bite 0.5s;
 }
 @keyframes bite {
@@ -110,11 +115,31 @@
     opacity: 0;
   }
 }
-/* a guide talks about what stands there: on a narrow screen the words go under it */
-@media (max-width: 600px) and (orientation: portrait) {
-  #paper[data-stop] {
+/* somebody who is shown around has only what belongs to that */
+#ui[data-guided] :is(.over, #offer, .under .row:not(.small), #to-weather) {
+  display: none;
+}
+#ui[data-guided] .under {
+  padding-top: 30px;
+}
+/* the words go under what stands there */
+@media (max-width: 759px) and (min-height: 521px) {
+  #ui[data-guided] #paper {
     top: auto;
-    bottom: calc(126px + env(safe-area-inset-bottom));
+    bottom: calc(44px + env(safe-area-inset-bottom));
+    max-width: none;
+    max-height: 46dvh;
+  }
+  #ui[data-guided] #compass {
+    display: none;
+  }
+  #ui[data-guided] .under {
+    padding-right: var(--edge);
+  }
+  /* over the paper */
+  #ui[data-guided] #hint {
+    position: absolute;
+    bottom: calc(100dvh - 90px - env(safe-area-inset-top));
   }
 }
 #paper .kind {
@@ -129,8 +154,48 @@
   letter-spacing: -0.01em;
   margin: 1px 0 7px;
 }
+/* somebody, not something */
+#paper[data-wonder]::after {
+  color: #d69a1c;
+}
 #paper .row {
   margin-top: 5px;
+}
+#paper #guide {
+  gap: 4px;
+  margin: 9px 0 0 -9px;
+}
+#guide-leave {
+  margin-left: auto;
+}
+.knob {
+  position: relative;
+  width: 46px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: var(--enamel);
+}
+.knob svg {
+  width: 27px;
+  height: 27px;
+  fill: currentColor;
+}
+.knob:hover {
+  color: #b4231a;
+}
+/* how long it stays */
+.knob i {
+  position: absolute;
+  inset: auto 6px 1px;
+  height: 3px;
+  background: #b4231a;
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+#guide-pause[data-on] .pause,
+#guide-pause:not([data-on]) .go {
+  display: none;
 }
 #paper .word {
   font-weight: 700;
@@ -229,61 +294,11 @@
   background: #e2341f;
   box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85);
 }
-
-/* ---- where to */
-
-#places {
-  width: min(620px, calc(100vw - 24px));
-}
-#places .scroll {
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0 -8px;
-  padding: 0 8px;
-}
-#places h3 {
-  margin: 18px 0 2px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #b4231a;
-}
-#places ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-#places li button {
-  display: block;
-  width: 100%;
-  padding: 9px 0 8px;
-  border-top: 1px solid rgb(16 37 77 / 0.18);
-  font-weight: 700;
-  font-size: 17px;
-  line-height: 1.2;
-}
-#places li:first-child button {
-  border-top: 0;
-}
-#places li button:hover {
-  color: #b4231a;
-}
-#places small {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-}
-#places .plate {
-  margin-top: 4px;
-}
-#places .plate b {
-  font-size: 19px;
-}
-#tour {
-  width: 100%;
-  color: #fff;
-}
-#places :is(button, a):focus-visible {
-  outline-color: var(--enamel);
+.disc u.wonder {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  background: #ffc02e;
 }
 
 /* ---- in the tunnel */
@@ -340,13 +355,6 @@
     right: var(--edge);
     top: 24px;
     width: 380px;
-  }
-  #places .two {
-    columns: 2;
-    column-gap: 28px;
-  }
-  #places .two li {
-    break-inside: avoid;
   }
 }
 @media (max-height: 520px) {

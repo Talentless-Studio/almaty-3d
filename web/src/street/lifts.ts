@@ -15,7 +15,9 @@ const RAD = Math.PI / 180;
 /** Half the way between the rope up and the rope down, metres. */
 const GAUGE = 2.7;
 /** How far the floor of a cabin is under the rope. */
-const FLOOR = 3.86;
+export const FLOOR = 3.86;
+/** The cable car to the hill over the city, by its name. */
+export const KOK_TOBE = /к[оө]к.?т[оө]бе/i;
 /** Farther away nobody sees a cabin. */
 const REACH = 1500;
 
@@ -112,7 +114,7 @@ export function along(r: Rope, s: number, side: 1 | -1): { x: number; y: number;
   };
 }
 /** The same for a place on the whole loop: up first, down after. */
-const round = (r: Rope, s: number) => {
+export const cabinAt = (r: Rope, s: number) => {
   const t = ((s % (2 * r.length)) + 2 * r.length) % (2 * r.length);
   return t < r.length ? along(r, t, 1) : along(r, 2 * r.length - t, -1);
 };
@@ -331,7 +333,7 @@ export class Lifts {
       if (!near) return;
       const count = Math.round((2 * r.length) / r.gap);
       for (let i = 0; i < count; i++) {
-        const { x, y, z, heading } = round(r, r.turned + i * r.gap);
+        const { x, y, z, heading } = cabinAt(r, r.turned + i * r.gap);
         const mine = this.taken?.rope === r && this.taken.cabin === i;
         const turn = heading * RAD;
         lists[mine ? 'seat' : r.chairs ? 'chair' : 'cabin'].push(x, y, z, turn, 1, (i * 0.618034) % 1, 0, 0);
@@ -399,7 +401,7 @@ export class Ride implements Mover {
 
   private point() {
     const { rope, cabin } = this.lifts().taken!;
-    return round(rope, this.lifts().where(rope, cabin));
+    return cabinAt(rope, this.lifts().where(rope, cabin));
   }
 
   /** Metres to the end of the ride. */

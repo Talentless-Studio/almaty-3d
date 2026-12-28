@@ -30,6 +30,8 @@ export interface Actions {
   tongue: (t: Tongue) => void;
   /** the search field was opened: a good moment to load the address index */
   warm: () => void;
+  /** somebody has touched something for the first time */
+  started: () => void;
   /** down into the street: here, or at what has been chosen */
   out: () => void;
   /** somebody is about to go there */
@@ -127,12 +129,14 @@ export class Ui {
 
   counted(n: number): void {
     this.count = n;
-    $('count').textContent = n ? `${number(n)} ${this.text.buildings(n)}` : '';
+    $('count').textContent = n ? this.text.counted(`${number(n)} ${this.text.buildings(n)}`, this.text.eggsOf(import.meta.env.EGGS)) : '';
   }
 
   /** The visitor has started: the big title steps back. */
   seen(): void {
+    if (this.root.dataset.seen === '') return;
     this.root.dataset.seen = '';
+    this.actions.started();
   }
 
   /** Turns the disc so that the word for "up" points at the mountains. */

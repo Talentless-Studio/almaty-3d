@@ -7,19 +7,20 @@ import type { When } from './city/climate.ts';
 import { json } from './city/load.ts';
 import type { Rig } from './city/rig.ts';
 import type { View } from './city/view.ts';
+import type { Eggs } from './eggs.ts';
 import type { Way } from './link.ts';
-import type { Names } from './search.ts';
 import { Slide } from './slide.ts';
 import type { Address } from './street/signs.ts';
-import type { Text, Tongue } from './ui/text.ts';
 
 type Module = typeof import('./street/down.ts');
 type Down = InstanceType<Module['Down']>;
 type Stand = import('./street/down.ts').Stand;
-type Written = import('./street/down.ts').Written;
 type Rides = import('./street/down.ts').Rides;
+type Page = import('./street/down.ts').Page;
+type Trip = import('./street/down.ts').Trip;
+type Sight = import('./street/watch.ts').Sight;
 
-export interface Surroundings {
+export interface Surroundings extends Omit<Page, 'travel' | 'toMap'> {
   city: City;
   rig: Rig;
   view: View;
@@ -27,17 +28,10 @@ export interface Surroundings {
   base: string;
   phone: boolean;
   calm: () => boolean;
-  text: () => Text;
-  tongue: () => Tongue;
+  hidden: Eggs;
   address: () => Promise<(tile: number, slot: number) => Address>;
   /** the map is left: nothing is chosen there any more */
   leave: () => void;
-  weather: () => void;
-  winter: () => void;
-  photo: () => void;
-  speak: () => void;
-  wake: () => void;
-  remember: () => void;
   /** the streets are late, or cannot be loaded at all; null = never mind */
   say: (what: 'slow' | 'lost' | null) => void;
 }
@@ -74,14 +68,14 @@ export class Outside {
 
   private async fetch(): Promise<Down> {
     // the places of the tour and the ropes of the cable cars have to be known before the first tree is planted
-    const [module, written, rides] = await Promise.all([
+    const [module, rides] = await Promise.all([
       this.module ?? import('./street/down.ts'),
-      json<Written>(`${this.at.base}notes.json`).catch(() => ({ notes: [], stops: [] })),
       json<Rides>(`${this.at.base}rides.json`).catch(() => ({ lifts: [], runs: [], metro: [] })),
+      this.at.hidden.load(),
     ]);
     this.module = module;
-    const { city, rig, view, canvas, base, phone, calm, text, tongue, address, wake, weather, winter, photo, speak, remember } = this.at;
-    const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), written, rides, { text, tongue, weather, winter, photo, speak, wake, remember, toMap: () => void this.up(), travel: (to, over, loose) => this.travel(to, over, loose) });
+    const { city, rig, view, canvas, base, phone, calm, hidden, address, wake } = this.at;
+    const down = module.prepare(city, view, rig.camera, canvas, base, phone, calm(), hidden, rides, { ...this.at, toMap: () => void this.up(), travel: (to, trip) => this.travel(to, trip) });
     const { street } = down;
     street.onChange = wake;
     void address().then((find) => (street.signs.address = find));
@@ -96,11 +90,22 @@ export class Outside {
     return { ...this.module!, down };
   }
 
-  /** Down from the map to a place in the street. `direct` = without the flight there, `anywhere` = nobody has said where to look. */
-  async go(to: Stand, { direct = false, way = 'walk' as Way, over = 60, door = null as [tile: number, slot: number] | null, anywhere = false } = {}): Promise<boolean> {
+  /** Something that only whoever is down there can do. It says how to get there itself. */
+  async send(act: (down: Down) => void): Promise<void> {
+    const { say } = this.at;
+    const late = setTimeout(() => say('slow'), PATIENCE);
+    const down = await this.load().catch((error) => (console.warn(error), null));
+    clearTimeout(late);
+    say(down ? null : 'lost');
+    if (down) act(down);
+  }
+
+  /** Down from the map to a place in the street. `direct` = without the flight there, `anywhere` = nobody has said where to look, `sight` = what somebody is shown there. */
+  async go(to: Stand, { direct = false, way = 'walk' as Way, over = 60, door = null as [tile: number, slot: number] | null, anywhere = false, sight = null as Sight | null } = {}): Promise<boolean> {
     const wish = ++this.wish;
     this.bare(true);
-    if (this.stage !== 'map') await this.up();
+    // whoever is shown around waits for the next place, not for the way there
+    if (this.stage !== 'map') await this.up(sight ? 1 : 1.6);
     if (wish !== this.wish) return false;
     const { rig, calm, leave, wake, say } = this.at;
     const still = direct || calm();
@@ -140,11 +145,11 @@ export class Outside {
     say(null);
     this.bare(true);
     const plate = door && down.before(...door);
-    if (way !== 'fly') down.settle(plate ?? to, anywhere && !plate);
+    if (way !== 'fly') down.settle(plate ?? to, anywhere && !plate, sight);
     else down.wings.start(to, over);
-    down.how = way;
-    this.fly = { way, over };
-    this.fall.go(1, still ? 0 : 2.1);
+    down.how = sight ? 'watch' : way;
+    this.fly = { way, over, shown: !!sight };
+    this.fall.go(1, still ? 0 : sight ? 1.8 : 2.1);
     wake();
     await new Promise<void>((done) => (this.arrived = done));
     if (wish !== this.wish) return false;
@@ -158,19 +163,20 @@ export class Outside {
     if (on) dataset.way = '';
     else delete dataset.way;
   }
-  private fly = { way: 'walk' as Way, over: 60 };
+  private fly = { way: 'walk' as Way, over: 60, shown: false };
 
-  /** From one place in the street to another. `over` = through the metro, `loose` = nobody has said where to look. */
-  private async travel(to: Stand, over: Names | null = null, loose = !!over): Promise<void> {
+  /** From one place in the street to another. */
+  private async travel(to: Stand, { under, loose = !!under, way, over, sight }: Trip = {}): Promise<void> {
     const { down } = this;
     const { calm } = this.at;
     const near = down && this.stage === 'out' && Math.hypot(down.mover.at.x - to.x, down.mover.at.y - to.y) < 60;
-    if (over || near) {
+    const direct = !!under || near || calm();
+    if (under || near) {
       // through the dark, or a few steps
-      if (over) await pause(350);
+      if (under) await pause(350);
       this.cut();
-      await this.go(to, { direct: true, anywhere: loose });
-    } else await this.go(to, { direct: calm(), anywhere: loose });
+    }
+    await this.go(to, { direct, anywhere: loose, ...(way && { way, over }), ...(sight && { sight }) });
   }
 
   /** At once back over the map, without a flight. */
@@ -186,6 +192,7 @@ export class Outside {
     this.share = 0;
     this.down!.street.leave();
     this.down!.apples.hide();
+    this.down!.wonders?.hide();
     this.down!.lifts?.hide();
     this.at.rig.asleep = false;
     this.at.rig.resize(innerWidth / innerHeight);
@@ -194,7 +201,7 @@ export class Outside {
   }
 
   /** Back to the map. */
-  async up(): Promise<void> {
+  async up(seconds = 1.6): Promise<void> {
     const { down } = this;
     if (!down || this.stage === 'map') return;
     const { rig, calm, wake, remember } = this.at;
@@ -204,7 +211,7 @@ export class Outside {
       const { at } = down.mover;
       this.stage = 'up';
       rig.set({ x: at.x, y: at.y, distance: Math.max(420, over * 1.5), heading: at.heading, tilt: 28 });
-      this.fall.go(0, calm() ? 0 : 1.6);
+      this.fall.go(0, calm() ? 0 : seconds);
       wake();
     }
     await new Promise<void>((done) => {
@@ -239,12 +246,13 @@ export class Outside {
     street.life.visitor = null;
     if (street.open || this.stage === 'down') street.update(at.x, at.y, camera, dt);
     if (!street.cold) down.apples.update(camera);
+    if (!street.cold) down.wonders?.step(dt, camera, sky);
     down.lifts?.run(dt);
     if (!street.cold) down.lifts?.update(camera);
     if (this.stage === 'down' && this.share === 1) {
       this.stage = 'out';
       street.arrive();
-      down.begin(this.fly.way, this.fly.over);
+      down.begin(this.fly.way, this.fly.over, this.fly.shown);
       this.arrived?.();
       this.arrived = null;
     } else if (this.stage === 'up' && this.share === 0) this.home();
