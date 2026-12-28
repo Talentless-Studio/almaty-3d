@@ -539,7 +539,7 @@ void main() {
 const GUEST_FACE = /* glsl */ `{
       vec2 q = vec2(abs(r.x), r.y);
       float seen = 1.0 - smoothstep(0.0035, 0.009, e), soft = e * 0.7, smile = who == 3 ? 1.0 : who == 5 ? 0.8 : 0.12;
-      if (who == 4) body *= mix(0.35, 0.6, smoothstep(0.0, -0.10, r.y));
+      if (who == 4) body *= mix(0.45, 0.8, smoothstep(0.0, -0.10, r.y));
       else if (who == 1) {
         // skin like an old glove, lighter around a mouth that smiles
         body *= 0.75 + 0.55 * b.z;
@@ -771,11 +771,13 @@ void main() {
   } else if (vSlot == ${SLOT.suit} || vSlot == ${SLOT.trim}) {
     // stiff cloth under pressure: broad folds, seams with stitches
     float seam = smoothstep(0.004 + e, 0.001, abs(r.x));
-    bend = (a.xy - 0.5) * vec2(0.35, 0.70) + (b.xy - 0.5) * 0.07;
+    bend = (a.xy - 0.5) * vec2(0.20, 0.38) + (b.xy - 0.5) * 0.05;
     body *= (0.93 + 0.11 * a.z) * (1.0 - 0.35 * seam);
     gloss = 0.12;
+    // the helmet is a hard shell
+    if (r.x > 2.5) bend = vec2(0.0), body = vTone * 1.05, gloss = 0.55;
     // the flag on the shoulder: the sky, the sun, an eagle under it
-    vec2 p = vec2(vRest.y, vRest.z - 1.300) / 0.048;
+    vec2 p = vec2(vRest.y, vRest.z - 1.327) / 0.048;
     if (vRest.x < -0.24 && abs(p.x) < 1.0 && abs(p.y) < 0.56) {
       float d = length(p - vec2(0.0, 0.10)), ray = d + 0.05 * step(0.5, fract(atan(p.y - 0.10, p.x + 1e-5) * 5.093));
       float wing = abs(p.y + 0.20 - 0.34 * p.x * p.x) - 0.055 * (1.0 - abs(p.x) * 1.6);
@@ -784,7 +786,7 @@ void main() {
   } else if (vSlot == ${SLOT.visor}) {
     metal = 0.92; fine = 26.0; gloss = 1.0;
   } else if (vSlot == ${SLOT.hose} || vSlot == ${SLOT.rubber}) {
-    body *= vSlot == ${SLOT.hose} ? 0.55 + 0.45 * smoothstep(0.1, 0.4, abs(fract(r.y / 0.016) - 0.5)) : 0.9 + 0.2 * a.z;
+    body *= vSlot == ${SLOT.hose} && r.y < 5.0 ? 0.55 + 0.45 * smoothstep(0.1, 0.4, abs(fract(r.y / 0.016) - 0.5)) : 0.9 + 0.2 * a.z;
     gloss = 0.35;
   } else if (vSlot == ${SLOT.felt}) {
     // white felt, dark horns sewn on the brim
@@ -880,12 +882,14 @@ void main() {
       if (r.x > 4.5 && r.y < 0.05) body = mix(vec3(0.58, 0.52, 0.43), hue_(floor(r.x / 0.0353)), frieze(vec2(r.x, r.y - 0.004), 0.0375, e) * 0.92);
     }
   } else if (vSlot == ${SLOT.coat} || vSlot == ${SLOT.low} || vSlot == ${SLOT.shoe} || vSlot == ${SLOT.ribbon} || vSlot == ${SLOT.top}) {
-    bend = (a.xy - 0.5) * vec2(0.55, 0.35);
-    body *= 0.80 + 0.40 * b.w;
-    gloss = vSlot == ${SLOT.shoe} ? 0.45 : 0.06;
+    bend = (a.xy - 0.5) * vec2(0.42, 0.25);
+    body *= 0.90 + 0.20 * b.z;
+    gloss = vSlot == ${SLOT.shoe} ? 0.45 : vSlot == ${SLOT.ribbon} ? 0.06 : 0.0;
     nap = vSlot == ${SLOT.coat} ? 0.22 : 0.0;
   } else if (vSlot == ${SLOT.hair}) {
     float strand = texture(uNoise, vec2(r.x * 9.0 + dice * 5.0, r.y * 0.8)).w;
+    // it ends in locks, not in a line
+    if (who == 4 && r.y < 0.020 * strand + 0.012 * sin(r.x * 95.0 + 2.0 * sin(r.x * 31.0)) + 0.002) discard;
     body *= 0.75 + 0.5 * strand;
     bend.x = (strand - 0.5) * 0.5;
     gloss = 0.14;
@@ -902,7 +906,8 @@ void main() {
   vec3 rise = cross(side, n), smooth_ = n;
   n = normalize(n + (side * bend.x + rise * bend.y) * detail);
   vec2 uv = vPos.xy * uWrap;
-  float key = shadowAt(vPos, smooth_) * cloudShade(vPos);
+  // the face of the man in black is always in the shade
+  float key = shadowAt(vPos, smooth_) * cloudShade(vPos) * (who == 4 && vSlot <= ${SLOT.face} ? 0.12 : 1.0);
   float open = shade * mix(0.62, 1.0, smoothstep(0.0, 1.1, up)) * corner(texture(uPlace, uv).b);
   vec3 lamps = lampsAt(uv, up), to = vec3(0.0, 0.0, 1.0);
     ${LAMPWARD}

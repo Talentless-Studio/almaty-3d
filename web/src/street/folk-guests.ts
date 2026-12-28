@@ -19,7 +19,7 @@ export const PAINT: Partial<Record<Slot, Colour>> = {
   linen: [0.62, 0.62, 0.60], kamzol: [0.052, 0.0034, 0.0058], silver: [0.80, 0.81, 0.84], gown: [0.62, 0.55, 0.45], wood: [0.27, 0.115, 0.045], dough: [0.72, 0.36, 0.09],
   hair: [0.011, 0.0085, 0.0075], dark: [0.016, 0.016, 0.016],
 };
-export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.20, 0.135, 0.105], [0.44, 0.292, 0.212]];
+export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.085, 0.056, 0.043], [0.44, 0.292, 0.212]];
 /** Coats with an ornament: how many metres their pattern has around, how high the hem hangs. */
 export const CHAPAN = { round: 1.2, hem: 0.44 } as const;
 export const KAMZOL = { round: 1.12, hem: 0.62 } as const;
@@ -164,7 +164,7 @@ function shoes(f: Figure, slot: Slot, near: boolean, tall = 0.1, k = 1, tip = 0)
     const cut = (y: number, w: number, top: number, low = 0): Vertex[] =>
       ([[0, 0], [0.92, 0], [1, 0.02], [0.9, top * 0.55], [0.5, top * 0.94], [0, top], [-0.5, top * 0.94], [-0.9, top * 0.55], [-1, 0.02], [-0.92, 0], [0, 0]] as const).map(([a, z]) => f.vertex([side * 0.083 + a * w * k, y * k, z * k + low], slot, skin, z < 0.01 ? 0.4 : 0.95, y, z));
     const point = (y: number, z: number, low = 0) => Array.from({ length: 11 }, () => f.vertex([side * 0.083, y * k, z * k + low], slot, skin, 0.9, y, z));
-    f.net([point(-0.088, 0.03), cut(-0.078, 0.028, tall * 0.96), cut(-0.05, 0.036, tall), cut(0, 0.0405, tall * 1.06), cut(0.05, 0.043, tall * 0.92), cut(0.1, 0.0475, 0.074), cut(0.145, 0.0455, 0.056, tip * 0.15), cut(0.175, 0.036, 0.045, tip * 0.5), point(0.196 + tip * 0.3, 0.022, tip)].map((r) => r.reverse()));
+    f.net([point(-0.088, 0.03), cut(-0.078, 0.028, tall * (k > 1 ? 0.62 : 0.96)), cut(-0.05, 0.036, tall), cut(0, 0.0405, tall * 1.06), cut(0.05, 0.043, tall * 0.92), cut(0.1, 0.0475, 0.074), cut(0.145, 0.0455, 0.056, tip * 0.15), cut(0.175, 0.036, 0.045, tip * 0.5), point(0.196 + tip * 0.3, 0.022, tip)].map((r) => r.reverse()));
   });
 }
 
@@ -683,15 +683,15 @@ function cosmonaut(f: Figure, near: boolean): void {
   const torso = curve([[0.765, 0.150, 0.130, -0.006, 0.55], [0.81, 0.208, 0.170, -0.005, 0.8], [0.88, 0.226, 0.186, -0.004], [0.97, 0.226, 0.184, -0.002], [1.07, 0.222, 0.180, 0.002], [1.17, 0.234, 0.186, 0.006], [1.27, 0.248, 0.190, 0.006], [1.36, 0.248, 0.178, 0], [1.42, 0.214, 0.156, -0.004], [1.462, 0.160, 0.138, -0.004]], 12);
   loft(f, 'suit', n(22, 7), rings(torso, 0.985, 2), { skin: spine, square: 2.4, round: 1.2, from: -0.6 });
   const arm: Row[] = [[0.905, 0.044, 0.047, 0.022, 1, 0.24], [0.99, 0.058, 0.062, 0.016, 1, 0.236], [1.08, 0.063, 0.068, 0.006, 1, 0.23], [1.16, 0.066, 0.072, 0.001, 1, 0.224], [1.25, 0.070, 0.079, 0, 1, 0.214], [1.33, 0.071, 0.084, -0.002, 1, 0.198], [1.39, 0.058, 0.074, -0.004, 1, 0.176], [1.435, 0.030, 0.046, -0.006, 1, 0.144]].map(([z, w, d, y, s, x]) => [z, w, d, y, s, x + SUITED]);
-  pair(f, 'suit', n(12, 5), rings(arm, 1.055, 3), armSkin, { round: 0.42, from: -0.105 });
-  const legs: Row[] = [[0.115, 0.072, 0.080, 0, 0.9, 0.092], [0.22, 0.078, 0.086, -0.004, 1, 0.093], [0.34, 0.084, 0.093, -0.008, 1, 0.095], [0.46, 0.086, 0.094, 0, 1, 0.096], [0.58, 0.091, 0.100, 0.003, 1, 0.097], [0.72, 0.103, 0.114, -0.002, 0.95, 0.1], [0.84, 0.110, 0.128, -0.006, 0.75, 0.098], [0.93, 0.104, 0.124, -0.008, 0.6, 0.09]];
+  pair(f, 'suit', n(12, 5), rings(arm, 1.055, 3), armSkin, { round: 0.42, from: -0.105, top: true });
+  const legs: Row[] = [[0.090, 0.074, 0.084, 0.002, 0.8, 0.091], [0.13, 0.072, 0.081, 0, 0.95, 0.092], [0.22, 0.078, 0.086, -0.004, 1, 0.093], [0.34, 0.084, 0.093, -0.008, 1, 0.095], [0.46, 0.086, 0.094, 0, 1, 0.096], [0.58, 0.091, 0.100, 0.003, 1, 0.097], [0.72, 0.103, 0.114, -0.002, 0.95, 0.1], [0.84, 0.110, 0.128, -0.006, 0.75, 0.098], [0.93, 0.104, 0.124, -0.008, 0.6, 0.09]];
   pair(f, 'suit', n(12, 5), rings(legs, 0.41, 3), leg, { round: 0.55, from: -0.1375 });
   // bands, belt, boots, gloves
   const band = (rows: Row[], z: number, high: number, more = 0.005): Row[] => (near ? [at(rows, z, 0), at(rows, z + 0.004, more), at(rows, z + high - 0.004, more), at(rows, z + high, 0)] : [at(rows, z, more), at(rows, z + high, more)]);
   for (const [z, high] of [[1.262, 0.032], [0.945, 0.022]]) pair(f, 'trim', n(12, 5), band(arm, z, high), armSkin);
   for (const [z, high] of [[0.70, 0.034], [0.30, 0.024]]) pair(f, 'trim', n(12, 5), band(legs, z, high), leg);
   loft(f, 'trim', n(22, 7), band(torso, 0.935, 0.036, 0.007), { skin: spine, square: 2.4 });
-  shoes(f, 'suit', near, 0.135, 1.28);
+  shoes(f, 'suit', near, 0.098, 1.28);
   f.both((side, bone) => {
     const foot: Skin = { a: bone(BONE.foot) };
     const sole = (y: number, w: number): Vertex[] => [[1, 0], [1, 0.024], [-1, 0.024], [-1, 0]].map(([k, z]) => f.vertex([side * 0.083 + k * w, y, z - 0.003], 'rubber', foot, 0.9));
@@ -714,7 +714,15 @@ function cosmonaut(f: Figure, near: boolean): void {
   loft(f, 'suit', n(22, 8), [[1.478, 0.132, 0.130, 0.004, 0.7], [1.494, 0.128, 0.127, 0.006, 0.8], ...steps(-0.72, 1.5, n(10, 4)).map(shell)], { skin: () => HEAD, square: 2, top: true, round: 3, from: 3 });
   const glass = ball(0.1655, 1.0);
   const [low, high, wide] = [-0.62, 0.70, 0.205];
-  loft(f, 'visor', n(18, 6), steps(low, high, n(10, 4)).map(glass), { skin: () => HEAD, square: 2, arc: [0.5 - wide, 0.5 + wide] });
+  const across = n(16, 6);
+  f.net((near ? [-0.995, -0.96, -0.88, -0.7, -0.35, 0, 0.35, 0.7, 0.88, 0.96, 0.995] : [-0.98, -0.6, 0.6, 0.98]).map((s) => {
+    const [z, w, , y] = glass(mix(low, high, 0.5 + 0.5 * s));
+    const turn = wide * 2 * Math.PI * (1 - s ** 4) ** 0.25;
+    return Array.from({ length: across + 1 }, (_, i) => {
+      const a = mix(turn, -turn, i / across);
+      return f.vertex([Math.sin(a) * w, y + Math.cos(a) * w * 1.03, z], 'visor', HEAD);
+    });
+  }));
   const rim = Array.from({ length: n(25, 9) }, (_, i): P => {
     // a rounded frame: across, up, across, down
     const a = (i / n(24, 8)) * 2 * Math.PI;
@@ -734,12 +742,21 @@ function cosmonaut(f: Figure, near: boolean): void {
   if (near) loft(f, 'trim', 18, [[1.285, 0.187, 0.107, -0.294], [1.289, 0.191, 0.111, -0.294], [1.311, 0.190, 0.110, -0.293], [1.315, 0.185, 0.105, -0.293]], { skin: () => back, square: 6 });
   if (near) loft(f, 'hose', 12, [[1.10, 0.078, 0.034, 0.206, 0.8], [1.112, 0.088, 0.044, 0.206], [1.225, 0.088, 0.044, 0.208], [1.237, 0.078, 0.034, 0.206]], { skin: spine, square: 6, top: true, foot: true, base: -9.004 });
   if (!near) return;
+  const chest = over(torso, 2.4);
   for (const [i, x] of [-0.052, -0.018, 0.018, 0.052].entries()) rod(f, i % 3 ? 'steel' : 'trim', [[x, 0.246, 1.195], [x, 0.262, 1.195]], (t) => [0.0115 - 0.002 * t, 0.0115 - 0.002 * t], 8, spine(1.19));
   stud(f, 'visor', [0, 0.250, 1.142], [0, 1, 0], [0, 0, 1], [0.052, 0.016, 0.004], spine(1.14));
   f.both((side) => {
     rod(f, 'hose', line([[side * 0.150, -0.235, 1.010], [side * 0.232, -0.140, 0.985], [side * 0.262, 0.010, 1.000], [side * 0.225, 0.160, 1.055], [side * 0.130, 0.232, 1.120], [side * 0.076, 0.226, 1.150]], 15), () => [0.0165, 0.0165], 7, (p) => spine(p[2]));
-    // straps of the pack
-    rod(f, 'trim', line([[side * 0.125, -0.190, 1.440], [side * 0.142, -0.060, 1.475], [side * 0.140, 0.085, 1.425], [side * 0.128, 0.188, 1.300], [side * 0.098, 0.205, 1.215]], 9), () => [0.019, 0.004], 4, back, { up: [0, 0.6, 0.8] });
+    // straps of the pack, from the box up and over the shoulders
+    const strap = steps(0, 1, 9).map((t) => {
+      const z = mix(1.205, 1.448, Math.sin(t * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) * Math.min(1, 1.35 - 0.35 * t));
+      const { p, out } = chest(0.5 + side * mix(0.075, 0.275, t * t), lies(torso, Math.min(z, 1.452)));
+      return { p: add(p, out, 0.004), out };
+    });
+    f.net([-1, 1].map((k) => strap.map(({ p, out }, i) => {
+      const way = unit(add(strap[Math.min(i + 1, strap.length - 1)].p, strap[Math.max(i - 1, 0)].p, -1));
+      return f.vertex(add(p, cross(way, out), k * side * 0.017), 'trim', back, 1, k, i * 0.03);
+    })));
   });
 }
 
@@ -747,10 +764,10 @@ function cosmonaut(f: Figure, near: boolean): void {
 
 function black(f: Figure, near: boolean): void {
   const n = (a: number, b: number) => (near ? a : b);
-  const coat: Row[] = [[0.36, 0.226, 0.196, -0.006, 0.7], [0.55, 0.214, 0.180, -0.006, 0.9], [0.74, 0.200, 0.162, -0.007], [0.90, 0.186, 0.144, -0.007], [1.04, 0.163, 0.120, -0.001], [1.15, 0.168, 0.122, 0.004], [1.26, 0.186, 0.130, 0.006], [1.34, 0.199, 0.126, 0.001], [1.392, 0.202, 0.108, -0.005], [1.435, 0.170, 0.088, -0.010], [1.465, 0.112, 0.075, -0.013], [1.482, 0.076, 0.070, -0.013]];
+  const coat: Row[] = [[0.36, 0.226, 0.196, -0.006, 0.7], [0.55, 0.214, 0.180, -0.006, 0.9], [0.74, 0.200, 0.162, -0.007], [0.90, 0.186, 0.144, -0.007], [1.04, 0.163, 0.120, -0.001], [1.15, 0.168, 0.122, 0.004], [1.26, 0.188, 0.130, 0.006], [1.34, 0.203, 0.127, 0.001], [1.395, 0.208, 0.112, -0.005], [1.437, 0.178, 0.090, -0.010], [1.465, 0.112, 0.075, -0.013], [1.482, 0.076, 0.070, -0.013]];
   loft(f, 'coat', n(30, 8), near ? curve(coat, 20) : [coat[0], coat[4], coat[7], coat[9], coat[11]], { skin: below, square: 2.5, round: 1.1, wave: (t, row) => (near ? 0.010 * Math.sin(t * 2 * Math.PI * 5 + 1.6) * soft(0.5, 0, row) - 0.02 * hill(Math.min(t, 1 - t), 0, 0.012) * soft(0.42, 0.2, row) : 0) });
-  const arm = sleeve(0.013, 0.011, 0.872);
-  pair(f, 'coat', n(12, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.34, wave: (t, row) => (near ? 0.0035 * Math.sin(t * 19 + row * 23) * hill(row, 0.45, 0.25) : 0) });
+  const arm = sleeve(0.013, 0.006, 0.872);
+  pair(f, 'coat', n(12, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.34, foot: true, wave: (t, row) => (near ? 0.0035 * Math.sin(t * 19 + row * 23) * hill(row, 0.45, 0.25) : 0) });
   hands(f, near);
   // the collar is up: high at the neck, open before the chin; lapels
   const collar = (k: number, off: number) => Array.from({ length: n(17, 7) }, (_, i) => {
@@ -762,19 +779,22 @@ function black(f: Figure, near: boolean): void {
   f.net([0, 0.5, 1].map((k) => collar(k, 0.004)).concat([collar(1, 0)]));
   f.net([collar(1, 0), collar(0, 0)]);
   if (near) f.both((side) => {
-    const flap = (x: number, z: number, off: number) => {
-      const y = 0.120 * Math.sqrt(1 - Math.min(x / 0.2, 0.95) ** 2) - 0.02 * soft(1.36, 1.46, z) + off;
-      return f.vertex([side * x, y, z], 'coat', spine(z), 1, x, z);
+    const cloth = over(coat, 2.5);
+    const flap = (t: number, z: number, off: number) => {
+      const { p, out } = cloth(0.5 + side * t, lies(coat, z));
+      return f.vertex(add(p, out, off), 'coat', below(z), 0.95, 0.5 + t, z);
     };
-    const rows = [[flap(0.004, 1.17, 0.012), flap(0.010, 1.17, 0.014)], [flap(0.022, 1.27, 0.014), flap(0.070, 1.30, 0.020)], [flap(0.040, 1.36, 0.012), flap(0.096, 1.385, 0.018)], [flap(0.052, 1.43, 0.006), flap(0.088, 1.425, 0.010)]];
-    f.net(side > 0 ? rows : rows.map((r) => r.reverse()));
+    // so far from the middle the inner edge, the outer one, and where they are
+    f.net([[0.003, 0.006, 1.155, 1.155], [0.012, 0.034, 1.21, 1.215], [0.024, 0.064, 1.29, 1.30], [0.036, 0.092, 1.355, 1.372], [0.052, 0.080, 1.42, 1.392], [0.075, 0.100, 1.455, 1.425]].map(([a, b, za, zb]) => [flap(a, za, 0.003), flap(mix(a, b, 0.5), mix(za, zb, 0.5), 0.011), flap(b, zb, 0.007), flap(b, zb, -0.002)]));
+    // the flap of a pocket, the hand is under it
+    f.net([[0.905, 0.012], [0.958, 0.011], [0.966, -0.002]].map(([z, off]) => [0.105, 0.150, 0.195].map((t) => flap(t, z + 0.10 * (t - 0.15), off))));
   });
   pair(f, 'low', n(10, 5), (near ? curve(LEG, 8) : [LEG[0], LEG[3], LEG[5]]).filter((r) => r[0] < 0.8), leg);
   shoes(f, 'shoe', near, 0.10);
   face(f, {}, { back: true, far: !near });
   if (near) ears(f);
   // dark hair, longer at the neck
-  const line_ = (a: number) => (a < 0.75 ? 1.668 : a < 1.35 ? mix(1.668, 1.598, (a - 0.75) / 0.6) : a < 1.75 ? 1.598 : mix(1.598, 1.488, soft(1.75, 2.5, a)));
+  const line_ = (a: number) => (a < 0.75 ? 1.650 : a < 1.30 ? mix(1.650, 1.582, (a - 0.75) / 0.55) : a < 1.75 ? 1.582 : mix(1.582, 1.468, soft(1.75, 2.4, a)));
   const wide = n(26, 8);
   const tall = n(9, 4);
   f.net(Array.from({ length: tall + 1 }, (_, j) => Array.from({ length: wide + 1 }, (_, i) => {
@@ -782,7 +802,7 @@ function black(f: Figure, near: boolean): void {
     const low = line_(Math.abs(a));
     const z = mix(1.7195, low, (1 - j / tall) ** 0.8);
     const p = onHead(z, a, j === 0 ? 0.004 : 0.012 + 0.010 * soft(1.60, 1.70, z) + (near ? 0.0025 * Math.sin(a * 17 + z * 60) : 0));
-    return f.vertex([p[0], p[1], p[2] + 0.020 * soft(1.62, 1.72, z) * (j / tall)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z);
+    return f.vertex([p[0], p[1], p[2] + 0.020 * soft(1.62, 1.72, z) * (j / tall)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z - low);
   })));
 }
 
@@ -812,7 +832,7 @@ export const MANNERS: Record<Guest, Manner> = {
   yeti: { ...plain, knees: 0.055, stoop: 0.20, nod: 0.04, arms: 0.10, wide: BROAD, old: 0.25, does: [7, 0, 0, 0], pace: 1.15, build: yeti },
   cosmonaut: { ...plain, arms: 0.24, wide: SUITED, old: 0.45, tall: 1.03, pace: 0.7, build: cosmonaut },
   aldar: { ...plain, arms: 0.10, does: [0, 0, 9, 0], pace: 1.1, cloth: 1, build: aldar },
-  black: { ...plain, does: [3, 3, 3, 3], nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
+  black: { ...plain, does: [3, 3, 3, 3], arms: -0.085, nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
   apa: { ...plain, stoop: 0.05, arms: 0.045, wide: SMALL, old: 1, does: [8, 8, 8, 8], tall: 0.92, pace: 0.72, cloth: 1, build: apa },
 };
 export const guestBody = (who: Guest, near: boolean): FigureData => make((f) => MANNERS[who].build(f, near));
