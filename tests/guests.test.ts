@@ -24,6 +24,8 @@ test('every guest is whole: no hole in the numbers, no bone and no colour that n
       assert.ok(bone[4 * i] < BONE.trunk && bone[4 * i + 1] < BONE.trunk, `${name}: a bone of a dog`);
       // a direction that is none would be a black pixel, and a black pixel a black square
       assert.ok(Math.hypot(face[4 * i], face[4 * i + 1], face[4 * i + 2]) > 60, `${name}: vertex ${i} looks nowhere`);
+      // light that was no number would be stored as none
+      assert.ok(bone[4 * i + 3] > 40, `${name}: vertex ${i} is black`);
     }
   }
 });

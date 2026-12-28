@@ -11,15 +11,15 @@ export type Guest = (typeof GUESTS)[number];
 type Colour = readonly [number, number, number];
 /** What belongs to them is painted with, linear. */
 export const PAINT: Partial<Record<Slot, Colour>> = {
-  gold: [1.0, 0.61, 0.17], plaques: [1.0, 0.61, 0.17], hide: [0.165, 0.0095, 0.008], sheath: [0.05, 0.014, 0.009],
+  gold: [1.0, 0.61, 0.17], plaques: [1.0, 0.61, 0.17], hide: [0.072, 0.0072, 0.0058], sheath: [0.070, 0.022, 0.012],
   wool: [0.66, 0.67, 0.69], bare: [0.085, 0.07, 0.066], eye: [0.02, 0.012, 0.008], pass: [0.8, 0.8, 0.8], ribbon: [0.55, 0.03, 0.03],
   suit: [0.64, 0.64, 0.62], trim: [0.62, 0.10, 0.02], visor: [1.0, 0.62, 0.20], steel: [0.62, 0.64, 0.68], hose: [0.20, 0.23, 0.27], rubber: [0.035, 0.035, 0.04],
-  felt: [0.72, 0.70, 0.65], chapan: [0.013, 0.017, 0.088], sash: [0.62, 0.32, 0.03], lacquer: [0.50, 0.26, 0.09], neck: [0.13, 0.05, 0.022], boot: [0.035, 0.018, 0.013], string: [0.75, 0.72, 0.62],
+  felt: [0.72, 0.70, 0.65], chapan: [0.0105, 0.0125, 0.040], sash: [0.40, 0.20, 0.028], lacquer: [0.50, 0.26, 0.09], neck: [0.13, 0.05, 0.022], boot: [0.035, 0.018, 0.013], string: [0.75, 0.72, 0.62],
   coat: [0.011, 0.011, 0.013], low: [0.012, 0.012, 0.014], shoe: [0.010, 0.010, 0.011], top: [0.55, 0.53, 0.48],
-  linen: [0.74, 0.74, 0.72], kamzol: [0.095, 0.0045, 0.010], silver: [0.80, 0.81, 0.84], gown: [0.62, 0.55, 0.45], wood: [0.27, 0.115, 0.045], dough: [0.72, 0.36, 0.09],
-  hair: [0.011, 0.0085, 0.0075], beard: [0.3, 0.3, 0.3], dark: [0.016, 0.016, 0.016],
+  linen: [0.62, 0.62, 0.60], kamzol: [0.052, 0.0034, 0.0058], silver: [0.80, 0.81, 0.84], gown: [0.62, 0.55, 0.45], wood: [0.27, 0.115, 0.045], dough: [0.72, 0.36, 0.09],
+  hair: [0.011, 0.0085, 0.0075], dark: [0.016, 0.016, 0.016],
 };
-export const COMPLEXION: readonly Colour[] = [[0.42, 0.262, 0.178], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.20, 0.135, 0.105], [0.41, 0.262, 0.185]];
+export const COMPLEXION: readonly Colour[] = [[0.37, 0.222, 0.145], [0.150, 0.112, 0.096], [0.42, 0.27, 0.19], [0.43, 0.262, 0.172], [0.085, 0.056, 0.043], [0.44, 0.292, 0.212]];
 /** Coats with an ornament: how many metres their pattern has around, how high the hem hangs. */
 export const CHAPAN = { round: 1.2, hem: 0.44 } as const;
 export const KAMZOL = { round: 1.12, hem: 0.62 } as const;
@@ -35,15 +35,18 @@ const unit = (a: P): P => {
 const hill = (v: number, at: number, wide: number) => Math.exp(-(((v - at) / wide) ** 2));
 
 type Row = readonly number[];
-/** So many rows on a smooth line through the given ones. */
-const curve = (rows: readonly Row[], n: number): number[][] =>
-  Array.from({ length: n }, (_, j) => {
+/** So many rows on a smooth line through the given ones; what a row leaves out is full light and no place aside. */
+const curve = (few: readonly Row[], n: number): number[][] => {
+  const wide = Math.max(...few.map((r) => r.length));
+  const rows = few.map((r) => Array.from({ length: wide }, (_, k) => r[k] ?? (k === 4 ? 1 : 0)));
+  return Array.from({ length: n }, (_, j) => {
     const t = (j / (n - 1)) * (rows.length - 1);
     const i = Math.min(Math.floor(t), rows.length - 2);
     const f = t - i;
     const [a, b, c, d] = [i - 1, i, i + 1, i + 2].map((k) => rows[clamp(k, 0, rows.length - 1)]);
     return b.map((v, k) => v + 0.5 * f * (c[k] - a[k] + f * (2 * a[k] - 5 * v + 4 * c[k] - d[k] + f * (3 * (v - c[k]) + d[k] - a[k]))));
   });
+};
 const line = (points: readonly P[], n: number): P[] => curve(points, n) as unknown as P[];
 
 interface Loft {
@@ -96,10 +99,35 @@ function rod(f: Figure, slot: Slot, path: readonly P[], thick: (t: number) => re
   f.net(net);
 }
 
+type Skin3 = (t: number, v: number) => { p: P; out: P };
+/** Where the surface of a loft is, by the part of the way around and up, and which way it looks. */
+const over = (rows: readonly Row[], square = 2.3): Skin3 => {
+  const at = (t: number, v: number): P => {
+    const k = clamp(v) * (rows.length - 1);
+    const i = Math.min(Math.floor(k), rows.length - 2);
+    const [z, w, d, y = 0, , x = 0] = rows[i].map((q, j) => mix(q, rows[i + 1][j], k - i));
+    const a = -Math.PI / 2 - t * 2 * Math.PI;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const g = (Math.abs(c) ** square + Math.abs(s) ** square) ** (-1 / square);
+    return [x + c * g * w, y + s * g * d, z];
+  };
+  return (t, v) => {
+    const p = at(t, v);
+    const up = add(at(t, Math.min(v + 0.02, 1)), at(t, Math.max(v - 0.02, 0)), -1);
+    return { p, out: unit(cross(up, add(at(t + 0.01, v), at(t - 0.01, v), -1))) };
+  };
+};
+/** Which part of the way up such a surface a height is. */
+const lies = (rows: readonly Row[], z: number): number => {
+  let i = 1;
+  while (i < rows.length - 1 && rows[i][0] < z) i++;
+  return (i - 1 + clamp((z - rows[i - 1][0]) / (rows[i][0] - rows[i - 1][0]))) / (rows.length - 1);
+};
+
 /** A small plate that lies on something: `out` = away from it, `up` along its height. */
-function stud(f: Figure, slot: Slot, at: P, out: P, up: P, [w, h, thick]: P, skin: Skin): void {
+function stud(f: Figure, slot: Slot, at: P, out: P, up: P, [w, h, thick]: P, skin: Skin, from = 0): void {
   const side = unit(cross(up, out));
-  const corner = (x: number, y: number, z: number) => f.vertex(add(add(add(at, side, x * w), up, y * h), out, z * thick), slot, skin, 1, x * w, y * h);
+  const corner = (x: number, y: number, z: number) => f.vertex(add(add(add(at, side, x * w), up, y * h), out, z * thick), slot, skin, 1, from + x * w, y * h);
   const ring = (k: number, z: number) => [corner(-k, -k, z), corner(-k, k, z), corner(k, k, z), corner(k, -k, z)];
   f.net([ring(1, 0), ring(0.62, 1), ring(0, 1.15)], true);
 }
@@ -117,11 +145,11 @@ const sleeve = (low: number, high: number, to = 0.89): Row[] => ARM.map(([z, w, 
 });
 const LEG: Row[] = [[0.085, 0.043, 0.05, 0.002, 0.8, 0.084], [0.2, 0.046, 0.052, -0.004, 0.85, 0.085], [0.33, 0.055, 0.063, -0.011, 0.85, 0.086], [0.445, 0.055, 0.061, -0.001, 0.85, 0.087], [0.525, 0.06, 0.066, 0.005, 0.85, 0.088], [0.75, 0.081, 0.091, -0.004, 0.75, 0.09], [0.86, 0.088, 0.105, -0.009, 0.62, 0.088], [0.95, 0.088, 0.107, -0.01, 0.6, 0.08]];
 
-/** Hands: four fingers in one, and a thumb. */
-function hands(f: Figure, near: boolean): void {
+/** Hands: four fingers in one, and a thumb; `wide` = how much farther from the middle than ours. */
+function hands(f: Figure, near: boolean, wide = 0): void {
   f.both((side, bone) => {
     const skin = () => ({ a: bone(BONE.hand) });
-    const part = ([z, w, d, x, y]: Row): Row => [z, w, d, y, 1, side * x];
+    const part = ([z, w, d, x, y]: Row): Row => [z, w, d, y, 1, side * (x + wide)];
     if (!near) return loft(f, 'skin', 4, [[0.735, 0.011, 0.032, 0.2365, 0.031], [0.9, 0.022, 0.03, 0.236, 0.024]].map(part), { skin });
     loft(f, 'skin', 8, [[0.722, 0.0075, 0.022, 0.2365, 0.031], [0.735, 0.0098, 0.03, 0.2365, 0.031], [0.77, 0.0115, 0.0365, 0.2365, 0.031], [0.815, 0.0148, 0.0405, 0.2375, 0.031], [0.86, 0.0185, 0.036, 0.2375, 0.027], [0.905, 0.0235, 0.027, 0.236, 0.021]].map(part), { skin, foot: true });
     loft(f, 'skin', 6, [[0.784, 0.0065, 0.0075, 0.2215, 0.0715], [0.805, 0.009, 0.0098, 0.222, 0.0685], [0.832, 0.0098, 0.0108, 0.2245, 0.061], [0.865, 0.0105, 0.0135, 0.23, 0.043]].map(part), { skin, foot: true });
@@ -136,7 +164,7 @@ function shoes(f: Figure, slot: Slot, near: boolean, tall = 0.1, k = 1, tip = 0)
     const cut = (y: number, w: number, top: number, low = 0): Vertex[] =>
       ([[0, 0], [0.92, 0], [1, 0.02], [0.9, top * 0.55], [0.5, top * 0.94], [0, top], [-0.5, top * 0.94], [-0.9, top * 0.55], [-1, 0.02], [-0.92, 0], [0, 0]] as const).map(([a, z]) => f.vertex([side * 0.083 + a * w * k, y * k, z * k + low], slot, skin, z < 0.01 ? 0.4 : 0.95, y, z));
     const point = (y: number, z: number, low = 0) => Array.from({ length: 11 }, () => f.vertex([side * 0.083, y * k, z * k + low], slot, skin, 0.9, y, z));
-    f.net([point(-0.088, 0.03), cut(-0.078, 0.028, tall * 0.96), cut(-0.05, 0.036, tall), cut(0, 0.0405, tall * 1.06), cut(0.05, 0.043, tall * 0.92), cut(0.1, 0.0475, 0.074), cut(0.145, 0.0455, 0.056, tip * 0.15), cut(0.175, 0.036, 0.045, tip * 0.5), point(0.196 + tip * 0.3, 0.022, tip)].map((r) => r.reverse()));
+    f.net([point(-0.088, 0.03), cut(-0.078, 0.028, tall * (k > 1 ? 0.62 : 0.96)), cut(-0.05, 0.036, tall), cut(0, 0.0405, tall * 1.06), cut(0.05, 0.043, tall * 0.92), cut(0.1, 0.0475, 0.074), cut(0.145, 0.0455, 0.056, tip * 0.15), cut(0.175, 0.036, 0.045, tip * 0.5), point(0.196 + tip * 0.3, 0.022, tip)].map((r) => r.reverse()));
   });
 }
 
@@ -166,7 +194,7 @@ function features(x: number, h: number, { smile = 0, old = 0, broad = 0 }: { smi
   const corner = 9 * smile * a * a;
   const mouth = 0.0052 * hill(a, 0, 0.019 + 0.006 * smile) * (hill(h, -0.0565 + corner, 0.0042) + 1.15 * hill(h, -0.0675 - 0.006 * smile + corner, 0.0048)) - 0.0025 * hill(a, 0, 0.018) * hill(h, -0.078 - 0.004 * smile, 0.0045);
   const chin = 0.0055 * hill(a, 0, 0.019) * hill(h, -0.0915, 0.010);
-  const folds = -0.0024 * (old + smile * 0.6) * hill(a - 0.0215 - 0.6 * Math.max(-0.034 - h, 0), 0, 0.0038) * soft(-0.030, -0.040, h) * soft(-0.075, -0.064, h);
+  const folds = -0.0017 * (old + smile * 0.6) * hill(a - 0.0215 - 0.6 * Math.max(-0.034 - h, 0), 0, 0.0048) * soft(-0.030, -0.040, h) * soft(-0.075, -0.064, h);
   return nose + eyes + brow + cheek + mouth + chin + folds;
 }
 const FACE_ROWS = [-0.170, -0.125, -0.108, -0.099, -0.0915, -0.084, -0.0765, -0.0705, -0.0655, -0.0605, -0.0555, -0.050, -0.0445, -0.039, -0.0335, -0.026, -0.018, -0.0105, -0.004, 0.002, 0.0085, 0.0165, 0.025, 0.040, 0.060, 0.082, 0.102, 0.116, 0.126];
@@ -194,35 +222,79 @@ function ears(f: Figure): void {
 
 // ------------------------------------------------------------ the Golden Man of the Issyk kurgan
 
-/** Where the hood of his hat leaves the face free: the angle from the nose by height. */
-const opening = (z: number) => (z > 1.60 ? 0.98 * Math.sqrt(clamp((1.668 - z) / 0.068)) : z > 1.53 ? 0.98 : 0.98 * Math.sqrt(clamp((z - 1.478) / 0.052)));
+/** A hood around a face that it leaves free: an oval between two heights, so wide on each side of the nose. It also closes the throat. */
+interface Hood {
+  low: number;
+  high: number;
+  wide: number;
+  /** metres off the head */
+  more: number;
+  /** as the last rows go down to the shoulders it gets wider by so much */
+  flare?: number;
+}
+const hooded = ({ low, high, wide, more, flare = 0 }: Hood) => {
+  const at = (z: number, a: number, off = 0): P => {
+    const [, w, front, back] = skull(z);
+    const loose = more + flare * soft(1.51, 1.455, z) + off;
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    const g = (Math.abs(s) ** 2.2 + Math.abs(c) ** 2.2) ** (-1 / 2.2);
+    return [s * g * (Math.max(w, 0.057) + loose), c * g * ((c > 0 ? Math.max(front, 0.079) : Math.max(back, 0.066)) + loose) - 0.004, z];
+  };
+  const x = (z: number) => wide * Math.sqrt(clamp(1 - ((2 * z - low - high) / (high - low)) ** 2));
+  /** the angle from the nose where it begins */
+  const free = (z: number) => Math.asin(clamp(x(z) / (Math.max(skull(z)[1], 0.057) + more), 0, 0.97));
+  const edge = (n: number, off: number): P[] => Array.from({ length: n + 1 }, (_, i) => {
+    const t = (i / n) * 2 * Math.PI;
+    const z = mix(low, high, 0.5 - 0.5 * Math.cos(t));
+    return at(z, (t < Math.PI ? 1 : -1) * free(z), off);
+  });
+  return { at, free, edge };
+};
+
+/** A leaf of sheet gold folded along its middle, so that its halves catch the light one after the other. `wide` = half its width by the part of the way, `out` = where the fold points. */
+function leaf(f: Figure, path: readonly P[], wide: (t: number) => number, out: P, skin: Skin): void {
+  let run = 0;
+  const rows = path.map((p, i) => {
+    const way = unit(add(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)], -1));
+    const side = unit(cross(way, out));
+    const w = wide(i / (path.length - 1));
+    if (i) run += Math.hypot(...add(p, path[i - 1], -1));
+    const at = (k: number) => f.vertex(add(p, side, k * w), 'gold', skin, 1, 10 + k * w, run);
+    return { right: at(1), left: at(-1), fold: f.vertex(add(p, cross(side, way), w * 0.5), 'gold', skin, 1, 10, run) };
+  });
+  f.net(rows.map((r) => [r.fold, r.left]));
+  f.net(rows.map((r) => [r.right, r.fold]));
+}
+
+/** A short coat: its hem gives way to the thighs. */
+const hem = (z: number): Skin => (z < 0.99 ? { a: BONE.hips, b: BONE.skirt, w: 0.75 * soft(0.99, 0.84, z) } : spine(z));
 
 function golden(f: Figure, near: boolean): void {
   const n = (a: number, b: number) => (near ? a : b);
-  // the caftan: leather under some thousands of plaques, a wide skirt below the belt
-  const caftan: Row[] = [[0.79, 0.222, 0.178, -0.004, 0.75], [0.85, 0.214, 0.170, -0.005, 0.95], [0.94, 0.2, 0.152, -0.006], [1.03, 0.175, 0.128, -0.002], [1.14, 0.175, 0.125, 0.003], [1.25, 0.192, 0.134, 0.006], [1.335, 0.204, 0.13, 0.002], [1.39, 0.204, 0.111, -0.004], [1.432, 0.176, 0.09, -0.009], [1.462, 0.12, 0.077, -0.011], [1.485, 0.074, 0.066, -0.01]];
-  loft(f, 'plaques', n(28, 8), near ? curve(caftan, 17) : [caftan[0], caftan[3], caftan[6], caftan[8], caftan[10]], { skin: spine, square: 2.5, round: 1.08, base: 0.79, wave: (t, row) => (near ? 0.007 * Math.sin(t * 44) * soft(0.4, 0, row) : 0) });
-  const arm = sleeve(0.012, 0.012, 0.885);
-  pair(f, 'plaques', n(14, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.324, base: 0.885 });
+  // the caftan: leather under some thousands of plaques, a short skirt below the belt
+  const caftan: Row[] = [[0.79, 0.212, 0.170, -0.004, 0.75], [0.85, 0.204, 0.162, -0.005, 0.95], [0.94, 0.190, 0.146, -0.006], [1.03, 0.164, 0.121, -0.002], [1.12, 0.165, 0.119, 0.003], [1.23, 0.186, 0.130, 0.006], [1.325, 0.198, 0.129, 0.002], [1.385, 0.199, 0.112, -0.004], [1.43, 0.172, 0.09, -0.009], [1.462, 0.122, 0.077, -0.011], [1.485, 0.074, 0.066, -0.01]];
+  loft(f, 'plaques', n(28, 8), near ? curve(caftan, 17) : [caftan[0], caftan[3], caftan[6], caftan[8], caftan[10]], { skin: hem, square: 2.4, round: 1.08, base: 0.79, wave: (t, row) => (near ? 0.007 * Math.sin(t * 44) * soft(0.4, 0, row) : 0) });
+  const arm = sleeve(0.010, 0.006, 0.885);
+  pair(f, 'plaques', n(12, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.33, base: 0.885 });
   hands(f, near);
   // trousers with a golden seam, boots with plaques up to the knee, soft shoes
   f.both((side, bone) => loft(f, 'hide', n(12, 5), (near ? curve(LEG, 9) : [LEG[3], LEG[5], LEG[7]]).filter((r) => r[0] > 0.4).map(([z, w, d, y, shade, x]) => [z, w, d, y, shade, side * x]), { skin: leg(bone), round: 0.46, from: side > 0 ? -0.345 : -0.115 }));
   pair(f, 'plaques', n(12, 5), near ? curve([[0.1, 0.05, 0.056, 0.001, 0.85, 0.084], [0.2, 0.053, 0.059, -0.004, 0.9, 0.085], [0.33, 0.062, 0.07, -0.011, 0.95, 0.086], [0.43, 0.063, 0.07, -0.004, 1, 0.087], [0.485, 0.068, 0.076, 0, 1, 0.087]], 8) : [[0.1, 0.05, 0.056, 0, 0.9, 0.084], [0.33, 0.062, 0.07, -0.011, 1, 0.086], [0.485, 0.068, 0.076, 0, 1, 0.087]], leg, { round: 0.36, base: 0.1 });
-  shoes(f, 'hide', near, 0.115);
+  shoes(f, 'sheath', near, 0.115);
   // the belt: massive plaques around it
-  const belt: Row[] = [[1.0, 0.184, 0.137, -0.003], [1.006, 0.189, 0.142, -0.003], [1.058, 0.187, 0.140, -0.002], [1.064, 0.181, 0.134, -0.002]];
-  loft(f, 'hide', n(24, 8), near ? belt : [belt[1], belt[2]], { skin: spine, square: 2.5 });
+  const belt: Row[] = [[1.0, 0.172, 0.129, -0.003], [1.006, 0.177, 0.134, -0.003], [1.058, 0.174, 0.131, -0.002], [1.064, 0.169, 0.126, -0.002]];
+  loft(f, 'hide', n(24, 8), near ? belt : [belt[1], belt[2]], { skin: spine, square: 2.4 });
   const count = n(14, 0);
   for (let i = 0; i < count; i++) {
     const a = ((i + 0.5) / count) * 2 * Math.PI;
     const [s, c] = [Math.sin(a), Math.cos(a)];
-    const g = (Math.abs(s) ** 2.5 + Math.abs(c) ** 2.5) ** (-1 / 2.5);
-    stud(f, 'gold', [s * g * 0.187, c * g * 0.140 - 0.003, 1.032], unit([s / 0.187, c / 0.140, 0]), [0, 0, 1], [0.026, 0.024, 0.011], spine(1.03));
+    const g = (Math.abs(s) ** 2.4 + Math.abs(c) ** 2.4) ** (-1 / 2.4);
+    stud(f, 'gold', [s * g * 0.175, c * g * 0.132 - 0.003, 1.032], unit([s / 0.175, c / 0.132, 0]), [0, 0, 1], [0.0265, 0.0245, 0.010], spine(1.03), 30);
   }
   // a long sword at the right thigh, a dagger at the left one
   const hung: Skin = { a: BONE.hips };
   const blade = (slot: Slot, a: P, b: P, w: number, h: number, k = near ? 8 : 4) => rod(f, slot, [a, b], () => [w, h], k, hung, { up: [0, 1, 0] });
-  const [mouth, end]: P[] = [[0.222, 0.018, 1.0], [0.243, -0.175, 0.27]];
+  const [mouth, end]: P[] = [[0.214, 0.018, 1.0], [0.238, -0.175, 0.27]];
   const on = (t: number): P => [mix(mouth[0], end[0], t), mix(mouth[1], end[1], t), mix(mouth[2], end[2], t)];
   blade('sheath', mouth, end, 0.011, 0.026);
   blade('gold', on(-0.02), on(0.09), 0.0145, 0.031);
@@ -235,7 +307,7 @@ function golden(f: Figure, near: boolean): void {
     rod(f, 'gold', line([add(on(-0.035), [0, 0.052, -0.006]), add(on(-0.035), [0, 0, 0.008]), add(on(-0.035), [0, -0.05, -0.02])], 5), (t) => [0.013, 0.006 + 0.008 * Math.sin(t * Math.PI)], 6, hung, { up: [0, 0, 1] });
     rod(f, 'gold', line([add(on(-0.19), [0, 0.042, 0.016]), add(on(-0.19), [0, 0, -0.002]), add(on(-0.19), [0, -0.042, -0.004])], 5), () => [0.011, 0.0075], 6, hung, { up: [0, 0, 1] });
   }
-  const [top, tip]: P[] = [[-0.212, 0.05, 0.985], [-0.222, 0.105, 0.665]];
+  const [top, tip]: P[] = [[-0.206, 0.05, 0.985], [-0.218, 0.105, 0.665]];
   blade('gold', top, tip, 0.011, 0.024);
   if (near) {
     const at = (t: number, y: number): P => [mix(top[0], tip[0], t) - 0.002, mix(top[1], tip[1], t) + y, mix(top[2], tip[2], t)];
@@ -246,78 +318,59 @@ function golden(f: Figure, near: boolean): void {
     rod(f, 'gold', [at(-0.4, 0.034), at(-0.4, -0.034)], () => [0.010, 0.008], 6, hung);
   }
   // a torque of three coils
-  const coils = near ? [0, 1, 2].flatMap((i) => [[1.468 + i * 0.0125, 0.078 - i * 0.003, 0.074 - i * 0.003, -0.008], [1.474 + i * 0.0125, 0.085 - i * 0.003, 0.081 - i * 0.003, -0.008]]) : [[1.465, 0.085, 0.08, -0.008], [1.505, 0.078, 0.074, -0.008]];
-  loft(f, 'gold', n(18, 6), coils, { skin: () => ({ a: BONE.chest, b: BONE.head, w: 0.3 }), square: 2 });
-  face(f, { broad: 0.0015 }, { far: !near, lowest: -0.13, highest: 0.09 });
+  const torque: Row[] = [[1.4435, 0.106, 0.096, -0.004], [1.446, 0.116, 0.104, -0.004], [1.484, 0.096, 0.095, -0.004], [1.4865, 0.087, 0.086, -0.004]];
+  loft(f, 'gold', n(24, 6), near ? torque : [torque[1], torque[2]], { skin: spine, square: 2, base: 1.446, from: 5 });
+  face(f, { broad: 0.0025 }, { far: !near, lowest: -0.13, highest: 0.09 });
 
-  // the hat: a hood around the face, a cone two feet high, a golden rim
-  const height = near ? [1.462, 1.474, 1.482, 1.494, 1.512, 1.535, 1.565, 1.595, 1.622, 1.644, 1.658, 1.668] : [1.462, 1.485, 1.54, 1.61, 1.668];
-  const more = (z: number) => 0.013 + 0.022 * soft(1.51, 1.46, z);
-  const wide = n(20, 8);
+  // ---- the hat: a hood around the face, a cone two feet high, a golden band
+  const hood = hooded({ low: 1.474, high: 1.668, wide: 0.0715, more: 0.012 });
+  const height = near ? [1.455, 1.468, 1.475, 1.4785, 1.487, 1.501, 1.522, 1.548, 1.575, 1.602, 1.626, 1.646, 1.659, 1.6665] : [1.455, 1.48, 1.54, 1.61, 1.666];
+  const wide = n(18, 8);
   f.net(height.map((z) => Array.from({ length: wide + 1 }, (_, i) => {
-    const a = mix(opening(z), 2 * Math.PI - opening(z), i / wide);
-    const p = onHead(z, a, more(z) + 0.004 * hill(a - opening(z), 0, 0.2));
-    return f.vertex([-p[0], p[1], z], 'hide', { a: BONE.head, b: BONE.chest, w: 0.6 * soft(1.5, 1.46, z) }, 0.95, a * 0.09, z);
+    const p = hood.at(z, mix(hood.free(z), 2 * Math.PI - hood.free(z), i / wide));
+    return f.vertex([-p[0], p[1], z], 'hide', { a: BONE.head, b: BONE.chest, w: 0.5 * soft(1.49, 1.455, z) }, 0.95, (i / wide) * 0.5, z);
   })));
-  if (near) for (const side of [1, -1]) {
-    const rim = Array.from({ length: 15 }, (_, i) => {
-      const z = 1.473 + 0.195 * (0.5 - 0.5 * Math.cos((i / 14) * Math.PI));
-      return onHead(z, side * opening(z), more(z) + 0.006);
-    });
-    rod(f, 'gold', rim, () => [0.0065, 0.0055], 5, HEAD, { up: [0, 1, 0] });
-  }
+  if (near) rod(f, 'gold', hood.edge(30, 0.004), () => [0.0062, 0.0055], 5, HEAD, { up: [0, 1, 0], ends: false });
   const cone = curve([[1.652, 0.0905, 0.1065, -0.010], [1.70, 0.0855, 0.1, -0.012], [1.78, 0.071, 0.081, -0.016], [1.92, 0.051, 0.056, -0.022], [2.08, 0.034, 0.036, -0.03], [2.22, 0.019, 0.02, -0.038], [2.31, 0.007, 0.007, -0.044]], n(12, 4));
-  loft(f, 'hide', n(16, 6), cone, { skin: () => HEAD, square: 2, round: 0.5, top: true });
-  const band: Row[] = [[1.655, 0.092, 0.108, -0.010], [1.66, 0.0965, 0.1125, -0.010], [1.688, 0.0945, 0.1095, -0.011], [1.693, 0.088, 0.103, -0.012]];
-  loft(f, 'gold', n(20, 6), near ? band : [band[1], band[2]], { skin: () => HEAD, square: 2 });
-  // on the very tip a small golden ram, in front four arrows with golden feathers, at the sides wings
+  loft(f, 'hide', n(16, 6), cone, { skin: () => HEAD, square: 2, round: 0.52, top: true });
+  const band: Row[] = [[1.654, 0.091, 0.107, -0.010], [1.657, 0.0965, 0.1125, -0.010], [1.691, 0.0940, 0.1090, -0.011], [1.694, 0.088, 0.103, -0.012]];
+  loft(f, 'gold', n(24, 6), near ? band : [band[1], band[2]], { skin: () => HEAD, square: 2, round: 0.609, base: 1.656, from: 20 });
+  // on the very tip a small golden ram
   rod(f, 'gold', near ? line([[0, -0.052, 2.295], [0, -0.044, 2.318], [0, -0.03, 2.335], [0, -0.014, 2.33], [0, -0.004, 2.316]], 7) : [[0, -0.045, 2.28], [0, -0.03, 2.345]], (t) => [0.0055 + 0.004 * hill(t, 0.35, 0.3), 0.006 + 0.004 * hill(t, 0.4, 0.3)], n(6, 4), HEAD, { up: [1, 0, 0] });
   if (near) for (const side of [1, -1]) rod(f, 'gold', line([[side * 0.004, -0.026, 2.337], [side * 0.012, -0.032, 2.352], [side * 0.016, -0.046, 2.35], [side * 0.015, -0.052, 2.335]], 6), (t) => [0.0035 * (1 - 0.6 * t), 0.0035 * (1 - 0.6 * t)], 4, HEAD, { up: [1, 0, 0] });
-  for (const [x, lean, high] of [[0.016, 0.010, 2.17], [-0.016, -0.010, 2.17], [0.045, 0.030, 2.08], [-0.045, -0.030, 2.08]]) {
-    const at = (t: number): P => [x + lean * t, mix(0.108, 0.052, t) + 0.016 * Math.sin(t * Math.PI), mix(1.69, high, t)];
-    // a shaft, feathers on both sides of it, a sharp tip
-    rod(f, 'gold', Array.from({ length: n(9, 3) }, (_, i) => at(i / n(8, 2))), (t) => [0.004 + 0.0115 * soft(0.12, 0.5, t) * soft(1.0, 0.8, t), 0.0032 * (1 - 0.7 * t)], 4, HEAD, { up: [0, 1, 0] });
-  }
+  // golden leaves stand around the cone like flames, in front of them four arrows
+  const felt = over(cone, 2);
+  /** so far to the side of its front, so many metres off it */
+  const beside = (t: number, z: number, off: number): P => {
+    const { p, out } = felt(0.5 + t, lies(cone, z));
+    return add(p, [out[0], out[1], 0], off);
+  };
+  const flame = (t: number) => 0.0015 + 0.0125 * soft(-0.3, 0.45, t) * soft(1.0, 0.45, t);
+  const stands = (t: number, low: number, high: number, leans: number, many: number, k = 1): void => {
+    const { out } = felt(0.5 + t, 0.1);
+    leaf(f, Array.from({ length: many }, (_, i) => beside(t, mix(low, high, i / (many - 1)), 0.006 + leans * (i / (many - 1)) ** 2)), (s) => flame(s) * k, [out[0], out[1], 0], HEAD);
+  };
   for (const side of [1, -1]) {
-    for (const [i, [up, out]] of ([[0.15, 0.052], [0.115, 0.066], [0.075, 0.072]] as const).entries()) {
-      if (!near && i !== 0) continue;
-      const path = line([[side * 0.078, 0.058 - i * 0.012, 1.688], [side * (0.090 + out * 0.35), 0.056 - i * 0.02, 1.688 + up * 0.35], [side * (0.090 + out * 0.8), 0.044 - i * 0.026, 1.688 + up * 0.75], [side * (0.082 + out), 0.03 - i * 0.03, 1.692 + up]], n(6, 3));
-      rod(f, 'gold', path, (t) => [0.0125 * soft(-0.25, 0.4, t) * soft(1.02, 0.55, t) + 0.001, 0.0025], 4, HEAD, { up: [side, 0.4, 0] });
+    for (const [t, high] of [[0.028, 2.17], [0.088, 2.08]]) {
+      const from_ = high - 0.13;
+      if (near) rod(f, 'gold', [beside(side * t, 1.69, 0.010), beside(side * t, mix(1.69, from_, 0.5), 0.010), beside(side * t, from_ + 0.01, 0.009)], () => [0.0033, 0.0033], 4, HEAD, { up: [0, 1, 0] });
+      stands(side * t, near ? from_ : 1.69, high, 0.004, n(6, 3), n(0.95, 1.2));
     }
+    const leaves = [[0.140, 1.935, 0.012], [0.185, 2.0, 0.026], [0.232, 1.925, 0.040], [0.280, 1.985, 0.040], [0.335, 1.90, 0.030], [0.400, 1.95, 0.020]] as const;
+    for (const [t, high, leans] of near ? leaves : [leaves[1], leaves[3]]) stands(side * t, 1.688, high, leans, n(6, 3), n(1.05, 1.7));
     if (!near) continue;
     // a winged horse with the horns of a ram looks to each side
-    rod(f, 'gold', line([[side * 0.006, 0.108, 1.682], [side * 0.014, 0.119, 1.712], [side * 0.030, 0.124, 1.738], [side * 0.046, 0.122, 1.742], [side * 0.060, 0.118, 1.728], [side * 0.068, 0.115, 1.716]], 9), (t) => [mix(0.012, 0.0055, t) + 0.003 * hill(t, 0.62, 0.12), mix(0.0135, 0.006, t) + 0.004 * hill(t, 0.62, 0.14)], 6, HEAD, { up: [0, 1, 0] });
-    rod(f, 'gold', line([[side * 0.040, 0.124, 1.748], [side * 0.034, 0.126, 1.768], [side * 0.016, 0.125, 1.776], [side * 0.004, 0.122, 1.764], [side * 0.010, 0.120, 1.750]], 9), (t) => [0.0048 * (1.1 - t * 0.8), 0.0048 * (1.1 - t * 0.8)], 5, HEAD, { up: [0, 1, 0] });
-    rod(f, 'gold', line([[side * 0.020, 0.112, 1.690], [side * 0.040, 0.118, 1.700], [side * 0.052, 0.116, 1.688]], 4), (t) => [0.005 * (1.1 - 0.7 * t), 0.005 * (1.1 - 0.7 * t)], 4, HEAD, { up: [0, 1, 0] });
+    rod(f, 'gold', line([[side * 0.004, 0.104, 1.684], [side * 0.012, 0.116, 1.708], [side * 0.023, 0.123, 1.730], [side * 0.030, 0.124, 1.742]], 6), (t) => [mix(0.0105, 0.0055, t), mix(0.0150, 0.0085, t)], 6, HEAD, { up: [0, 1, 0] });
+    leaf(f, line([[side * -0.006, 0.112, 1.692], [side * 0.004, 0.120, 1.716], [side * 0.017, 0.126, 1.740], [side * 0.026, 0.127, 1.754]], 5), (t) => 0.0042 * (1.15 - t), [0, 1, 0], HEAD);
+    rod(f, 'gold', line([[side * 0.022, 0.124, 1.748], [side * 0.036, 0.125, 1.744], [side * 0.052, 0.122, 1.731], [side * 0.063, 0.119, 1.721]], 6), (t) => [0.0062 - 0.0022 * soft(0, 0.6, t) + 0.0008 * hill(t, 0.92, 0.12), 0.0105 - 0.0048 * soft(0.1, 0.7, t) + 0.0012 * hill(t, 0.92, 0.12)], 6, HEAD, { up: [0, 0, 1] });
+    rod(f, 'gold', [[side * 0.028, 0.125, 1.755], [side * 0.031, 0.124, 1.769]], (t) => [0.0042 * (1.1 - t), 0.003 * (1.1 - t)], 4, HEAD, { up: [0, 1, 0] });
+    rod(f, 'gold', line([[side * 0.026, 0.126, 1.755], [side * 0.022, 0.129, 1.775], [side * 0.006, 0.129, 1.786], [side * -0.008, 0.126, 1.776], [side * -0.004, 0.123, 1.762]], 9), (t) => [0.0046 * (1.1 - t * 0.8), 0.0046 * (1.1 - t * 0.8)], 5, HEAD, { up: [0, 1, 0] });
+    leaf(f, line([[side * 0.012, 0.114, 1.700], [side * 0.034, 0.121, 1.708], [side * 0.056, 0.119, 1.700]], 4), (t) => 0.0065 * (1.05 - t), [0, 1, 0.2], HEAD);
   }
 }
 
 // ------------------------------------------------------------ the yeti
 
-type Skin3 = (t: number, v: number) => { p: P; out: P };
-/** Where the surface of a loft is, by the part of the way around and up, and which way it looks. */
-const over = (rows: readonly Row[], square = 2.3): Skin3 => {
-  const at = (t: number, v: number): P => {
-    const k = clamp(v) * (rows.length - 1);
-    const i = Math.min(Math.floor(k), rows.length - 2);
-    const [z, w, d, y = 0, , x = 0] = rows[i].map((q, j) => mix(q, rows[i + 1][j], k - i));
-    const a = -Math.PI / 2 - t * 2 * Math.PI;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const g = (Math.abs(c) ** square + Math.abs(s) ** square) ** (-1 / square);
-    return [x + c * g * w, y + s * g * d, z];
-  };
-  return (t, v) => {
-    const p = at(t, v);
-    const up = add(at(t, Math.min(v + 0.02, 1)), at(t, Math.max(v - 0.02, 0)), -1);
-    return { p, out: unit(cross(up, add(at(t + 0.01, v), at(t - 0.01, v), -1))) };
-  };
-};
-/** Which part of the way up such a surface a height is. */
-const lies = (rows: readonly Row[], z: number): number => {
-  let i = 1;
-  while (i < rows.length - 1 && rows[i][0] < z) i++;
-  return (i - 1 + clamp((z - rows[i - 1][0]) / (rows[i][0] - rows[i - 1][0]))) / (rows.length - 1);
-};
 interface Fur {
   rows: number;
   around: number;
@@ -451,79 +504,73 @@ const from = (edge: readonly P[]) => {
   };
 };
 
+/** Her shoulders are narrower than ours by so many metres. */
+const SMALL = -0.016;
 function apa(f: Figure, near: boolean): void {
   const n = (a: number, b: number) => (near ? a : b);
   const dice = diceOf(5);
   // ---- a long light dress with two flounces, wide sleeves that end in one
-  const folds = (deep: number, many: number, from_ = 0) => (t: number, row: number) => (near ? deep * Math.sin(t * 2 * Math.PI * many + 0.7 * Math.sin(t * 31) + from_) * soft(1, 0.1, row) : 0);
-  loft(f, 'gown', n(44, 9), near ? curve([[0.075, 0.300, 0.262, 0, 0.7], [0.16, 0.282, 0.246, 0, 0.85], [0.26, 0.262, 0.228, 0, 0.9], [0.345, 0.236, 0.204, 0, 0.6]], 5) : [[0.075, 0.300, 0.262, 0, 0.8], [0.345, 0.24, 0.21, 0, 0.8]], { skin: below, round: 1.7, square: 2.1, wave: folds(0.016, 9) });
-  loft(f, 'gown', n(36, 8), near ? curve([[0.325, 0.264, 0.231, 0, 0.8], [0.42, 0.251, 0.217, 0, 0.9], [0.55, 0.234, 0.2, 0, 0.8], [0.70, 0.206, 0.172, 0, 0.6]], 5) : [[0.325, 0.264, 0.231, 0, 0.9], [0.70, 0.206, 0.172, 0, 0.7]], { skin: below, round: 1.5, square: 2.1, wave: folds(0.011, 7, 1) });
-  const arm = sleeve(0.026, 0.018, 0.955);
-  pair(f, 'gown', n(12, 5), near ? curve(arm, 9) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.36, wave: (t, row) => (near ? 0.004 * Math.sin(t * 38 + row * 3) : 0) });
-  if (near) pair(f, 'gown', 20, [[0.888, 0.071, 0.073, 0.024, 0.75, 0.243], [0.925, 0.060, 0.062, 0.021, 0.9, 0.241], [0.965, 0.044, 0.047, 0.017, 0.7, 0.239]], armSkin, { round: 0.45, wave: folds(0.006, 9) });
-  hands(f, near);
+  const folds = (deep: number, many: number, from_ = 0) => (t: number, row: number) => (near ? deep * Math.sin(t * 2 * Math.PI * many + from_) * soft(1.1, 0, row) : 0);
+  loft(f, 'gown', n(44, 9), near ? curve([[0.075, 0.292, 0.256, 0, 0.75], [0.16, 0.276, 0.240, 0, 0.9], [0.26, 0.258, 0.224, 0, 0.9], [0.345, 0.232, 0.200, 0, 0.45]], 5) : [[0.075, 0.292, 0.256, 0, 0.8], [0.345, 0.236, 0.206, 0, 0.8]], { skin: below, round: 1.7, square: 2.1, wave: folds(0.014, 11) });
+  loft(f, 'gown', n(40, 8), near ? curve([[0.325, 0.262, 0.228, 0, 0.85], [0.42, 0.248, 0.214, 0, 0.95], [0.55, 0.230, 0.196, 0, 0.85], [0.70, 0.200, 0.166, 0, 0.5]], 5) : [[0.325, 0.262, 0.228, 0, 0.9], [0.70, 0.206, 0.172, 0, 0.7]], { skin: below, round: 1.5, square: 2.1, wave: folds(0.010, 10, 1) });
+  const arm = sleeve(0.030, 0.014, 0.885).map(([z, w, d, y, s, x], i) => [z, w + (i ? 0 : 0.007), d + (i ? 0 : 0.007), y, s, x + SMALL]);
+  pair(f, 'gown', n(14, 5), near ? curve(arm, 11) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.371, base: 0.885, from: 5, wave: (t, row) => (near ? 0.004 * Math.sin(t * 25 + row * 9) * soft(1, 0.7, row) : 0) });
+  hands(f, near, SMALL);
   shoes(f, 'boot', near, 0.115);
   // ---- the kamzol: velvet, no sleeves, silver buttons
-  const kamzol: Row[] = [[KAMZOL.hem, 0.254, 0.216, 0, 0.75], [0.75, 0.243, 0.204, 0, 0.95], [0.90, 0.222, 0.180, 0], [1.02, 0.200, 0.158, 0.003], [1.12, 0.196, 0.156, 0.010], [1.235, 0.206, 0.165, 0.016], [1.33, 0.209, 0.148, 0.008], [1.40, 0.200, 0.118, -0.002], [1.445, 0.150, 0.092, -0.010], [1.475, 0.085, 0.076, -0.010]];
-  loft(f, 'kamzol', n(30, 8), near ? curve(kamzol, 15) : [kamzol[0], kamzol[3], kamzol[5], kamzol[7], kamzol[9]], { skin: below, square: 2.35, round: KAMZOL.round, base: KAMZOL.hem, wave: (t, row) => (near ? 0.006 * Math.sin(t * 50) * soft(0.35, 0, row) : 0) });
+  const kamzol: Row[] = [[KAMZOL.hem, 0.250, 0.212, 0, 0.75], [0.75, 0.238, 0.200, 0, 0.95], [0.90, 0.217, 0.177, 0], [1.02, 0.197, 0.158, 0.003], [1.12, 0.192, 0.156, 0.010], [1.235, 0.198, 0.163, 0.016], [1.33, 0.198, 0.146, 0.008], [1.39, 0.184, 0.118, -0.002], [1.42, 0.150, 0.096, -0.008]];
+  loft(f, 'kamzol', n(28, 8), near ? curve(kamzol, 12) : [kamzol[0], kamzol[3], kamzol[5], kamzol[8]], { skin: below, square: 2.35, round: KAMZOL.round, base: KAMZOL.hem, wave: (t, row) => (near ? 0.006 * Math.sin(t * 50) * soft(0.35, 0, row) : 0) });
   if (near) for (let i = 0; i < 4; i++) {
     const z = 0.80 + i * 0.085;
-    const y = 0.19 - 0.05 * soft(0.75, 1.05, z);
+    const y = 0.186 - 0.045 * soft(0.75, 1.05, z);
     rod(f, 'silver', [[0, y - 0.006, z], [0, y + 0.007, z], [0, y + 0.0125, z]], (t) => [0.0165 * (1 - 0.6 * t * t), 0.0165 * (1 - 0.6 * t * t)], 8, below(z));
   }
-  // ---- the kimeshek: a hood that frames the face, a cape over chest and shoulders, a turban wound on top
-  face(f, { broad: 0.003, old: 1, smile: 0.8 }, { far: !near, lowest: -0.13, highest: 0.09 });
-  const free = (z: number) => (z > 1.60 ? 0.92 * Math.sqrt(clamp((1.660 - z) / 0.060)) : z > 1.54 ? 0.92 : 0.92 * Math.sqrt(clamp((z - 1.487) / 0.053)));
-  const more = (z: number) => 0.011 + 0.020 * soft(1.53, 1.47, z);
-  const edge = [1, -1].flatMap((side) => {
-    const half_ = Array.from({ length: 13 }, (_, i) => {
-      const z = 1.488 + 0.171 * (0.5 - 0.5 * Math.cos((i / 12) * Math.PI));
-      return onHead(z, side * free(z), more(z) + 0.004);
-    });
-    return side > 0 ? half_ : half_.reverse();
-  });
-  const near_ = from(edge);
+  // ---- the kimeshek: a hood that frames the face, a cape over chest and shoulders, a low turban wound on top
+  face(f, { broad: 0.004, old: 1, smile: 0.8 }, { far: !near, lowest: -0.13, highest: 0.09 });
+  const hood = hooded({ low: 1.480, high: 1.662, wide: 0.0675, more: 0.010, flare: 0.022 });
+  const near_ = from(hood.edge(26, 0.004));
+  /** the neck gives way little by little between the head and the shoulders */
+  const throat = (z: number): Skin => ({ a: BONE.head, b: BONE.chest, w: soft(1.51, 1.44, z) });
   const wide = n(24, 8);
-  f.net((near ? [1.470, 1.480, 1.488, 1.498, 1.512, 1.532, 1.558, 1.588, 1.615, 1.637, 1.651, 1.661, 1.69] : [1.47, 1.49, 1.54, 1.61, 1.66]).map((z) => Array.from({ length: wide + 1 }, (_, i) => {
+  f.net((near ? [1.460, 1.471, 1.480, 1.484, 1.493, 1.508, 1.530, 1.557, 1.587, 1.614, 1.636, 1.651, 1.661, 1.69] : [1.46, 1.485, 1.54, 1.61, 1.66]).map((z) => Array.from({ length: wide + 1 }, (_, i) => {
     // more columns near the face, where the thread is
     const t = i / wide;
-    const a = mix(free(z), 2 * Math.PI - free(z), t - 0.10 * Math.sin(t * 2 * Math.PI));
-    const p = onHead(z, a, more(z) + 0.005 * hill(Math.min(a - free(z), 2 * Math.PI - free(z) - a), 0, 0.14));
+    const a = mix(hood.free(z), 2 * Math.PI - hood.free(z), t - 0.10 * Math.sin(t * 2 * Math.PI));
+    const p = hood.at(z, a, 0.005 * hill(Math.min(a - hood.free(z), 2 * Math.PI - hood.free(z) - a), 0, 0.14));
     const q: P = [-p[0], p[1], z];
     const [u, v] = near ? near_(q) : [0, 1];
-    return f.vertex(q, 'linen', { a: BONE.head, b: BONE.chest, w: 0.5 * soft(1.52, 1.47, z) }, 0.95, u, v);
+    return f.vertex(q, 'linen', throat(z), 0.95, u, v);
   })));
-  const cross_: Row[] = [[0.94, 0.236, 0.196, -0.006], [1.06, 0.238, 0.196, 0.0], [1.18, 0.252, 0.194, 0.006], [1.29, 0.266, 0.180, 0.004], [1.365, 0.258, 0.156, 0], [1.415, 0.218, 0.132, -0.004], [1.455, 0.150, 0.108, -0.006], [1.485, 0.095, 0.090, -0.006], [1.51, 0.074, 0.084, -0.006]];
-  const drape = over(cross_, 2.2);
-  const tall = n(9, 4);
-  const round = n(32, 8);
+  const cape: Row[] = [[0.94, 0.232, 0.196, -0.006], [1.06, 0.234, 0.196, 0.0], [1.18, 0.246, 0.194, 0.006], [1.29, 0.254, 0.180, 0.004], [1.365, 0.242, 0.156, 0], [1.415, 0.204, 0.132, -0.004], [1.455, 0.142, 0.110, -0.006], [1.485, 0.098, 0.098, -0.006], [1.51, 0.074, 0.086, -0.006]];
+  const drape = over(cape, 2.2);
+  const [tall, round] = [n(8, 4), n(28, 8)];
   // it hangs down to a rounded tip on the breast, and to a longer one on the back
-  const hem = (t: number) => 1.265 - 0.125 * hill(t, 0.5, 0.115) - 0.24 * (hill(t, 0, 0.16) + hill(t, 1, 0.16));
+  const edge = (t: number) => 1.265 - 0.125 * hill(t, 0.5, 0.115) - 0.24 * (hill(t, 0, 0.16) + hill(t, 1, 0.16));
   f.net(Array.from({ length: tall }, (_, j) => Array.from({ length: round + 1 }, (_, i) => {
     const t = i / round;
-    const z = mix(hem(t), 1.508, (j / (tall - 1)) ** 0.85);
-    const { p, out } = drape(t, lies(cross_, z));
-    const fold = near ? 0.0045 * Math.sin(t * 2 * Math.PI * 9 + z * 12) * soft(1.47, 1.30, z) : 0;
-    return f.vertex(add(p, out, fold), 'linen', { a: BONE.chest, b: BONE.head, w: 0.55 * soft(1.45, 1.5, z) }, 0.95 + fold * 30, t * 1.35, (z - hem(t)) * 1.06);
+    const z = mix(edge(t), 1.494 - 0.022 * hill(t, 0.5, 0.10), (j / (tall - 1)) ** 0.85);
+    const { p, out } = drape(t, lies(cape, z));
+    const fold = near ? 0.0055 * Math.sin(t * 2 * Math.PI * 7) * soft(1.45, 1.28, z) : 0;
+    // its upper edge lies close to the hood
+    const close = hood.at(z, (2 * t + 1) * Math.PI, 0.0075);
+    const at = add(p, out, fold).map((v, k) => mix(v, close[k], soft(1.435, 1.482, z))) as unknown as P;
+    return f.vertex(at, 'linen', throat(z), clamp(0.92 + fold * 14), t * 1.35, (z - edge(t)) * 1.06);
   })));
-  const turban: Row[] = near ? curve([[1.648, 0.086, 0.104, -0.010, 0.7], [1.660, 0.108, 0.126, -0.011, 0.95], [1.682, 0.115, 0.133, -0.012, 1], [1.703, 0.108, 0.126, -0.013, 0.72], [1.722, 0.116, 0.133, -0.015, 1], [1.742, 0.112, 0.128, -0.016, 0.72], [1.762, 0.110, 0.124, -0.018, 1], [1.782, 0.092, 0.104, -0.02, 0.9], [1.794, 0.055, 0.062, -0.02, 0.8]], 14) : [[1.65, 0.105, 0.12, -0.01], [1.70, 0.115, 0.13, -0.012], [1.765, 0.108, 0.122, -0.018], [1.79, 0.06, 0.07, -0.02]];
-  loft(f, 'linen', n(24, 7), turban, { skin: () => HEAD, square: 2, base: -2, top: true, wave: (t, row) => (near ? 0.0035 * Math.sin(t * 2 * Math.PI * 7 + row * 9) : 0) });
+  const turban: Row[] = near ? curve([[1.642, 0.088, 0.106, -0.010, 0.6], [1.655, 0.108, 0.126, -0.011, 0.9], [1.685, 0.117, 0.136, -0.013, 1], [1.715, 0.113, 0.131, -0.016, 1], [1.742, 0.096, 0.111, -0.020, 1], [1.758, 0.066, 0.077, -0.022, 1], [1.765, 0.030, 0.036, -0.022, 1]], 10) : [[1.645, 0.105, 0.12, -0.01], [1.69, 0.116, 0.135, -0.012], [1.735, 0.10, 0.116, -0.018], [1.76, 0.05, 0.06, -0.02]];
+  loft(f, 'linen', n(24, 7), turban, { skin: () => HEAD, square: 2, base: -2, top: true });
   // ---- a dish as wide as the shoulders, and what she has baked since five in the morning
   const held: Skin = { a: BONE.hang };
   const [gy, gz] = [HAND.grip[1], HAND.grip[2]];
-  loft(f, 'wood', n(28, 9), near ? [[gz - 0.046, 0.115, 0.115, gy, 0.5], [gz - 0.040, 0.150, 0.150, gy, 0.8], [gz - 0.012, 0.193, 0.193, gy], [gz + 0.014, 0.212, 0.212, gy], [gz + 0.018, 0.209, 0.209, gy], [gz + 0.013, 0.198, 0.198, gy, 0.9], [gz - 0.008, 0.176, 0.176, gy, 0.6]] : [[gz - 0.046, 0.115, 0.115, gy, 0.6], [gz + 0.016, 0.212, 0.212, gy], [gz, 0.17, 0.17, gy, 0.7]], { skin: () => held, square: 2, foot: true, top: true, round: 1.3, base: gz - 0.036, from: 10 });
-  for (const [many, r, z] of near ? [[11, 0.150, 0.012], [7, 0.088, 0.026], [4, 0.088, 0.054], [1, 0.0, 0.040], [3, 0.036, 0.080]] : [[5, 0.12, 0.018], [1, 0, 0.05]]) {
+  loft(f, 'wood', n(26, 9), near ? [[gz - 0.046, 0.115, 0.115, gy, 0.5], [gz - 0.040, 0.150, 0.150, gy, 0.8], [gz - 0.012, 0.187, 0.187, gy], [gz + 0.014, 0.205, 0.205, gy], [gz + 0.018, 0.202, 0.202, gy], [gz + 0.013, 0.192, 0.192, gy, 0.9], [gz - 0.004, 0.172, 0.172, gy, 0.55]] : [[gz - 0.046, 0.115, 0.115, gy, 0.6], [gz + 0.016, 0.205, 0.205, gy], [gz, 0.17, 0.17, gy, 0.7]], { skin: () => held, square: 2, foot: true, top: true, round: 1.3, base: gz - 0.036, from: 10 });
+  for (const [many, r, z] of near ? [[15, 0.153, 0.012], [10, 0.100, 0.024], [4, 0.042, 0.032], [9, 0.112, 0.050], [5, 0.056, 0.066], [2, 0.018, 0.094]] : [[6, 0.115, 0.022], [1, 0, 0.055]]) {
     for (let i = 0; i < many; i++) {
-      const a = ((i + 0.6 * dice()) / many) * 2 * Math.PI;
-      const [x, y, h, s] = [Math.sin(a) * r, Math.cos(a) * r + gy, gz + z + 0.006 * dice(), (near ? 0.031 : 0.07) * (0.88 + 0.28 * dice())];
-      const skew = (dice() - 0.5) * 0.012;
-      loft(f, 'dough', n(7, 5), (near ? [[-0.55, 0.62, 0.5], [-0.15, 1, 0.8], [0.3, 0.97, 1], [0.66, 0.6, 1]] : [[-0.5, 0.7, 0.7], [0.4, 0.9, 1]]).map(([v, k, shade]) => [h + v * s * 1.05, s * k, s * k * 1.12, y + skew * v, shade, x]), { skin: () => held, square: 2.5, top: true, foot: near, round: 0.2, base: h - i * 0.07, from: dice() * 3 });
+      const a = ((i + 0.5 * dice()) / many) * 2 * Math.PI;
+      const [x, y, h, s] = [Math.sin(a) * r, Math.cos(a) * r + gy, gz + z + 0.007 * dice(), (near ? 0.0315 : 0.068) * (0.86 + 0.28 * dice())];
+      const [skew, long] = [(dice() - 0.5) * 0.014, 1 + 0.22 * dice()];
+      loft(f, 'dough', n(7, 5), (near ? [[-0.40, 0.84, 0.55], [0.12, 1, 0.9], [0.62, 0.66, 1]] : [[-0.5, 0.7, 0.7], [0.4, 0.9, 1]]).map(([v, k, shade]) => [h + v * s, s * k * long, s * k, y + skew * v, shade, x]), { skin: () => held, square: 2.3, top: true, round: 0.2, base: h - i * 0.07, from: dice() * 3 });
     }
   }
 }
-
-/** A row of hair around the back of a head, so many metres outside of it. */
-const hair = (z: number, more: number): Row => [z, skull(z)[1] + more, (skull(z)[2] + skull(z)[3]) / 2 + more, (skull(z)[2] - skull(z)[3]) / 2 - 0.004];
 
 // ------------------------------------------------------------ Aldar Kose, who outwits every rich man of the steppe
 
@@ -546,8 +593,15 @@ function aldar(f: Figure, near: boolean): void {
   loft(f, 'top', n(14, 6), [[1.40, 0.10, 0.108, -0.006, 0.8], [1.47, 0.078, 0.076, -0.008, 0.8], [1.492, 0.070, 0.070, -0.008, 0.9], [1.496, 0.062, 0.062, -0.008, 0.6]], { skin: () => ({ a: BONE.chest, b: BONE.head, w: 0.3 }), square: 2 });
   face(f, { broad: 0.0035, smile: 1 }, { back: true, far: !near });
   if (near) ears(f);
-  // short black hair under the hat
-  if (near) loft(f, 'hair', 14, [hair(1.525, 0.002), hair(1.545, 0.009), hair(1.60, 0.011), hair(1.66, 0.009)], { skin: () => HEAD, square: 2.2, arc: [-0.255, 0.255] });
+  // short black hair under the hat, before the ears and behind them
+  if (near) f.net([1.522, 1.532, 1.555, 1.580, 1.596, 1.606, 1.630, 1.662].map((z) => {
+    const free = z < 1.59 ? 1.98 : z < 1.60 ? 1.42 : 1.22;
+    return Array.from({ length: 19 }, (_, i) => {
+      const t = i / 18;
+      const p = onHead(z, mix(free, 2 * Math.PI - free, t), (z < 1.53 ? 0.002 : 0.010) * Math.sqrt(Math.sin(Math.PI * t)) + 0.0015);
+      return f.vertex([-p[0], p[1], z], 'hair', HEAD, 0.9, t * 0.35, z);
+    });
+  }));
   // ---- the hat: tall white felt in four gores, the brim split at the sides and turned up, dark horns on it
   const crown: Row[] = [[1.640, 0.0850, 0.1020, -0.008, 0.7], [1.655, 0.0880, 0.1060, -0.008], [1.70, 0.0900, 0.1080, -0.009], [1.75, 0.0860, 0.1020, -0.010], [1.80, 0.0730, 0.0860, -0.011], [1.845, 0.0520, 0.0610, -0.012], [1.876, 0.0280, 0.0320, -0.012], [1.892, 0.0110, 0.0120, -0.012]];
   loft(f, 'felt', n(24, 7), near ? curve(crown, 12) : [crown[0], crown[2], crown[4], crown[6]], { skin: () => HEAD, square: 2, round: 0.62, base: -1, top: true, wave: (t, row) => (near ? 0.0035 * Math.abs(Math.sin(t * 4 * Math.PI)) * soft(0.1, 0.4, row) * soft(1.1, 0.7, row) : 0) });
@@ -626,18 +680,18 @@ function cosmonaut(f: Figure, near: boolean): void {
     const folds = Array.from({ length: many * 4 + 1 }, (_, i) => at(rows, low + i * 0.0125, [0.0065, 0, -0.0075, 0][i % 4], [1, 0.9, 0.6, 0.9][i % 4]));
     return [...rows.filter((r) => r[0] < low - 0.008), ...folds, ...rows.filter((r) => r[0] > high + 0.008)];
   };
-  const torso = curve([[0.765, 0.150, 0.130, -0.006, 0.55], [0.81, 0.208, 0.170, -0.005, 0.8], [0.88, 0.226, 0.186, -0.004], [0.97, 0.226, 0.184, -0.002], [1.07, 0.222, 0.180, 0.002], [1.17, 0.234, 0.186, 0.006], [1.27, 0.248, 0.190, 0.006], [1.36, 0.248, 0.178, 0], [1.42, 0.214, 0.156, -0.004], [1.462, 0.160, 0.138, -0.004]], 12).map((r) => (r[4] === undefined ? [...r, 1] : r));
+  const torso = curve([[0.765, 0.150, 0.130, -0.006, 0.55], [0.81, 0.208, 0.170, -0.005, 0.8], [0.88, 0.226, 0.186, -0.004], [0.97, 0.226, 0.184, -0.002], [1.07, 0.222, 0.180, 0.002], [1.17, 0.234, 0.186, 0.006], [1.27, 0.248, 0.190, 0.006], [1.36, 0.248, 0.178, 0], [1.42, 0.214, 0.156, -0.004], [1.462, 0.160, 0.138, -0.004]], 12);
   loft(f, 'suit', n(22, 7), rings(torso, 0.985, 2), { skin: spine, square: 2.4, round: 1.2, from: -0.6 });
   const arm: Row[] = [[0.905, 0.044, 0.047, 0.022, 1, 0.24], [0.99, 0.058, 0.062, 0.016, 1, 0.236], [1.08, 0.063, 0.068, 0.006, 1, 0.23], [1.16, 0.066, 0.072, 0.001, 1, 0.224], [1.25, 0.070, 0.079, 0, 1, 0.214], [1.33, 0.071, 0.084, -0.002, 1, 0.198], [1.39, 0.058, 0.074, -0.004, 1, 0.176], [1.435, 0.030, 0.046, -0.006, 1, 0.144]].map(([z, w, d, y, s, x]) => [z, w, d, y, s, x + SUITED]);
-  pair(f, 'suit', n(12, 5), rings(arm, 1.055, 3), armSkin, { round: 0.42, from: -0.105 });
-  const legs: Row[] = [[0.115, 0.072, 0.080, 0, 0.9, 0.092], [0.22, 0.078, 0.086, -0.004, 1, 0.093], [0.34, 0.084, 0.093, -0.008, 1, 0.095], [0.46, 0.086, 0.094, 0, 1, 0.096], [0.58, 0.091, 0.100, 0.003, 1, 0.097], [0.72, 0.103, 0.114, -0.002, 0.95, 0.1], [0.84, 0.110, 0.128, -0.006, 0.75, 0.098], [0.93, 0.104, 0.124, -0.008, 0.6, 0.09]];
+  pair(f, 'suit', n(12, 5), rings(arm, 1.055, 3), armSkin, { round: 0.42, from: -0.105, top: true });
+  const legs: Row[] = [[0.090, 0.074, 0.084, 0.002, 0.8, 0.091], [0.13, 0.072, 0.081, 0, 0.95, 0.092], [0.22, 0.078, 0.086, -0.004, 1, 0.093], [0.34, 0.084, 0.093, -0.008, 1, 0.095], [0.46, 0.086, 0.094, 0, 1, 0.096], [0.58, 0.091, 0.100, 0.003, 1, 0.097], [0.72, 0.103, 0.114, -0.002, 0.95, 0.1], [0.84, 0.110, 0.128, -0.006, 0.75, 0.098], [0.93, 0.104, 0.124, -0.008, 0.6, 0.09]];
   pair(f, 'suit', n(12, 5), rings(legs, 0.41, 3), leg, { round: 0.55, from: -0.1375 });
   // bands, belt, boots, gloves
   const band = (rows: Row[], z: number, high: number, more = 0.005): Row[] => (near ? [at(rows, z, 0), at(rows, z + 0.004, more), at(rows, z + high - 0.004, more), at(rows, z + high, 0)] : [at(rows, z, more), at(rows, z + high, more)]);
   for (const [z, high] of [[1.262, 0.032], [0.945, 0.022]]) pair(f, 'trim', n(12, 5), band(arm, z, high), armSkin);
   for (const [z, high] of [[0.70, 0.034], [0.30, 0.024]]) pair(f, 'trim', n(12, 5), band(legs, z, high), leg);
   loft(f, 'trim', n(22, 7), band(torso, 0.935, 0.036, 0.007), { skin: spine, square: 2.4 });
-  shoes(f, 'suit', near, 0.135, 1.28);
+  shoes(f, 'suit', near, 0.098, 1.28);
   f.both((side, bone) => {
     const foot: Skin = { a: bone(BONE.foot) };
     const sole = (y: number, w: number): Vertex[] => [[1, 0], [1, 0.024], [-1, 0.024], [-1, 0]].map(([k, z]) => f.vertex([side * 0.083 + k * w, y, z - 0.003], 'rubber', foot, 0.9));
@@ -660,7 +714,15 @@ function cosmonaut(f: Figure, near: boolean): void {
   loft(f, 'suit', n(22, 8), [[1.478, 0.132, 0.130, 0.004, 0.7], [1.494, 0.128, 0.127, 0.006, 0.8], ...steps(-0.72, 1.5, n(10, 4)).map(shell)], { skin: () => HEAD, square: 2, top: true, round: 3, from: 3 });
   const glass = ball(0.1655, 1.0);
   const [low, high, wide] = [-0.62, 0.70, 0.205];
-  loft(f, 'visor', n(18, 6), steps(low, high, n(10, 4)).map(glass), { skin: () => HEAD, square: 2, arc: [0.5 - wide, 0.5 + wide] });
+  const across = n(16, 6);
+  f.net((near ? [-0.995, -0.96, -0.88, -0.7, -0.35, 0, 0.35, 0.7, 0.88, 0.96, 0.995] : [-0.98, -0.6, 0.6, 0.98]).map((s) => {
+    const [z, w, , y] = glass(mix(low, high, 0.5 + 0.5 * s));
+    const turn = wide * 2 * Math.PI * (1 - s ** 4) ** 0.25;
+    return Array.from({ length: across + 1 }, (_, i) => {
+      const a = mix(turn, -turn, i / across);
+      return f.vertex([Math.sin(a) * w, y + Math.cos(a) * w * 1.03, z], 'visor', HEAD);
+    });
+  }));
   const rim = Array.from({ length: n(25, 9) }, (_, i): P => {
     // a rounded frame: across, up, across, down
     const a = (i / n(24, 8)) * 2 * Math.PI;
@@ -680,12 +742,21 @@ function cosmonaut(f: Figure, near: boolean): void {
   if (near) loft(f, 'trim', 18, [[1.285, 0.187, 0.107, -0.294], [1.289, 0.191, 0.111, -0.294], [1.311, 0.190, 0.110, -0.293], [1.315, 0.185, 0.105, -0.293]], { skin: () => back, square: 6 });
   if (near) loft(f, 'hose', 12, [[1.10, 0.078, 0.034, 0.206, 0.8], [1.112, 0.088, 0.044, 0.206], [1.225, 0.088, 0.044, 0.208], [1.237, 0.078, 0.034, 0.206]], { skin: spine, square: 6, top: true, foot: true, base: -9.004 });
   if (!near) return;
+  const chest = over(torso, 2.4);
   for (const [i, x] of [-0.052, -0.018, 0.018, 0.052].entries()) rod(f, i % 3 ? 'steel' : 'trim', [[x, 0.246, 1.195], [x, 0.262, 1.195]], (t) => [0.0115 - 0.002 * t, 0.0115 - 0.002 * t], 8, spine(1.19));
   stud(f, 'visor', [0, 0.250, 1.142], [0, 1, 0], [0, 0, 1], [0.052, 0.016, 0.004], spine(1.14));
   f.both((side) => {
     rod(f, 'hose', line([[side * 0.150, -0.235, 1.010], [side * 0.232, -0.140, 0.985], [side * 0.262, 0.010, 1.000], [side * 0.225, 0.160, 1.055], [side * 0.130, 0.232, 1.120], [side * 0.076, 0.226, 1.150]], 15), () => [0.0165, 0.0165], 7, (p) => spine(p[2]));
-    // straps of the pack
-    rod(f, 'trim', line([[side * 0.125, -0.190, 1.440], [side * 0.142, -0.060, 1.475], [side * 0.140, 0.085, 1.425], [side * 0.128, 0.188, 1.300], [side * 0.098, 0.205, 1.215]], 9), () => [0.019, 0.004], 4, back, { up: [0, 0.6, 0.8] });
+    // straps of the pack, from the box up and over the shoulders
+    const strap = steps(0, 1, 9).map((t) => {
+      const z = mix(1.205, 1.448, Math.sin(t * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) * Math.min(1, 1.35 - 0.35 * t));
+      const { p, out } = chest(0.5 + side * mix(0.075, 0.275, t * t), lies(torso, Math.min(z, 1.452)));
+      return { p: add(p, out, 0.004), out };
+    });
+    f.net([-1, 1].map((k) => strap.map(({ p, out }, i) => {
+      const way = unit(add(strap[Math.min(i + 1, strap.length - 1)].p, strap[Math.max(i - 1, 0)].p, -1));
+      return f.vertex(add(p, cross(way, out), k * side * 0.017), 'trim', back, 1, k, i * 0.03);
+    })));
   });
 }
 
@@ -693,10 +764,10 @@ function cosmonaut(f: Figure, near: boolean): void {
 
 function black(f: Figure, near: boolean): void {
   const n = (a: number, b: number) => (near ? a : b);
-  const coat: Row[] = [[0.36, 0.226, 0.196, -0.006, 0.7], [0.55, 0.214, 0.180, -0.006, 0.9], [0.74, 0.200, 0.162, -0.007], [0.90, 0.186, 0.144, -0.007], [1.04, 0.163, 0.120, -0.001], [1.15, 0.168, 0.122, 0.004], [1.26, 0.186, 0.130, 0.006], [1.34, 0.199, 0.126, 0.001], [1.392, 0.202, 0.108, -0.005], [1.435, 0.170, 0.088, -0.010], [1.465, 0.112, 0.075, -0.013], [1.482, 0.076, 0.070, -0.013]];
+  const coat: Row[] = [[0.36, 0.226, 0.196, -0.006, 0.7], [0.55, 0.214, 0.180, -0.006, 0.9], [0.74, 0.200, 0.162, -0.007], [0.90, 0.186, 0.144, -0.007], [1.04, 0.163, 0.120, -0.001], [1.15, 0.168, 0.122, 0.004], [1.26, 0.188, 0.130, 0.006], [1.34, 0.203, 0.127, 0.001], [1.395, 0.208, 0.112, -0.005], [1.437, 0.178, 0.090, -0.010], [1.465, 0.112, 0.075, -0.013], [1.482, 0.076, 0.070, -0.013]];
   loft(f, 'coat', n(30, 8), near ? curve(coat, 20) : [coat[0], coat[4], coat[7], coat[9], coat[11]], { skin: below, square: 2.5, round: 1.1, wave: (t, row) => (near ? 0.010 * Math.sin(t * 2 * Math.PI * 5 + 1.6) * soft(0.5, 0, row) - 0.02 * hill(Math.min(t, 1 - t), 0, 0.012) * soft(0.42, 0.2, row) : 0) });
-  const arm = sleeve(0.013, 0.011, 0.872);
-  pair(f, 'coat', n(12, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.34, wave: (t, row) => (near ? 0.0035 * Math.sin(t * 19 + row * 23) * hill(row, 0.45, 0.25) : 0) });
+  const arm = sleeve(0.013, 0.006, 0.872);
+  pair(f, 'coat', n(12, 5), near ? curve(arm, 13) : [arm[0], arm[2], arm[4], arm[7]], armSkin, { round: 0.34, foot: true, wave: (t, row) => (near ? 0.0035 * Math.sin(t * 19 + row * 23) * hill(row, 0.45, 0.25) : 0) });
   hands(f, near);
   // the collar is up: high at the neck, open before the chin; lapels
   const collar = (k: number, off: number) => Array.from({ length: n(17, 7) }, (_, i) => {
@@ -708,19 +779,22 @@ function black(f: Figure, near: boolean): void {
   f.net([0, 0.5, 1].map((k) => collar(k, 0.004)).concat([collar(1, 0)]));
   f.net([collar(1, 0), collar(0, 0)]);
   if (near) f.both((side) => {
-    const flap = (x: number, z: number, off: number) => {
-      const y = 0.120 * Math.sqrt(1 - Math.min(x / 0.2, 0.95) ** 2) - 0.02 * soft(1.36, 1.46, z) + off;
-      return f.vertex([side * x, y, z], 'coat', spine(z), 1, x, z);
+    const cloth = over(coat, 2.5);
+    const flap = (t: number, z: number, off: number) => {
+      const { p, out } = cloth(0.5 + side * t, lies(coat, z));
+      return f.vertex(add(p, out, off), 'coat', below(z), 0.95, 0.5 + t, z);
     };
-    const rows = [[flap(0.004, 1.17, 0.012), flap(0.010, 1.17, 0.014)], [flap(0.022, 1.27, 0.014), flap(0.070, 1.30, 0.020)], [flap(0.040, 1.36, 0.012), flap(0.096, 1.385, 0.018)], [flap(0.052, 1.43, 0.006), flap(0.088, 1.425, 0.010)]];
-    f.net(side > 0 ? rows : rows.map((r) => r.reverse()));
+    // so far from the middle the inner edge, the outer one, and where they are
+    f.net([[0.003, 0.006, 1.155, 1.155], [0.012, 0.034, 1.21, 1.215], [0.024, 0.064, 1.29, 1.30], [0.036, 0.092, 1.355, 1.372], [0.052, 0.080, 1.42, 1.392], [0.075, 0.100, 1.455, 1.425]].map(([a, b, za, zb]) => [flap(a, za, 0.003), flap(mix(a, b, 0.5), mix(za, zb, 0.5), 0.011), flap(b, zb, 0.007), flap(b, zb, -0.002)]));
+    // the flap of a pocket, the hand is under it
+    f.net([[0.905, 0.012], [0.958, 0.011], [0.966, -0.002]].map(([z, off]) => [0.105, 0.150, 0.195].map((t) => flap(t, z + 0.10 * (t - 0.15), off))));
   });
   pair(f, 'low', n(10, 5), (near ? curve(LEG, 8) : [LEG[0], LEG[3], LEG[5]]).filter((r) => r[0] < 0.8), leg);
   shoes(f, 'shoe', near, 0.10);
   face(f, {}, { back: true, far: !near });
   if (near) ears(f);
   // dark hair, longer at the neck
-  const line_ = (a: number) => (a < 0.75 ? 1.668 : a < 1.35 ? mix(1.668, 1.598, (a - 0.75) / 0.6) : a < 1.75 ? 1.598 : mix(1.598, 1.488, soft(1.75, 2.5, a)));
+  const line_ = (a: number) => (a < 0.75 ? 1.650 : a < 1.30 ? mix(1.650, 1.582, (a - 0.75) / 0.55) : a < 1.75 ? 1.582 : mix(1.582, 1.468, soft(1.75, 2.4, a)));
   const wide = n(26, 8);
   const tall = n(9, 4);
   f.net(Array.from({ length: tall + 1 }, (_, j) => Array.from({ length: wide + 1 }, (_, i) => {
@@ -728,7 +802,7 @@ function black(f: Figure, near: boolean): void {
     const low = line_(Math.abs(a));
     const z = mix(1.7195, low, (1 - j / tall) ** 0.8);
     const p = onHead(z, a, j === 0 ? 0.004 : 0.012 + 0.010 * soft(1.60, 1.70, z) + (near ? 0.0025 * Math.sin(a * 17 + z * 60) : 0));
-    return f.vertex([p[0], p[1], p[2] + 0.020 * soft(1.62, 1.72, z) * (j / tall)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z);
+    return f.vertex([p[0], p[1], p[2] + 0.020 * soft(1.62, 1.72, z) * (j / tall)], 'hair', HEAD, j === 0 ? 0.6 : 0.95, a * 0.085, z - low);
   })));
 }
 
@@ -748,18 +822,17 @@ export interface Manner {
   tall: number;
   /** metres a second */
   pace: number;
-  /** what their shadow looks like: 0 trousers, 1 a coat */
+  /** what their shadow looks like: 0 trousers, 1 a coat, -1 trousers and at night light around them */
   cloth: number;
   build: (f: Figure, near: boolean) => void;
 }
 const plain: Omit<Manner, 'build'> = { knees: 0, stoop: 0, nod: 0, arms: 0, wide: 0, old: 0, does: [0, 0, 0, 0], tall: 1, pace: 1.2, cloth: 0 };
 export const MANNERS: Record<Guest, Manner> = {
-  golden: { ...plain, arms: 0.17, pace: 1.05, tall: 1.02, build: golden },
+  golden: { ...plain, arms: 0.13, cloth: -1, pace: 1.05, tall: 1.02, build: golden },
   yeti: { ...plain, knees: 0.055, stoop: 0.20, nod: 0.04, arms: 0.10, wide: BROAD, old: 0.25, does: [7, 0, 0, 0], pace: 1.15, build: yeti },
   cosmonaut: { ...plain, arms: 0.24, wide: SUITED, old: 0.45, tall: 1.03, pace: 0.7, build: cosmonaut },
   aldar: { ...plain, arms: 0.10, does: [0, 0, 9, 0], pace: 1.1, cloth: 1, build: aldar },
-  black: { ...plain, does: [3, 3, 3, 3], nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
-  apa: { ...plain, arms: 0.045, old: 1, does: [8, 8, 8, 8], tall: 0.93, pace: 0.72, cloth: 1, build: apa },
+  black: { ...plain, does: [3, 3, 3, 3], arms: -0.085, nod: 0.10, tall: 1.03, pace: 1.0, cloth: 1, build: black },
+  apa: { ...plain, stoop: 0.05, arms: 0.045, wide: SMALL, old: 1, does: [8, 8, 8, 8], tall: 0.92, pace: 0.72, cloth: 1, build: apa },
 };
 export const guestBody = (who: Guest, near: boolean): FigureData => make((f) => MANNERS[who].build(f, near));
-void below;

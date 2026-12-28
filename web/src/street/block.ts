@@ -122,6 +122,8 @@ const YELLOW: Tone = [0.7, 0.47, 0.06];
 const SHEETS: Tone[] = [[0.105, 0.045, 0.028], [0.03, 0.085, 0.05], [0.13, 0.02, 0.02], [0.36, 0.3, 0.2], [0.05, 0.09, 0.16], [0.24, 0.24, 0.24], [0.09, 0.06, 0.04]];
 const BRICKS: Tone[] = [[0.3, 0.13, 0.08], [0.45, 0.33, 0.19], [0.36, 0.17, 0.11]];
 const RUBBER: Tone[] = [[0.3, 0.09, 0.055], [0.07, 0.2, 0.12], [0.06, 0.14, 0.27], [0.42, 0.27, 0.08]];
+/** A track as big as this is for horses, and they do not run on rubber. */
+const raced = ({ field, box }: Area) => field === FIELD.running && Math.max(box[2] - box[0], box[3] - box[1]) > 330;
 
 let scratch: { size: number; road: Field; walk: Field; wall: Field; green: Field; earth: Field; stones: Field; cut: Field; bloom: Field; paint: Field; trade: Field; owner: Int16Array; path: Int16Array; colour: Uint8Array } | null = null;
 
@@ -212,6 +214,7 @@ export function buildBlock(plan: Plan, bx: number, by: number, ground: GroundDat
       continue;
     }
     if (f === FIELD.site || f === FIELD.rock) over((k, d) => (green[k] *= 1 - d));
+    if (raced(a)) continue;
     const tone: Tone | null = f === FIELD.playground ? RUBBER[Math.floor(a.random * 4)] : f === FIELD.soccer ? [0.052, 0.12, 0.04] : f === FIELD.basketball ? RUBBER[a.random < 0.5 ? 0 : 2] : f === FIELD.tennis ? (a.random < 0.5 ? [0.05, 0.15, 0.24] : [0.27, 0.1, 0.05]) : f === FIELD.pitch ? RUBBER[Math.floor(a.random * 3)] : f === FIELD.running ? [0.32, 0.075, 0.045] : f === FIELD.sand ? [0.45, 0.37, 0.24] : f === FIELD.pool ? [0.1, 0.36, 0.42] : null;
     if (!tone) continue;
     const c = tone.map((v) => Math.round(Math.sqrt(v) * 255));
@@ -221,6 +224,8 @@ export function buildBlock(plan: Plan, bx: number, by: number, ground: GroundDat
       [colour[3 * k], colour[3 * k + 1], colour[3 * k + 2]] = c;
     }, 0.6);
   }
+  // the steppe goes on inside a race course, whatever else it lies in, and no tree stands there
+  for (const a of near.areas) if (raced(a)) areaMask(g, a, 1)?.each((k, d) => (green[k] = green[k] * (1 - d) + 0.43 * d));
 
   // ---------------------------------------------------------------- along the roads
 

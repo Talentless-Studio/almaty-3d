@@ -18,17 +18,26 @@ export class Trail {
     this.long = this.run.at(-1)!;
   }
 
-  /** A place so many metres from the beginning, `aside` metres to the right of the line, and where the line leads, radians clockwise from north. */
-  at(s: number, aside = 0): { x: number; y: number; turn: number } {
-    const { p, run, long } = this;
-    const d = this.round ? ((s % long) + long) % long : Math.min(Math.max(s, 0), long);
+  /** Between which two points that is: the number of the first one, the share of the way to the next one, metres between them. */
+  piece(s: number): { i: number; share: number; long: number } {
+    const { run } = this;
+    const d = this.along(s);
     let i = 1;
     while (i < run.length - 1 && run[i] < d) i++;
-    const [x, y, ex, ey] = p.slice(2 * i - 2, 2 * i + 2);
-    const piece = run[i] - run[i - 1] || 1;
-    const t = (d - run[i - 1]) / piece;
-    const [dx, dy] = [(ex - x) / piece, (ey - y) / piece];
-    return { x: x + (ex - x) * t + dy * aside, y: y + (ey - y) * t - dx * aside, turn: Math.atan2(dx, dy) };
+    const long = run[i] - run[i - 1] || 1;
+    return { i: i - 1, share: (d - run[i - 1]) / long, long };
+  }
+  private along(s: number): number {
+    const { long } = this;
+    return this.round ? ((s % long) + long) % long : Math.min(Math.max(s, 0), long);
+  }
+
+  /** A place so many metres from the beginning, `aside` metres to the right of the line, and where the line leads, radians clockwise from north. */
+  at(s: number, aside = 0): { x: number; y: number; turn: number } {
+    const { i, share, long } = this.piece(s);
+    const [x, y, ex, ey] = this.p.slice(2 * i, 2 * i + 4);
+    const [dx, dy] = [(ex - x) / long, (ey - y) / long];
+    return { x: x + (ex - x) * share + dy * aside, y: y + (ey - y) * share - dx * aside, turn: Math.atan2(dx, dy) };
   }
 
   /** How far along the line somebody is who stands beside it, and how far away from it. */
@@ -67,6 +76,13 @@ export class Pacer {
   constructor(trail: Trail, pace: number, pause = 0, s = 0) {
     [this.trail, this.pace, this.pause, this.s] = [trail, pace, pause, s];
     Object.assign(this, trail.at(s));
+  }
+
+  /** It begins here, whatever it did before. */
+  from(s: number, way: 1 | -1 = this.way): void {
+    [this.s, this.way, this.rest, this.aside] = [s, way, 0, 0];
+    const p = this.trail.at(s);
+    [this.x, this.y, this.turn] = [p.x, p.y, p.turn + (way > 0 ? 0 : Math.PI)];
   }
 
   /** `room` = metres to the next thing in the way, `need` = how many of them it needs */

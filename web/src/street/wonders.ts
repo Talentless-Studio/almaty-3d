@@ -8,6 +8,7 @@ import type { City } from '../city/city.ts';
 import type { When } from '../city/climate.ts';
 import { suits, type Wonder } from '../eggs.ts';
 import { BEASTS, Beasts } from './beasts.ts';
+import { PERSON } from './folk.ts';
 import { type Guest, GUESTS } from './folk-guests.ts';
 import { cabinAt, FLOOR, KOK_TOBE, type Lifts, type Rope } from './lifts.ts';
 import type { Shadows } from './shadows.ts';
@@ -27,6 +28,8 @@ export interface Land {
   height: (x: number, y: number) => number;
   room: (x: number, y: number) => number;
   roof: (x: number, y: number) => number;
+  /** the people on the pavements, PERSON numbers each */
+  crowd?: { list: ArrayLike<number>; count: number };
 }
 export interface Eye {
   x: number;
@@ -46,6 +49,8 @@ type Kind = (typeof BEASTS)[number];
 export interface Actor {
   /** its feet, and where it looks */
   readonly at: Spot;
+  /** whoever it leads */
+  readonly also?: Spot;
   /** how one looks at it: `from` is counted from where it goes when `goes` is set, else from north */
   readonly sight: Omit<Sight, 'at'>;
   readonly goes?: boolean;
@@ -69,6 +74,12 @@ const greet = (at: Spot, eye: Eye, dt: number, home: number, near = 15) => {
   const want = far(at, eye) < near ? Math.atan2(eye.x - at.x, eye.y - at.y) : home;
   at.turn += turned(at.turn / RAD, want / RAD) * RAD * soft(dt, 2.2);
 };
+/** Room among the people as well: nobody runs into anybody. */
+const between = ({ room, crowd }: Land) => (x: number, y: number) => {
+  let least = room(x, y);
+  for (let k = 0; crowd && k < crowd.count * PERSON; k += PERSON) least = Math.min(least, Math.hypot(crowd.list[k] - x, crowd.list[k + 1] - y) - 0.1);
+  return least;
+};
 const ring = (x: number, y: number, wide: number, tall = wide, n = 20) => Array.from({ length: n }, (_, i) => [x + wide * Math.sin((i / n) * 2 * Math.PI), y + tall * Math.cos((i / n) * 2 * Math.PI)]).flat();
 
 // ------------------------------------------------------------ who they are
@@ -81,11 +92,11 @@ function tram({ height }: Land): Actor {
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   return {
     at, goes: true, reach: 45, range: 900,
-    sight: { middle: 1.9, from: 32, far: 15, high: 2.3, sway: 12, least: 5 },
+    sight: { middle: 1.9, from: 20, far: 14.5, high: 2.2, sway: 8, least: 5, wide: 12 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      it.way = s > trail.long / 2 ? 1 : -1;
-      it.s = clamp(s - it.way * 170, 1, trail.long - 1);
+      const way = s > trail.long / 2 ? 1 : -1;
+      it.from(clamp(s - way * 170, 1, trail.long - 1), way);
     },
     step(dt) {
       it.step(dt);
@@ -98,17 +109,19 @@ function tram({ height }: Land): Actor {
   };
 }
 
-function saiga({ height, room }: Land): Actor {
+function saiga(land: Land): Actor {
+  const { height } = land;
+  const room = between(land);
   const trail = new Trail([8, 2674, -390, 2633]);
   const it = new Pacer(trail, 9, 2.5, 60);
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   return {
     at, goes: true, reach: 32, range: 420,
-    sight: { middle: 0.75, from: 48, far: 6, high: 1.35, sway: 24, least: 2.5 },
+    sight: { middle: 0.75, from: 48, far: 5.6, high: 1.35, sway: 24, least: 2.5 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      it.way = s > trail.long / 2 ? 1 : -1;
-      it.s = clamp(s - it.way * 110, 1, trail.long - 1);
+      const way = s > trail.long / 2 ? 1 : -1;
+      it.from(clamp(s - way * 110, 1, trail.long - 1), way);
     },
     step(dt) {
       it.step(dt, room, 0.7);
@@ -119,7 +132,9 @@ function saiga({ height, room }: Land): Actor {
 }
 
 /** One of the two that take turns on the column. */
-function golden({ height, room }: Land): Actor {
+function golden(land: Land): Actor {
+  const { height } = land;
+  const room = between(land);
   const it = new Pacer(new Trail(ring(-7, 62, 27), true), 0.85, 0, 60);
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   return {
@@ -142,14 +157,14 @@ function ram(_: Land, lifts: Lifts | null): Actor {
     const taken = lifts?.taken;
     if (!rope || taken?.rope !== rope) return false;
     const { x, y, z, heading } = cabinAt(rope, lifts!.where(rope, taken.cabin));
-    // at the back, across the cabin, its nose out of the window
+    // on the bench at the back, its nose out of the window
     const h = heading * RAD;
-    Object.assign(at, { x: x - Math.sin(h) * 0.62, y: y - Math.cos(h) * 0.62, z: z - FLOOR, turn: h + Math.PI / 2 });
+    Object.assign(at, { x: x - Math.sin(h) * 0.93, y: y - Math.cos(h) * 0.93, z: z - FLOOR + 0.45, turn: h + Math.PI / 2 });
     return true;
   };
   return {
     at, goes: true, reach: 3, range: 1e9,
-    sight: { middle: 0.85, from: 28, far: 4.4, high: 1.5, sway: 26, least: 2.4 },
+    sight: { middle: 0.7, from: 64, far: 4, high: 1.25, sway: 20, least: 2 },
     rest() {
       if (lent && lifts) lifts.taken = null;
       lent = false;
@@ -174,29 +189,39 @@ function ram(_: Land, lifts: Lifts | null): Actor {
 
 function yurt({ height }: Land): Actor {
   const at = { x: 2468, y: -742, z: height(2468, -742), turn: 0 };
-  return { at, reach: 24, range: 200, sight: { middle: 1.6, from: 200, far: 13, high: 2.6, sway: 25, least: 6 }, step: () => void (at.z = height(at.x, at.y)), draw() {} };
+  // its door is open to the north-east, with light inside
+  return { at, reach: 24, range: 200, sight: { middle: 2.1, from: 34, far: 14, high: 1.9, sway: 14, least: 8.5, wide: 9 }, step: () => void (at.z = height(at.x, at.y)), draw() {} };
 }
 
-/** Round and round over the Square, and now and then down on it, on its hind legs. */
+/** Round and round over the Square, and once in every round down on it, on its hind legs. */
 function tulpar({ height }: Land): Actor {
-  const trail = new Trail(ring(2, 28, 46, 38, 40), true);
-  const at = { x: 2, y: 66, z: 0, turn: 0 };
-  let [s, gone, speed, time, pose] = [0, 0, 11, 0, 0];
-  const LAP = 34;
+  const trail = new Trail(ring(2, 16, 46, 32, 40), true);
+  const { long } = trail;
+  const at = { x: 2, y: 48, z: 0, turn: 0 };
+  /** metres along the ring to where nothing stands in its way, seconds that it stays there */
+  const [HERE, STAY] = [16, 6.5];
+  let [s, gone, speed, time, pose, stood, led] = [HERE + 60, 0, 11, 0, 0, 0, false];
   return {
     at, goes: true, reach: 120, range: 900,
-    sight: { middle: 1.4, from: 55, far: 9.5, high: 1.2, sway: 30, least: 4 },
-    step(dt) {
+    sight: { middle: 1.4, from: -60, far: 9.5, high: 0.9, sway: 26, least: 4, wide: 5 },
+    rest: () => void (led = false),
+    step(dt, _eye, shown) {
+      // whoever is led there sees it come down
+      if (shown && !led) [s, speed, pose, stood, led] = [HERE - 52, 11, 0, 0, true];
       time += dt;
-      const t = time % LAP;
+      // metres to go, and metres since it was there
+      const [left, past] = [(((HERE - s) % long) + long) % long, (((s - HERE) % long) + long) % long];
+      const stays = stood < STAY && (left < 0.6 || past < 3);
+      if (stays) stood += dt;
+      else if (past > 40 && left > 60) stood = 0;
       // 0 in the air, 1 on the ground
-      const down = clamp((t - 20) / 4) * clamp((32 - t) / 3);
-      speed += ((down > 0.92 ? 0 : 11 - 6 * down) - speed) * soft(dt, 2.6);
-      pose += ((down > 0.98 ? 1 : 0) - pose) * soft(dt, 3);
+      const down = stood < STAY ? clamp(1 - (left - 5) / 34) : clamp(1 - (past - 2) / 30);
+      speed += ((stays ? 0 : stood < STAY ? clamp(left * 0.6 + 0.7, 0, 11) : 4 + 7 * (1 - down)) - speed) * soft(dt, stays ? 8 : 2.4);
+      pose += ((stays && stood > 0.5 && stood < STAY - 0.7 ? 1 : 0) - pose) * soft(dt, 3);
       s += speed * dt;
       gone += speed * dt;
       const p = trail.at(s);
-      const soar = 13 + 5 * Math.sin(time * 0.35);
+      const soar = 12 + 4 * Math.sin(time * 0.35);
       Object.assign(at, { x: p.x, y: p.y, z: height(p.x, p.y) + soar * (1 - down * down * (3 - 2 * down)) });
       at.turn += turned(at.turn / RAD, p.turn / RAD) * RAD * soft(dt, 3);
     },
@@ -223,14 +248,16 @@ function apa({ height }: Land, _: Lifts | null, treats: () => Treats): Actor {
   };
 }
 
-/** Along the east wall of the Green Bazaar and back between the wall and the trees, the donkey behind him. */
+/** Along the east wall of the Green Bazaar and back beside the trees: a way that both of them fit through. */
+const BAZAAR = [844.6, 2835.6, 845.9, 2835.8, 847.4, 2835.8, 847.7, 2835.7, 847.8, 2835.4, 847.6, 2833, 847.8, 2828.7, 847.8, 2826, 847.6, 2824.8, 846.8, 2822.3, 846.6, 2820.5, 846.6, 2801.8, 846.9, 2791.8, 847.3, 2790, 848.3, 2787, 848.6, 2785.3, 848.6, 2768.3, 848.4, 2766.3, 848.1, 2765.7, 847.4, 2765.5, 846.1, 2765.6, 844.7, 2766, 843.9, 2766.5, 843.5, 2767, 843.3, 2767.6, 843.1, 2768.5, 843.1, 2801.8, 842.6, 2807.3, 842.6, 2817.3, 842.7, 2819.3, 843.4, 2821.8, 843.5, 2823, 843.6, 2833.5, 843.7, 2834.6, 844, 2835.2];
+/** The donkey goes where he has gone. */
 function aldar({ height }: Land): Actor {
-  const trail = new Trail([846.4, 2834, 846.4, 2748, 841.2, 2746, 841.2, 2836], true);
+  const trail = new Trail(BAZAAR, true);
   const it = new Pacer(trail, 0.95, 0, 30);
   const donkey = { x: 0, y: 0, z: 0, turn: 0 };
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   return {
-    at, goes: true, reach: 16, range: 260,
+    at, also: donkey, goes: true, reach: 16, range: 260,
     sight: { middle: 1.05, from: 52, far: 5.2, high: 1.55, sway: 22, least: 2.4 },
     step(dt) {
       it.step(dt);
@@ -247,7 +274,9 @@ function aldar({ height }: Land): Actor {
 }
 
 /** Always a little ahead, however fast somebody runs after him, and gone where the alley ends. */
-function black({ height, room }: Land): Actor {
+function black(land: Land): Actor {
+  const { height } = land;
+  const room = between(land);
   const trail = new Trail([362, 591, 348, 756, 347, 775, 331, 945, 328, 970, 296, 1321, 294, 1342, 277, 1512]);
   const it = new Pacer(trail, 1.35, 1e9, trail.long * 0.32);
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
@@ -257,9 +286,8 @@ function black({ height, room }: Land): Actor {
     sight: { middle: 1.25, from: 180, far: 6.4, high: 1.75, sway: 9, least: 4 },
     wake(eye) {
       const { s } = trail.beside(eye.x, eye.y);
-      const along = trail.at(s).turn;
-      it.way = Math.cos(eye.turn - along) >= 0 ? 1 : -1;
-      it.s = clamp(s + it.way * 34, 1, trail.long - 1);
+      const way = Math.cos(eye.turn - trail.at(s).turn) >= 0 ? 1 : -1;
+      it.from(clamp(s + way * 34, 1, trail.long - 1), way);
       was = Infinity;
     },
     step(dt, eye, shown) {
@@ -294,15 +322,16 @@ function cosmonaut({ height }: Land): Actor {
   };
 }
 
-/** Sits on the dam. Whoever comes too near sees it walk away over the slope, and come back later. */
+/** Sits where the stairs up the dam of Medeu end. Whoever comes too near sees it walk away along the crest, and come back later. */
 function leopard({ height }: Land): Actor {
-  const trail = new Trail([9372, -9545, 9360, -9558, 9338, -9566, 9318, -9580]);
-  const it = new Pacer(trail, 0, 1e9);
-  const at = { x: it.x, y: it.y, z: 0, turn: 0.4 };
+  const trail = new Trail([9499.5, -9682, 9512, -9676, 9530, -9678, 9552, -9673, 9580, -9671]);
+  const it = new Pacer(trail, 0);
+  const at = { x: it.x, y: it.y, z: 0, turn: 0.05 };
+  const home = 0.05;
   let [pose, away] = [1, 0];
   return {
     at, reach: 34, range: 320,
-    sight: { middle: 0.55, from: 30, far: 4.8, high: 1.25, sway: 26, least: 2.2 },
+    sight: { middle: 0.55, from: 168, far: 4.4, high: 1.3, sway: 26, least: 2.2 },
     step(dt, eye, shown) {
       const d = far(at, eye);
       if (!shown && d < 7.5) away = 16;
@@ -316,7 +345,7 @@ function leopard({ height }: Land): Actor {
       if (!goes && it.s < 0.3) {
         it.s = 0;
         it.speed = 0;
-        greet(at, eye, dt, 0.4, 40);
+        greet(at, eye, dt, home, 40);
       } else at.turn += turned(at.turn / RAD, it.turn / RAD) * RAD * soft(dt, 3);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y) });
     },
@@ -345,7 +374,7 @@ function saucer({ height }: Land): Actor {
   let much = 0;
   return {
     at, reach: 170, range: 5000,
-    sight: { middle: 9.5, from: 20, far: 30, high: 2.2, sway: 26, least: 14 },
+    sight: { middle: 9.5, from: 20, far: 30, high: 2.2, sway: 26, least: 14, wide: 17 },
     rest: () => void (much = 0),
     step(dt, eye) {
       at.z = height(at.x, at.y);
@@ -359,16 +388,18 @@ function saucer({ height }: Land): Actor {
   };
 }
 
-/** Round the lake, under the water and up again. */
-function monster({ height }: Land): Actor {
-  const trail = new Trail(ring(-6480, 430, 190, 260, 30), true);
+/** The lake is not level on this map, so its way has heights of its own: metres over the sea, one for every point of the ring. */
+const WATER = [780.19, 780.38, 780.3, 780.21, 780.05, 779.09, 778.23, 777.68, 777.54, 777.72, 777.97, 778.02, 777.85, 777.45, 776.84, 776.07, 775.26, 775.17, 776.14, 777.53, 778.92, 780.17, 780.7, 780.27];
+/** Along the promenade of lake Sayran, under the water and up again. */
+function monster(): Actor {
+  const trail = new Trail(ring(-6288, 440, 34, 150, WATER.length), true);
   const it = new Pacer(trail, 1.9, 0, 10);
-  const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
+  const at: Spot = { x: it.x, y: it.y, z: 0, turn: it.turn };
   let [time, much] = [0, 0];
   return {
     at, goes: true, reach: 190, range: 1200,
-    sight: { middle: 1.6, from: 40, far: 15, high: 2.6, sway: 26, least: 7 },
-    wake: (eye) => void (it.s = trail.beside(eye.x, eye.y).s - 60),
+    sight: { middle: 1.5, from: 40, far: 13, high: 2.4, sway: 26, least: 7, wide: 8 },
+    wake: (eye) => it.from(trail.beside(eye.x, eye.y).s - 60),
     rest: () => void ([time, much] = [0, 0]),
     step(dt, _eye, shown) {
       time += dt;
@@ -376,7 +407,10 @@ function monster({ height }: Land): Actor {
       const up = shown || time % 43 < 34;
       much = clamp(much + (up ? dt : -dt) / 2.6);
       it.step(dt);
-      Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y), turn: it.turn });
+      const { i, share, long } = trail.piece(it.s);
+      const [z, next] = [WATER[i], WATER[(i + 1) % WATER.length]];
+      const rise = (next - z) / long;
+      Object.assign(at, { x: it.x, y: it.y, z: z + (next - z) * share, turn: it.turn, lean: [Math.sin(it.turn) * rise, Math.cos(it.turn) * rise] });
     },
     draw(to, t, eye) {
       if (much > 0.01) Object.assign(to.props, PROPS.monster(at, t, it.gone, clamp(1.2 - far(at, eye) / 160), much * much * (3 - 2 * much)));
@@ -386,14 +420,14 @@ function monster({ height }: Land): Actor {
 
 /** Five of them in a row, the white one first. */
 function caravan({ height, room }: Land): Actor {
-  const trail = new Trail(ring(-6270, 10240, 74, 46, 28), true);
+  const trail = new Trail(ring(-6325, 10880, 92, 150, 36), true);
   const it = new Pacer(trail, 1.05, 0, 40);
   const at = { x: it.x, y: it.y, z: 0, turn: it.turn };
   const others = [1, 2, 3, 4].map(() => ({ x: 0, y: 0, z: 0, turn: NaN }));
   return {
     at, goes: true, reach: 70, range: 700,
-    sight: { middle: 1.35, from: 38, far: 10.5, high: 1.9, sway: 20, least: 4 },
-    wake: (eye) => void (it.s = trail.beside(eye.x, eye.y).s - 30),
+    sight: { middle: 1.35, from: -38, far: 10.5, high: 1.9, sway: 20, least: 4, wide: 9 },
+    wake: (eye) => it.from(trail.beside(eye.x, eye.y).s - 30),
     step(dt) {
       it.step(dt, room);
       Object.assign(at, { x: it.x, y: it.y, z: height(it.x, it.y), turn: it.turn });
@@ -416,7 +450,7 @@ function salute({ height }: Land, _: Lifts | null, treats: () => Treats): Actor 
   let wait = 0;
   return {
     at, reach: 0, range: 3000,
-    sight: { middle: 62, from: 4, far: 150, high: 2.4, sway: 6, least: 60 },
+    sight: { middle: 66, from: 2.5, far: 262, high: 5, sway: 5, least: 90 },
     rest: () => void (wait = 0),
     step(dt, _eye, shown) {
       at.z = height(at.x, at.y);
@@ -441,7 +475,7 @@ export function engage(wonders: Wonder[], land: Land, lifts: Lifts | null, treat
 interface Stage extends Land {
   uniforms: Record<string, { value: unknown }>;
   shadows: Shadows;
-  life: { guests: number[] };
+  life: { guests: number[]; crowd: NonNullable<Land['crowd']> };
 }
 
 export class Wonders {
@@ -464,7 +498,7 @@ export class Wonders {
     this.beasts = new Beasts(city, stage.uniforms);
     this.props = new Things(city, stage.shadows, stage.uniforms, WONDER_KINDS, true);
     this.treats();
-    this.actors = engage(wonders, { height: (x, y) => stage.height(x, y), room: (x, y) => stage.room(x, y), roof: (x, y) => stage.roof(x, y) }, lifts, this.treats);
+    this.actors = engage(wonders, { height: (x, y) => stage.height(x, y), room: (x, y) => stage.room(x, y), roof: (x, y) => stage.roof(x, y), crowd: stage.life.crowd }, lifts, this.treats);
   }
 
   step(dt: number, camera: PerspectiveCamera, sky: When): void {
