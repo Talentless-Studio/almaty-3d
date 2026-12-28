@@ -6,6 +6,7 @@ import { STREET } from './glsl.ts';
 import { STUFF } from './mold.ts';
 import { ALIVE } from './alive.ts';
 import { FLAG, PRINT } from './print.ts';
+import { WONDER, WONDER_HELP, WONDER_LAST, WONDER_PLACE, WONDER_SHAPE, WONDER_TOOLS } from './wonder-glsl.ts';
 
 /** `${stuffTest.wood}` is the question whether this is wood, to be used after `if`. */
 export const stuffTest = Object.fromEntries(STUFF.map((s, i) => [s, `(kind == ${i})`])) as Record<(typeof STUFF)[number], string>;
@@ -21,6 +22,7 @@ in vec4 aLook;            // size (less than nothing: it hangs on a wall), colou
 in vec4 aLean;            // how the ground under it rises to the east and to the north; how much wider and taller than its model it is
 flat out vec4 vLook;
 flat out float vRoll;     // metres along its way: a wheel turns with it
+${WONDER_HELP}
 #endif
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
@@ -47,12 +49,14 @@ void main() {
     face = normalize(vec3(-(cos(t) * 3.3 + 2.19 * cos(t * 1.9 + aRun.y * 2.0)) * wide, face.y, 0.0));
   }
   if ${stuffTest.jet} place.z *= smoothstep(0.15, 0.6, uLeaf.a) * (0.94 + 0.06 * sin(uTime * 3.1 + aPlace.x * 7.0 + aPlace.y * 5.0));
+${WONDER_SHAPE(stuffTest)}
   float s = sin(aSpot.w), c = cos(aSpot.w);
   mat2 turn = mat2(c, -s, s, c); // its front looks where aSpot.w says
   vec3 p = place * vec3(1.0 + aLean.z, 1.0, 1.0 + aLean.w);
   p.xy = turn * p.xy;
   p.z += dot(aLean.xy, p.xy);
   p = p * abs(aLook.x) + aSpot.xyz;
+${WONDER_PLACE(stuffTest)}
   vNormal = vec3(turn * face.xy, face.z);
 #else
   vec3 p = place;
@@ -85,6 +89,9 @@ void main() {
 #endif
   vKind = kind;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+#ifdef THING
+${WONDER_LAST(stuffTest)}
+#endif
   // the sun, the only eye here without perspective, finds no shade behind bars, nets, wires and clear glass
   if (projectionMatrix[3][3] > 0.5 && (${stuffTest.bars} || ${stuffTest.wire} || ${stuffTest.mesh} || ${stuffTest.cable} || ${stuffTest.jet} || (${stuffTest.pane} && aTone.a > 0.75))) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 }
@@ -165,6 +172,7 @@ vec3 around(vec3 d, vec3 lamps) {
 #ifdef THING
 ${PRINT}
 ${FLAG}
+${WONDER_TOOLS}
 #endif
 
 void main() {
@@ -534,7 +542,7 @@ void main() {
     n = normalize(n * 0.3 + vec3(0.0, 0.0, 1.0));
     shine = uSunLight * pow(max(dot(look, uSun), 0.0), 6.0) * 0.35 * edge + vTone.rgb * uNight * uDim * 1.3 * exp(-0.35 * r.y);
     settles = 0.0;
-  } ${ALIVE(stuffTest)} else if (${stuffTest.steel} || ${stuffTest.yellow}) {
+  } ${ALIVE(stuffTest)} ${WONDER(stuffTest)} else if (${stuffTest.steel} || ${stuffTest.yellow}) {
     // grey is zinc from the bath, everything else is paint
     float least = min(vTone.r, min(vTone.g, vTone.b)), most = max(vTone.r, max(vTone.g, vTone.b));
     float zinc = smoothstep(0.16, 0.24, least) * (1.0 - smoothstep(0.42, 0.50, least)) * (1.0 - smoothstep(0.02, 0.08, most - least));

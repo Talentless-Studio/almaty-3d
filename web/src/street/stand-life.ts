@@ -3,10 +3,13 @@
  *
  *   ?cars=0:1:-3:0:90:0.2,…      vehicles that drive: model:state:x:y:turned°:tone
  *   &folk=0.13:1:-1:0:180:1.3,…  people: look:size:x:y:turned°:metres a second; `folk=24` = so many, all different, in rows
+ *   &beasts=leopard:0:0:90:0:0,… name:x:y:turned°:metres a second:pose[:dice[:size]]
  *   &from=0.5&speed=1.3&turn=180 for the rows: the first look, how fast, where they look
  *   &eagle=0:0:0:1:0.3&high=30   heading:pitch:bank:how hard it beats its wings:place in the stroke, metres over the ground
  *   &birds=0:0:3:12,2:4:2:-3    x:y:metres to the edge:how many (less than nothing: mynas); &after=5 stops them after so many seconds, &fear=3
  *   &hour=16&season=winter&weather=clear, &x= &y= &z= &look=0,0,1 &fov= as on the stand for things
+ *   &props=tram:0:0:90,…         a surprise of wonder-things.ts: name:x:y:turned°:how close somebody is, 0..1; the tram drives 8 m a second and stays where it is
+ *   &treat=baursaks              what falls from the sky, or `salute` over the middle: treats.ts
  *   &t=3.2                       the clock stands still at this second
  */
 import { Vector3 } from 'three';
@@ -19,10 +22,13 @@ import { View } from '../city/view.ts';
 import type { BlockData } from './block.ts';
 import { Mold } from './mold.ts';
 import { Street } from './street.ts';
-import type { Things } from './things.ts';
+import { Things } from './things.ts';
+import { BEAST, BEASTS, Beasts } from './beasts.ts';
 import { Birds, Eagle } from './birds.ts';
 import { Folk, PERSON } from './folk.ts';
+import { Treats } from './treats.ts';
 import { UNDER, Underneath } from './vehicle-ground.ts';
+import { PROPS, type Rows, WONDER_KINDS } from './wonder-things.ts';
 
 const asked = new URLSearchParams(location.search);
 const number = (name: string, usual: number) => Number(asked.get(name) ?? usual);
@@ -61,9 +67,23 @@ if (people.length === 1 && people[0].length === 1) {
 const folk = new Folk(city, null as never, street.uniforms);
 const walkers = new Float32Array(people.length * PERSON);
 
+const animals = Float32Array.from(list('beasts').flatMap(text => {
+  const [name, ...args] = text.split(':');
+  const [x = 0, y = 0, turn = 0, speed = 0, pose = 0, dice = 0.5, size = 1] = args.map(Number);
+  return [x, y, Z, turn * Math.PI / 180, size, BEASTS.findIndex(b => b === name), 0, speed, pose, dice];
+}));
+const beasts = animals.length ? new Beasts(city, street.uniforms) : null;
+
 const soars = asked.get('eagle')?.split(':').map(Number);
 const eagle = soars ? new Eagle(city, street.uniforms) : null;
 if (eagle) eagle.visible = true;
+
+const props = list('props').map((text) => text.split(':'));
+const treats = asked.has('treat') ? new Treats(city, street.uniforms) : null;
+if (asked.get('treat') === 'salute') treats!.salute(0, 0, 60);
+else treats?.baursaks(60);
+let treated = 0;
+const wonders = props.length ? new Things(city, null as never, street.uniforms, WONDER_KINDS, true) : null;
 
 let seed = number('seed', 7);
 const dice = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -79,7 +99,7 @@ for (let j = -1; j <= 1; j++) {
     for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) near.set([255 * Number(Math.abs(j * 125 + (y / N) * 125) < number('road', 14)), 0, 255, 220], o);
     const own = i === 0 && j === 0;
     const block: BlockData = {
-      x: i * 125, y: j * 125, z: Z, near, kind: new Uint8Array(N * N), tint: new Uint8Array(N * N), solid: new Uint8Array((N * N) / 4).fill(255), roofs: new Uint8Array(32 * 32), ground: new Float32Array(121 * 3),
+      x: i * 125, y: j * 125, z: Z, near, kind: new Uint8Array(N * N), tint: new Uint8Array(N * N), solid: new Uint8Array((N * N) / 4).fill(255), roofs: new Uint8Array(32 * 32), ground: new Float32Array(121 * 4),
       still: new Mold(0, 0, 0).done(), marks: new Mold(0, 0, 0).done(), things: own ? Object.fromEntries(Object.entries(things).map(([k, v]) => [k, Float32Array.from(v)])) : {}, walks: [], signs: [], plates: new Float32Array(0), flocks: new Float32Array(0),
     };
     street.put(i, j, block);
@@ -125,6 +145,8 @@ function draw(now: number): void {
   underneath.draw(Float32Array.from(under), under.length / UNDER);
   people.forEach(([look_, size = 1, x = 0, y = 0, turn = 180, speed = 0], i) => walkers.set([x, y, Z, (turn * Math.PI) / 180, size, look_, 3 + i * 0.37 + time * (speed || 0.2), speed], i * PERSON));
   folk.draw(walkers, people.length);
+  for (let i = 0; i < animals.length; i += BEAST) animals[i + 6] = time * animals[i + 7];
+  beasts?.draw(animals, animals.length / BEAST);
   if (birds) {
     if (asked.has('after')) {
       for (; lived < number('after', 0); lived += 1 / 60) {
@@ -134,6 +156,17 @@ function draw(now: number): void {
     } else birds.fear = number('fear', 3);
     birds.update(camera, asked.has('after') ? 0 : now / 1000 - before, walkers, people.length);
     before = now / 1000;
+  }
+  if (wonders) {
+    const rows: Rows = {};
+    for (const [name, x = 0, y = 0, turn = 0, near = 0] of props) for (const [kind, row] of Object.entries(PROPS[name as keyof typeof PROPS]({ x: +x, y: +y, z: Z, turn: (+turn * Math.PI) / 180 }, time, time * 8, +near))) (rows[kind] ??= []).push(...row);
+    wonders.show(Object.fromEntries(Object.entries(rows).map(([kind, row]) => [kind, Float32Array.from(row)])));
+    wonders.update(camera);
+  }
+  if (treats) {
+    for (; asked.has('t') && treated < time; treated += 1 / 60) treats.update(camera, 1 / 60);
+    if (!asked.has('t')) treats.update(camera, Math.min(time - treated, 0.1));
+    treated = time;
   }
   if (soars) eagle!.place(0, 0, Z + number('high', 30), soars[0] ?? 0, soars[1] ?? 0, soars[2] ?? 0, soars[3] ?? 0, soars[4]);
   city.update(camera, time, canvas.height, new Vector3(), 600);

@@ -6,6 +6,7 @@ import {
   AddEquation, AlwaysStencilFunc, BufferAttribute, BufferGeometry, Camera, CustomBlending, DataTexture, DoubleSide, GLSL3, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, OneFactor, type PerspectiveCamera,
   RawShaderMaterial, RepeatWrapping, ReplaceStencilOp, RGBAFormat, Scene, Sphere, type Texture, UnsignedByteType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
+import { STREET_TILE } from '../../../shared/street.ts';
 import type { City } from '../city/city.ts';
 import { scouts, Thaw, warm } from '../city/warm.ts';
 import { Crew } from '../city/crew.ts';
@@ -195,6 +196,11 @@ export class Street {
     this.compiled = warm(this.renderer, [...made, ...later, this.glowMaterial]);
   }
 
+  /** The same for whatever comes later. */
+  expect(made: RawShaderMaterial[]): void {
+    void warm(this.renderer, made);
+  }
+
   /**
    * Before the first visit, while the camera stands still above the place: the graphics card finishes a shader
    * when it draws with it for the first time, so it gets its work in pieces.
@@ -359,6 +365,12 @@ export class Street {
     this.follow(x, y);
     this.life.update(dt, x, y, camera);
     this.draw(camera);
+  }
+
+  /** Somebody will come there next: the plan of the place is unpacked already now. */
+  ahead(x: number, y: number): void {
+    const key = `${Math.floor(x / STREET_TILE)}_${Math.floor(y / STREET_TILE)}`;
+    if (this.city.index.streets.includes(key)) void this.crew.do<Net>({ kind: 'net', x: Math.floor(x / STREET_TILE), y: Math.floor(y / STREET_TILE) }).catch(() => {});
   }
 
   /** Something new may be in the scene already, but not in the picture. */

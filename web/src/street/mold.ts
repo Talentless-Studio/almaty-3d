@@ -1,7 +1,7 @@
 /** Collects triangles of everything in a block that is made once and stands still. */
 
 /** What a surface is made of, by number: the shader in still.ts knows the same list. New ones go to the end. */
-export const STUFF = ['concrete', 'aryk', 'water', 'sheet', 'bars', 'brick', 'diamond', 'wood', 'wire', 'hedge', 'paint', 'plaster', 'granite', 'steel', 'glass', 'rubber', 'yellow', 'glow', 'pillar', 'stairs', 'body', 'lens', 'tail', 'cloth', 'skin', 'hair', 'pane', 'slat', 'bronze', 'polish', 'mesh', 'rail', 'poster', 'signal', 'flag', 'jet', 'cable', 'slab', 'bed'] as const;
+export const STUFF = ['concrete', 'aryk', 'water', 'sheet', 'bars', 'brick', 'diamond', 'wood', 'wire', 'hedge', 'paint', 'plaster', 'granite', 'steel', 'glass', 'rubber', 'yellow', 'glow', 'pillar', 'stairs', 'body', 'lens', 'tail', 'cloth', 'skin', 'hair', 'pane', 'slat', 'bronze', 'polish', 'mesh', 'rail', 'poster', 'signal', 'flag', 'jet', 'cable', 'slab', 'bed', 'ghost', 'glare', 'saucer', 'hide'] as const;
 export type Stuff = (typeof STUFF)[number];
 const NUMBER = Object.fromEntries(STUFF.map((s, i) => [s, i])) as Record<Stuff, number>;
 

@@ -3,25 +3,20 @@
  * Knows the page and the words, not the scene.
  */
 import './hud.css';
+import type { Kind, Said } from '../eggs.ts';
 import type { Names } from '../search.ts';
+import { APPLE } from '../ui/icons.ts';
 import { nameIn, number, plateNames, type Text, type Tongue } from '../ui/text.ts';
-import type { Note } from './apples.ts';
 import type { Stick } from './hands.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const APPLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#d3281c" d="M12 8.3c-1.6-1.4-4.300-1.600-6.100.2-2.300 2.200-2 6.300.2 9.400 1.600 2.300 3.500 3.800 5.900 2.700 2.400 1.100 4.300-.4 5.900-2.700 2.200-3.100 2.500-7.200.2-9.400-1.800-1.800-4.500-1.600-6.100-.2z"/><path fill="#f7b28a" d="M7.300 10.200c-1.200.9-1.500 2.600-1.100 4.200.6-1.700 1.500-3 2.900-3.900-.5-.5-1.200-.6-1.800-.3z"/><path fill="none" stroke="#6b3a17" stroke-width="1.700" stroke-linecap="round" d="M12 8.300c0-2 .6-3.600 1.900-4.700"/><path fill="#4d8f2b" d="M13.200 5.800c1.200-2.500 3.500-3.100 5.600-2.700-.6 2.200-2.700 3.500-5.600 2.700z"/></svg>`;
 const ARROW = '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 18-8-4.500-8 4.500z"/></svg>';
 const PAGE = `
 <div class="over">
   <p class="plate" id="here"></p>
-  <button id="hunt" type="button">${APPLE}<b></b><span></span>${ARROW}</button>
+  <p id="hunt"><button id="hunt-all" type="button">${APPLE}<b></b></button><button id="hunt-way" type="button"><span></span>${ARROW}</button></p>
 </div>
-<article class="plate white" id="paper" hidden aria-live="polite">
-  <p class="kind"></p><h2></h2><p class="text"></p>
-  <p class="row" id="guide" hidden><button class="word" id="guide-next" type="button" data-t="next"></button><button class="word" id="guide-leave" type="button" data-t="leaveTour"></button></p>
-  <p class="row small"><button class="word" id="paper-close" type="button" data-t="close"></button><a target="_blank" rel="noopener" data-t="source"></a></p>
-</article>
 <div class="under">
   <p id="hint" role="status"></p>
   <button class="plate white" id="offer" type="button" hidden></button>
@@ -31,6 +26,16 @@ const PAGE = `
 </div>
 <p id="pace" hidden><b></b> <span></span></p>
 <div id="ring" hidden><i></i></div>`;
+/** Lies over the map as well: whoever is shown around reads on the way to the next place. */
+const PAPER = `
+<p class="kind"></p><h2></h2><p class="text"></p>
+<p class="row" id="guide" hidden>
+  <button class="knob" id="guide-back" type="button" data-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4v16L6 12z"/></svg></button>
+  <button class="knob" id="guide-pause" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/><path class="go" d="M7 4l12 8-12 8z"/></svg><i></i></button>
+  <button class="knob" id="guide-next" type="button" data-label="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l11 8L7 20z"/></svg></button>
+  <button class="word" id="guide-leave" type="button" data-t="leaveTour"></button>
+</p>
+<p class="row small"><button class="word" id="paper-close" type="button" data-t="close"></button><a target="_blank" rel="noopener" data-t="source"></a></p>`;
 const PLACES = `
 <h2></h2>
 <div class="scroll">
@@ -51,8 +56,12 @@ export interface Deeds {
   map: () => void;
   /** turn towards the nearest apple */
   face: () => void;
+  /** the list of everything that is hidden */
+  eggs: () => void;
   tour: () => void;
-  next: () => void;
+  /** one place back or on, stop and go on, no guide any more */
+  turn: (by: number) => void;
+  pause: () => void;
   leave: () => void;
   place: (i: number) => void;
   ride: (i: number) => void;
@@ -62,26 +71,29 @@ export interface Deeds {
 }
 
 export interface Lists {
-  places: (Pick<Note, 'ru' | 'kk' | 'en'>)[];
+  places: Said[];
   rides: Names[];
   metro: Names[];
 }
 
-export type How = 'walk' | 'fly' | 'ride' | 'drive' | 'ski';
+export type How = 'walk' | 'fly' | 'ride' | 'drive' | 'ski' | 'watch';
+type Written = Said & { kind?: Kind };
 
 export class Hud {
   private text: () => Text;
   private tongue: () => Tongue;
   private root = document.createElement('div');
+  private sheet = document.createElement('article');
   private dialog = document.createElement('dialog');
   private dots: HTMLElement[] = [];
   private lists: Lists = { places: [], rides: [], metro: [] };
   private how: How = 'walk';
   private sounding = false;
-  private note: { note: Pick<Note, 'ru' | 'kk' | 'en' | 'page'> & { kind?: Note['kind'] }; stop: [number, number] | null } | null = null;
+  private note: { note: Written; stop: [number, number] | null } | null = null;
+  private paused = false;
   private place: { names: Names | null; no: string | null; above: number } | null = null;
   private count = [0, 0];
-  private hinting = 0;
+  private fading = 0;
   private offered: (() => void) | null = null;
   private said = '';
   /** the note was put away by the visitor, not by walking on */
@@ -91,7 +103,9 @@ export class Hud {
     [this.text, this.tongue] = [text, tongue];
     this.root.id = 'out';
     this.root.innerHTML = PAGE;
-    $('ui').append(this.root);
+    Object.assign(this.sheet, { id: 'paper', className: 'plate white', hidden: true, innerHTML: PAPER });
+    this.sheet.setAttribute('aria-live', 'polite');
+    $('ui').append(this.root, this.sheet);
     this.dialog.id = 'places';
     this.dialog.innerHTML = PLACES;
     document.body.append(this.dialog);
@@ -103,9 +117,12 @@ export class Hud {
     click('to-photo', deeds.photo);
     click('to-sound', deeds.sound);
     click('to-map', deeds.map);
-    click('hunt', deeds.face);
+    click('hunt-all', deeds.eggs);
+    click('hunt-way', deeds.face);
     click('offer', () => this.offered?.());
-    click('guide-next', deeds.next);
+    click('guide-back', () => deeds.turn(-1));
+    click('guide-pause', deeds.pause);
+    click('guide-next', () => deeds.turn(1));
     click('guide-leave', deeds.leave);
     click('paper-close', () => {
       this.paper(null);
@@ -137,7 +154,7 @@ export class Hud {
     else {
       delete $('ui').dataset.out;
       for (const d of this.dots) d.hidden = true;
-      this.paper(null);
+      if (!this.note?.stop) this.paper(null);
       this.hint('');
     }
   }
@@ -156,6 +173,36 @@ export class Hud {
     this.eaten(...(this.count as [number, number]));
     if (this.place) this.here(this.place.names, this.place.no, this.place.above, true);
     if (this.note) this.paper(this.note.note, this.note.stop, true);
+    this.waits(this.paused);
+  }
+
+  /** Somebody is shown around: only what belongs to that is left. */
+  guided(on: boolean): void {
+    if (on) $('ui').dataset.guided = '';
+    else delete $('ui').dataset.guided;
+  }
+
+  /** The guide stands still, or goes on by himself. */
+  waits(on: boolean): void {
+    this.paused = on;
+    const b = $('guide-pause');
+    b.toggleAttribute('data-on', on);
+    b.setAttribute('aria-label', on ? this.text().goOn : this.text().pause);
+  }
+
+  /** How much of the time at this place is over, 0..1. */
+  clock(share: number): void {
+    $('guide-pause').querySelector('i')!.style.transform = `scaleX(${share.toFixed(3)})`;
+  }
+
+  /** The middle of the picture that the paper leaves free, -1..1 to the right and up. */
+  get free(): { x: number; y: number } {
+    const { sheet } = this;
+    if (sheet.hidden) return { x: 0, y: 0 };
+    const r = sheet.getBoundingClientRect();
+    // beside it or over it, wherever there is more room
+    const [beside, over] = [r.left / innerWidth, r.top / innerHeight];
+    return beside > over ? { x: beside - 1, y: 0 } : { x: 0, y: 1 - over };
   }
 
   moves(how: How): void {
@@ -190,22 +237,24 @@ export class Hud {
 
   eaten(n: number, all: number): void {
     if (n > this.count[0] && this.count[1]) {
-      const b = $('hunt');
+      const b = $('hunt-all');
       b.classList.remove('bite');
       void b.offsetWidth;
       b.classList.add('bite');
     }
     this.count = [n, all];
-    const b = $('hunt');
-    b.hidden = !all;
+    $('hunt').hidden = !all;
+    const b = $('hunt-all');
     b.querySelector('b')!.textContent = `${n} / ${all}`;
     b.setAttribute('aria-label', this.text().apples(n, all));
   }
 
   /** The way to the nearest apple, and all that are near on the compass. `turn` = degrees to the right of where one looks. */
   nearest(metres: number | null, turn: number): void {
-    const b = $('hunt');
-    const text = metres === null ? (this.count[1] ? this.text().allEaten : '') : this.text().apple(number(metres < 100 ? metres : Math.round(metres / 10) * 10));
+    const b = $('hunt-way');
+    const [n, all] = this.count;
+    const t = this.text();
+    const text = metres !== null ? t.apple(number(metres < 100 ? metres : Math.round(metres / 10) * 10)) : !all ? '' : n < all ? t.allEaten : t.allFound;
     const span = b.querySelector('span')!;
     if (span.textContent !== text) span.textContent = text;
     const arrow = b.querySelector<SVGElement>('.arrow')!;
@@ -213,11 +262,12 @@ export class Hud {
     arrow.style.transform = `rotate(${Math.round(turn)}deg)`;
   }
   /** bearings in degrees from north, share of the reach 0..1 */
-  radar(apples: { bearing: number; far: number }[]): void {
+  radar(eggs: { bearing: number; far: number; wonder?: boolean }[]): void {
     this.dots.forEach((dot, i) => {
-      const a = apples[i];
+      const a = eggs[i];
       dot.hidden = !a;
       if (!a) return;
+      dot.className = a.wonder ? 'wonder' : '';
       // the top of the disc is south, where the mountains are
       const angle = ((a.bearing - 180) * Math.PI) / 180;
       const r = 14 + 26 * a.far;
@@ -225,14 +275,15 @@ export class Hud {
     });
   }
 
-  paper(note: NonNullable<Hud['note']>['note'] | null, stop: [number, number] | null = null, again = false): void {
-    const paper = $('paper');
+  paper(note: Written | null, stop: [number, number] | null = null, again = false): void {
+    const paper = this.sheet;
     this.note = note && { note, stop };
     paper.hidden = !note;
     if (!note) return;
     const t = this.text();
     const [title, text] = note[this.tongue()];
-    paper.querySelector('.kind')!.textContent = stop ? `${stop[0]} / ${stop[1]}` : note.kind ? t.kinds[note.kind] : '';
+    paper.querySelector('.kind')!.textContent = [note.kind && t.kinds[note.kind], stop && `${stop[0]} / ${stop[1]}`].filter(Boolean).join(', ');
+    paper.toggleAttribute('data-wonder', note.kind === 'wonder');
     paper.querySelector('h2')!.textContent = title;
     paper.querySelector('.text')!.textContent = text;
     const a = paper.querySelector('a')!;
@@ -253,9 +304,12 @@ export class Hud {
   }
 
   hint(text: string, seconds = 9): void {
-    clearTimeout(this.hinting);
+    clearTimeout(this.fading);
     $('hint').textContent = text;
-    if (text) this.hinting = window.setTimeout(() => this.hint(''), seconds * 1000);
+    if (text) this.fading = window.setTimeout(() => this.hint(''), seconds * 1000);
+  }
+  get hinting(): boolean {
+    return $('hint').textContent !== '';
   }
 
   /** Something that can only be done here. */
