@@ -59,7 +59,7 @@ function model(near: () => Solid, far: (() => Solid) | null, close: number, reac
 
 // ------------------------------------------------------------ light
 
-/** A square that always looks at whoever looks at it. */
+/** A square that always looks at whoever looks at it; `wide` and `tall` = metres from its middle to its edge, up to 4. */
 function sprite(m: Mold, [x, y, z]: Point, wide: number, tall: number, part: number, tone = WHITE): void {
   const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => m.vertex(x, y, z, wide / 4, tall / 4, 0, u, v, 'glare', tone, part / 255));
   m.triangle(k[0], k[1], k[2]);
@@ -264,9 +264,9 @@ type Line = readonly (readonly [out: number, up: number])[];
 const HATCH: Line = [[0, -HOVER.hatch], [1.72, -HOVER.hatch]];
 const BELLY: Line = [[1.72, -1.44], [2.45, -1.46], [2.62, -1.4], [3.55, -1.24], [4.6, -0.98], [5.6, -0.68], [6.35, -0.41], [6.8, -0.22], [6.95, -0.13]];
 const RIM: Line = [[6.95, -0.13], [7, 0], [6.95, 0.12]];
-const HULL: Line = [[6.95, 0.12], [6.4, 0.25], [5.4, 0.5], [4.4, 0.76], [3.55, 0.96], [2.9, 1.09], [2.44, 1.2]];
+const HULL: Line = [[6.95, 0.12], [6.2, 0.3], [4.9, 0.64], [3.7, 0.93], [2.9, 1.09], [2.44, 1.2]];
 const COLLAR: Line = [[2.44, 1.2], [2.38, 1.27], [2.32, 1.55], [2.22, 1.62], [2.12, 1.63]];
-const DOME: Line = [[2.12, 1.63], [2.1, 1.9], [1.98, 2.25], [1.74, 2.6], [1.36, 2.89], [0.88, 3.07], [0.42, 3.14], [0, 3.16]];
+const DOME: Line = [[2.12, 1.63], [2.11, 1.86], [2.03, 2.13], [1.88, 2.4], [1.66, 2.65], [1.36, 2.87], [1, 3.03], [0.55, 3.13], [0, 3.16]];
 
 /** Turned on a lathe. The shader gets the angle, a step for every lamp, and how far out it is. */
 function turned(m: Mold, line: Line, sides: number, part: number): void {
@@ -317,9 +317,12 @@ function saucerLight(m: Mold, close: boolean): void {
   const grow = (HOVER.wide - HOVER.narrow) / (HOVER.high - HOVER.hatch);
   cone(m, [0, 0, -HOVER.hatch], [0, 0, -deep], HOVER.narrow, HOVER.narrow + grow * (deep - HOVER.hatch), close ? 44 : 18, close ? [0, 0.06, 0.2, 0.5, 1] : [0, 0.2, 1], GLARE.shaft, WHITE);
   for (let i = 0; i < HOVER.lamps; i++) sprite(m, lampAt(i, HOVER.ring + 0.1, -0.55), 1.7, 1.7, GLARE.runner, [(i / 255) ** 2, 0, 0]);
-  for (let i = 0; close && i < 48; i++) sprite(m, [chance(i) * 2 * Math.PI, Math.sqrt(chance(i + 60)) * 0.94, chance(i + 120)], 0.09 + 0.07 * chance(i + 180), 0.09 + 0.07 * chance(i + 180), GLARE.mote, [chance(i + 240), 0, 0]);
-  sprite(m, [0, 0, 2.2], 7.6, 5.6, GLARE.halo, [1, 0.56, 0.22]);
-  sprite(m, [0, 0, -1.6], 7, 7, GLARE.halo, [0.62, 1, 0.84]);
+  for (let i = 0; close && i < 90; i++) {
+    const big = 0.035 + 0.055 * chance(i + 300) ** 2;
+    sprite(m, [chance(i) * 2 * Math.PI, Math.sqrt(chance(i + 100)) * 0.94, chance(i + 200)], big, big, GLARE.mote, [chance(i + 400), chance(i + 500), 0]);
+  }
+  sprite(m, [0, 0, 2.2], 3.9, 3, GLARE.halo, [1, 0.56, 0.22]);
+  sprite(m, [0, 0, -1.6], 3.6, 3.6, GLARE.halo, [0.62, 1, 0.84]);
 }
 
 /** Where the light reaches the ground. */
@@ -339,7 +342,7 @@ let [tilt, slope]: Lean[] = [[0, 0], [0, 0]];
 type Bone = readonly [y: number, z: number, wide: number, tall: number];
 const NECK: Bone[] = [
   [-0.3, -1.3, 0.62, 0.8], [-0.08, -0.6, 0.5, 0.62], [0.04, 0, 0.4, 0.47], [0.1, 0.6, 0.315, 0.36], [0.115, 1.2, 0.255, 0.285], [0.11, 1.8, 0.212, 0.235], [0.14, 2.3, 0.188, 0.205],
-  [0.24, 2.67, 0.18, 0.192], [0.41, 2.9, 0.198, 0.2], [0.62, 3, 0.232, 0.214], [0.84, 2.985, 0.218, 0.186], [1.03, 2.915, 0.178, 0.146], [1.2, 2.85, 0.158, 0.122], [1.34, 2.805, 0.146, 0.108], [1.44, 2.775, 0.104, 0.078], [1.475, 2.765, 0.002, 0.002],
+  [0.24, 2.67, 0.18, 0.192], [0.41, 2.9, 0.198, 0.2], [0.62, 3, 0.232, 0.214], [0.84, 2.985, 0.218, 0.186], [1.03, 2.915, 0.178, 0.146], [1.2, 2.85, 0.158, 0.122], [1.33, 2.808, 0.148, 0.112], [1.425, 2.78, 0.118, 0.09], [1.468, 2.768, 0.072, 0.056], [1.484, 2.763, 0.002, 0.002],
 ];
 const HUMP: Bone[] = [[-1.62, -0.75, 0.12, 0.1], [-1.25, -0.5, 0.42, 0.42], [-0.75, -0.34, 0.62, 0.78], [-0.1, -0.28, 0.7, 0.96], [0.5, -0.34, 0.64, 0.86], [1.05, -0.48, 0.46, 0.55], [1.5, -0.75, 0.14, 0.12]];
 const TAIL: Bone[] = [[1.1, -0.75, 0.24, 0.28], [0.55, -0.32, 0.2, 0.23], [0.1, 0.12, 0.155, 0.175], [-0.22, 0.52, 0.112, 0.125], [-0.4, 0.88, 0.076, 0.082], [-0.42, 1.18, 0.046, 0.05], [-0.31, 1.4, 0.024, 0.026], [-0.2, 1.48, 0.002, 0.002]];
@@ -439,7 +442,7 @@ export const WONDER_KINDS: Record<string, Kind> = {
   saucer: {
     models: [model(
       () => mold((m) => {
-        saucer(m, 72, (l) => l);
+        saucer(m, 68, (l) => l);
         for (let i = 0; i < HOVER.lamps; i++) bulb(m, lampAt(i, HOVER.ring, -0.41), unit(lampAt(i, 0.38, -0.93)), 0.17, 8, i);
       }),
       () => mold((m) => saucer(m, 24, (l) => l.filter((_, i) => i % 2 === 0 || i === l.length - 1))), 90, 6000)],
