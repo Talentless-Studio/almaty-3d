@@ -44,7 +44,7 @@ mat3 about(vec3 a, float w) {
   return mat3(k * a.x + vec3(c, a.z * s, -a.y * s), k * a.y + vec3(-a.z * s, c, a.x * s), k * a.z + vec3(a.y * s, -a.x * s, c));
 }
 /** Flatter one way than the others, no two alike. */
-vec3 axes() { return vec3(1.0, 0.86 + 0.12 * fract(aRests.w * 71.0), 0.74 + 0.10 * fract(aRests.w * 37.0)); }
+vec3 axes() { return vec3(1.0, 0.90 + 0.10 * fract(aRests.w * 71.0), 0.80 + 0.12 * fract(aRests.w * 37.0)); }
 /** It tumbles while it falls and rolls where it goes. */
 mat3 turned(float gone) {
   vec3 dice = fract(aRests.w * vec3(91.7, 57.3, 133.1)) - 0.5;
@@ -69,7 +69,7 @@ void main() {
   vTurn = turned(way.y);
   float size = sized();
   // three soft waves make it uneven, their slopes bend the normal
-  vec3 d = aPlace, k1 = vec3(2.3, -1.7, 1.1), k2 = vec3(-2.9, 2.1, 3.7), k3 = vec3(4.9, 5.3, -4.1), a = vec3(0.085, 0.055, 0.032);
+  vec3 d = aPlace, k1 = vec3(2.3, -1.7, 1.1), k2 = vec3(-2.9, 2.1, 3.7), k3 = vec3(4.9, 5.3, -4.1), a = vec3(0.070, 0.042, 0.020);
   vec3 at = vec3(dot(d, k1), dot(d, k2), dot(d, k3)) + aRests.w * vec3(37.0, 71.0, 113.0), c = a * cos(at);
   float r = 1.0 + dot(sin(at), a);
   vec3 slope = c.x * k1 + c.y * k2 + c.z * k3;
@@ -95,19 +95,20 @@ void main() {
   vec3 way = vPos - uEye, d = vOwn / max(length(vOwn), 1e-4);
   float far = length(way), dice = vWhich.x;
   vec3 look = way / max(far, 1e-3);
-  // the noise from two sides, so that it has no poles
-  vec2 q1 = d.xy * 0.23 + dice * 17.0, q2 = d.yz * 0.23 + dice * 29.0 + 0.4;
-  float side = smoothstep(0.3, 0.7, abs(d.z));
-  vec4 a = mix(texture(uNoise, q2), texture(uNoise, q1), side), b = mix(texture(uNoise, q2 * 3.1), texture(uNoise, q1 * 3.1), side);
-  // it swims in the oil on one half and then on the other: brown on both, pale in between
-  float cooked = smoothstep(0.10, 0.75, abs(d.z) + (a.z - 0.5) * 0.55 + (b.w - 0.5) * 0.18 + 0.10 * (fract(dice * 53.0) - 0.5));
-  float high = d.z + (a.w - 0.5) * 0.16, seam = smoothstep(0.20, 0.05, abs(high)), blister = smoothstep(0.60, 0.72, b.z) * (1.0 - seam);
-  vec3 body = mix(vec3(0.62, 0.315, 0.070), vec3(0.355, 0.118, 0.018), cooked * (0.62 + 0.5 * fract(dice * 19.0)));
-  body = mix(mix(body, vec3(0.80, 0.560, 0.225), seam * 0.85) * (0.86 + 0.28 * b.w), vec3(0.30, 0.092, 0.014), blister * 0.35);
+  // the noise lies on an octahedron, so that it is stretched nowhere, twisted so that its halves are no mirror
+  vec2 q = d.xy / (abs(d.x) + abs(d.y) + abs(d.z));
+  q = (q + 0.5 * d.z * vec2(-q.y, q.x)) * 0.27 + dice * vec2(17.0, 29.0);
+  vec4 a = texture(uNoise, q), b = texture(uNoise, q * 3.1);
+  // it swims in the oil on one half and then on the other: brown on both, paler where it has not been turned well
+  float high = d.z + (a.w - 0.5) * 0.75 + (b.y - 0.5) * 0.16 + 0.25 * (fract(dice * 53.0) - 0.5);
+  float cooked = smoothstep(0.02, 0.62, abs(high) + (a.z - 0.5) * 0.5 + (b.w - 0.5) * 0.18);
+  float seam = smoothstep(0.26, 0.0, abs(high)) * smoothstep(0.36, 0.60, a.y) * (0.25 + 0.75 * fract(dice * 83.0)), blister = smoothstep(0.60, 0.72, b.z) * (1.0 - seam);
+  vec3 body = mix(vec3(0.59, 0.305, 0.078), vec3(0.345, 0.122, 0.022), cooked * (0.62 + 0.5 * fract(dice * 19.0)));
+  body = mix(mix(body, vec3(0.78, 0.525, 0.200), seam * 0.8) * (0.86 + 0.28 * b.w), vec3(0.30, 0.092, 0.014), blister * 0.35);
   float close = smoothstep(9.0, 3.0, far);
   vec3 n = vNormal / max(length(vNormal), 1e-4);
   // the crust is wrinkled, and drawn in along the seam
-  n += (vec3(a.xy - 0.5, 0.0) * 0.5 + vec3(b.y, b.x, b.y) * 0.45 - 0.225) * close - vec3(0.0, 0.0, 0.5 * high / 0.12 * exp(-high * high * 60.0));
+  n += (vec3(a.xy - 0.5, 0.0) * 0.5 + vec3(b.y, b.x, b.y) * 0.45 - 0.225) * close - vec3(0.0, 0.0, 2.0 * high * exp(-high * high * 40.0) * seam);
   n = vTurn * (n / max(length(n), 1e-4));
   float key = shadowAt(vPos, n) * cloudShade(vPos), open = 0.72 + 0.28 * n.z, edge = pow(clamp(1.0 + dot(look, n), 0.0, 1.0), 5.0);
   vec3 lamps = lampsAt(vPos.xy * uWrap, vWhich.y), back = reflect(look, n), half_ = uSun - look;
@@ -209,7 +210,7 @@ vec3 ball(float a, float b) { float z = 2.0 * a - 1.0, r = sqrt(max(1.0 - z * z,
 const SPARK_VERTEX = /* glsl */ `
 ${SHELL}
 uniform float uShare;     // stars and sparks of one shell
-out vec3 vAt;             // across, along, half of the length, all in halves of the width
+out vec3 vAt;             // across, along, half of the length, all in halves of the width; the last one less than nothing: the flash
 out vec3 vColour;
 vec3 rocket(vec3 a, vec3 b, float s) { return mix(a, b, 1.0 - pow(1.0 - clamp(s, 0.0, 1.0), 1.7)) + vec3(sin(s * 9.0), cos(s * 7.0), 0.0) * 0.8 * s * (1.0 - s); }
 void main() {
@@ -245,13 +246,13 @@ void main() {
     // the flash
     if (age < 0.0 || age > 0.5) return;
     a = b = burst.xyz;
-    wide = what.y * 0.34;
-    bright = 1.5 * exp(-age / 0.075) * uFlashes;
+    wide = what.y * 0.85;
+    bright = 1.1 * exp(-age / 0.080) * uFlashes;
     tint = mix(first, vec3(1.0), 0.6);
   } else {
     if (age < 0.0) return;
     int pieces = kind == 1 ? ${STARS.willow[0]} : kind == 2 ? ${STARS.sun[0]} : 2, star = (own - ${TRAIL + 1}) / pieces, piece = (own - ${TRAIL + 1}) % pieces;
-    float many = floor((uShare - ${TRAIL + 1}.0) / float(pieces)), i = float(star), p = float(piece), drag = 1.75, speed = 1.0, step_ = 0.055, fall = 5.2;
+    float many = floor((uShare - ${TRAIL + 1}.0) / float(pieces)), i = float(star), p = float(piece), drag = 1.75, speed = 1.0, step_ = 0.075, fall = 5.2;
     if (i >= many) return;
     r = dice(i, what.z + 7.0);
     vec3 to = ball((i + 0.5) / many, i * 0.61803399 + what.z * 0.37) + (r - 0.5) * 0.16;
@@ -261,7 +262,7 @@ void main() {
       inner = step(0.70, r.y);
       speed = mix(0.96 + 0.08 * r.z, 0.42 + 0.05 * r.z, inner);
     } else if (kind == 1) {
-      drag = 1.15; step_ = 0.13; fall = 6.6; burns = ${STARS.willow[1].toFixed(1)};
+      drag = 1.15; step_ = 0.09 + 0.11 * min(age, 2.0); fall = 6.6; burns = ${STARS.willow[1].toFixed(1)};
       speed = 0.80 + 0.24 * r.z;
     } else if (kind == 2) {
       // the sun of the flag with its 32 rays, turned to whoever looks, and a ring of sky around it
@@ -286,13 +287,13 @@ void main() {
     b = burst.xyz + to * went.y * drag * what.y * speed - vec3(0.0, 0.0, sank.y);
     float s = age / burns, twinkle = hash(vec2(i + what.z, floor(age * 17.0 + r.y * 5.0)));
     tint = mix(first, second, kind == 0 || kind == 2 ? inner : smoothstep(0.35, 0.6, s) * step(0.5, r.z));
-    wide = 0.42;
-    bright = 4.6 * (1.0 - smoothstep(0.62, 1.0, s)) * exp(-p * 0.9);
+    wide = 0.48;
+    bright = 5.0 * (1.0 - smoothstep(0.62, 1.0, s)) * exp(-p * 0.9);
     if (kind == 1) {
       // gold that burns down to embers
       tint = mix(gold, vec3(1.0, 0.27, 0.03), clamp(p * 0.10 + s * 0.45, 0.0, 1.0));
-      wide = 0.30;
-      bright = 3.6 * exp(-p * 0.30) * (1.0 - smoothstep(0.35, 1.0, s)) * (0.45 + 0.75 * twinkle);
+      wide = 0.32;
+      bright = 4.0 * exp(-p * 0.26) * (1.0 - smoothstep(0.35, 1.0, s)) * (0.45 + 0.75 * twinkle);
     } else if (kind == 3 && s > 0.42) {
       // every star breaks into sparks that jump
       vec3 j = dice(id, floor(age * 15.0 + r.x * 9.0)) - 0.5;
@@ -319,7 +320,7 @@ void main() {
   vec2 at = (s1 + s2) * 0.5 + along * c.y * (0.5 * reach + drawn) + vec2(-along.y, along.x) * c.x * drawn;
   gl_Position = projectionMatrix * vec4(at * far, -far, 1.0);
   gl_Position.z = max(gl_Position.z, -0.9999 * gl_Position.w);
-  vAt = vec3(c.x, c.y * (0.5 * reach / drawn + 1.0), 0.5 * reach / drawn);
+  vAt = vec3(c.x, c.y * (0.5 * reach / drawn + 1.0), own == ${TRAIL} ? -1.0 : 0.5 * reach / drawn);
   // only what comes through the air: the haze itself has been drawn already
   vec3 light = tint * bright * mix(2.6, 1.0, uNight) * (own == ${TRAIL} ? 1.0 : mix(angle / drawn, 1.0, 0.25));
   vColour = max(air(light, a) - air(vec3(0.0), a), 0.0);
@@ -330,7 +331,8 @@ in vec3 vAt;
 in vec3 vColour;
 out vec4 fragColour;
 void main() {
-  float d = length(vec2(vAt.x, max(abs(vAt.y) - vAt.z, 0.0))), a = max(1.0 - d, 0.0);
+  float d = length(vec2(vAt.x, max(abs(vAt.y) - max(vAt.z, 0.0), 0.0))), a = max(1.0 - d, 0.0);
+  if (vAt.z < 0.0) a *= a;
   fragColour = vec4(vColour * a * a * (1.0 + 1.6 * a), 0.0);
 }
 `;
@@ -357,7 +359,7 @@ void main() {
   vPos = p;
   vAt = vec4(c, c * 0.16 + r.xy * 7.0 + t * 0.006);
   vec3 tint = mix(COLOURS[int(uStart[which].w) % 8], vec3(1.0), 0.35);
-  vLit = vec4(tint * ((0.85 * exp(-t / 0.09) * uFlashes + 0.10 * exp(-t / 0.9)) * mix(2.0, 1.0, uNight)) + uUp * 0.55 + LAMP * 0.010 * uNight * uDim, 0.30 * smoothstep(0.0, 0.20, t) * pow(1.0 - t / 6.5, 1.5));
+  vLit = vec4(tint * ((1.3 * exp(-t / 0.09) * uFlashes + 0.26 * exp(-t / 1.0)) * mix(2.0, 1.0, uNight)) + uUp * 0.55 + LAMP * 0.010 * uNight * uDim, 0.42 * smoothstep(0.0, 0.20, t) * pow(1.0 - t / 6.5, 1.5));
   gl_Position = projectionMatrix * vec4(v.xy + c * size, v.z, 1.0);
   gl_Position.z = max(gl_Position.z, -0.9999 * gl_Position.w);
 }
