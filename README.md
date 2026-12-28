@@ -2,7 +2,7 @@
 
 ![An avenue in Almaty in autumn, with the mountains at its end](docs/street.jpg)
 
-All of Almaty on a scale of 1:1, in a browser: 183,814 buildings inside the city limits, their streets and the mountains behind them, built from OpenStreetMap. Find your house from above, step out to its door, then walk on, drive, or fly over the roofs as an eagle.
+All of Almaty on a scale of 1:1, in a browser: 183,814 buildings inside the city limits, their streets and the mountains behind them, built from OpenStreetMap. Find your house from above, step out to its door, then walk on, drive, or fly over the roofs as an eagle. 114 easter eggs are hidden on the way.
 
 **Open it: https://almaty.talentless.studio/**
 
@@ -26,7 +26,6 @@ In the streets:
 
 - Step outside anywhere: at the house you have found, or wherever the map is right now. Houses carry their real numbers, shops their real names.
 - Aryks with running water, poplars with white feet, fountains, bus stops, playgrounds, the Malaya Almatinka in its bed of concrete. Cars keep to their lanes and stop at red lights and for you.
-- 98 apples of the aport kind hang around the city. Each has a note inside: a story or a fact with a link to where it comes from, or a tall tale that says it is one.
 - A tour of 20 places, from the Palace of the Republic to the glaciers. It goes on by itself.
 - Take off and you are an eagle. Get behind the wheel. Ride any of the 9 cable cars and chair lifts from one end to the other, take the metro to any of its 12 stations. On the ice of Medeu you have skates on.
 - Put on skis at Talgar Pass and go down to the hotel of Shymbulak on its real runs: 3.5 km, 890 m of height. At night only those are lit that have lamps in OpenStreetMap.
@@ -38,9 +37,30 @@ Every view has a link: `#43.25797,76.94668,330,180,21,w755386747` is a place, a 
 
 Seventeen landmarks have models of their own, made from photos: the Kok-Tobe tower, Hotel Kazakhstan, the Ascension Cathedral, the Palace of the Republic, Esentai Tower, the Independence Monument, the old Government House, the Central State Museum, the Medeu ice rink, the Central Mosque, the Abay Opera House, the Auezov Theatre, the Academy of Sciences, the main building of KBTU, the Almaty-2 station, Nurly Tau and the monument to Abay. A black yurt stands on Kok-Tobe. It is not in OpenStreetMap.
 
-It works on a phone: the left thumb walks, the right one looks. There are no API keys, no trackers and no requests to other sites. A first picture needs about 1.1 MB, the whole map 7.4 MB, a walk in the centre 0.3 MB more.
+It works on a phone: the left thumb walks, the right one looks. There are no API keys, no trackers and no requests to other sites. A first picture needs about 1.1 MB, the whole map 7.6 MB, a walk in the centre 0.1 MB more.
 
-![Three phone screens: the map with a house that was found, a walk with a thumb on the screen, a note from an apple](docs/phone.jpg)
+![Three phone screens: a house that was found, apples over the map, the Golden Man on the square at night](docs/phone.jpg)
+
+## Easter eggs
+
+![Almaty at night from above, red and golden apples hang over the city](docs/apples.jpg)
+
+114 easter eggs are hidden in the city. 98 apples of the aport kind hang where their stories belong: inside is a story or a fact with a link to where it comes from, or a tall tale that says it is one. Another 16 surprises walk, fly and ride about on their own, each at its own hour.
+
+All of it is behind the button "Easter eggs", and then it is up to you:
+
+- Search. The compass points at the nearest apples, riddles lead to the surprises, and what you have found is counted.
+- Just look. The page takes you to all 114, with pause, back and next. Step out wherever you like and walk on.
+- Hang all of them over the map. Press an apple and you are there. Surprises live in the golden ones.
+
+A link with [#eggs](https://almaty.talentless.studio/#eggs) opens the list at once, [#apples](https://almaty.talentless.studio/#apples) hangs the apples over the city.
+
+<details>
+<summary>Six of the surprises. Do not open this if you want to find them yourself</summary>
+
+![The Golden Man on a square at night, a yeti on top of the ski runs, a green beast in a lake, a tram that one can see through in the rain, a flying saucer over houses in the mountains, a white horse with wings](docs/surprises.jpg)
+
+</details>
 
 ## The numbers
 
@@ -143,10 +163,12 @@ From above a house with four corners is ten vertices drawn as an instance; its w
 
 In the streets the 25 blocks of 125 m around the visitor are built in a second worker, 35 ms each on an M5 Max, and thrown away behind them. A block is a picture of distances (to the road, the pavement, the nearest wall, the lawn), from which the shader draws the ground, and one mesh for all that stands still. Trees, cars, lamps and people are instances of models that are grown and built by code. There are no textures to download: leaves, bark and asphalt are drawn on the graphics card when somebody goes out for the first time.
 
+The surprises are built by code too. Each has a few lines of behaviour in [web/src/street/wonders.ts](web/src/street/wonders.ts): it goes its own way along real streets, walks around walls and people, and is there only at its hour. Texts and riddles are in [content/wonders.json](content/wonders.json).
+
 Frame time on a Mac Studio with an M5 Max, measured with `node scripts/measure.ts` while other programs were running: from above 0.6 to 1.6 ms at 780 × 1688 and 1.6 to 3.8 ms at 2880 × 1800, in the streets 0.8 to 1.9 ms and 2.4 to 10 ms. It has not been measured on a real phone yet. If frames come slowly, the page lowers its resolution.
 
 ## Licence
 
 Code: [MIT](LICENSE). Map data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Elevation: Mapzen Terrain Tiles, from SRTM and GMTED2010 courtesy of the U.S. Geological Survey. Details in [LICENSE-DATA.md](LICENSE-DATA.md).
 
-Made by [Talentless Studio](https://talentless.studio/en/) in Almaty.
+Made by [Talentless Studio](https://talentless.studio/en/) in Almaty, together with Claude and Astra (Codex).

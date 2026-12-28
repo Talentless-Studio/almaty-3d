@@ -27,13 +27,15 @@ for (const [file, thousands, point] of [['README.md', ',', '.'], ['README.ru.md'
 }
 
 test('apples, stops of the tour, cable cars, stations and models', () => {
-  const { notes, stops } = JSON.parse(read('public/data/notes.json'));
+  const { notes, wonders, stops } = JSON.parse(read('public/data/notes.json'));
+  const hidden = notes.length + wonders.length;
   const models = JSON.parse(read('public/data/landmarks.json')).length;
   assert.equal(models, 17, 'the READMEs say seventeen');
   for (const [file, ...words] of [
-    ['README.md', `${notes.length} apples`, `tour of ${stops.length} places`, `${street.lifts} cable cars and chair lifts`, `its ${street.metroStations} stations`, 'Seventeen landmarks'],
-    ['README.ru.md', `${notes.length} апортов`, `по ${stops.length} местам`, `${street.lifts} канаток`, `${street.metroStations} станций`, 'У семнадцати мест'],
-    ['README.kk.md', `${notes.length} апорт`, `${stops.length} орынды`, `${street.lifts} аспалы жол`, `${street.metroStations} станция`, 'Он жеті орынның'],
+    ['README.md', `${hidden} easter eggs`, `all ${hidden}`, `${wonders.length} surprises`, `${notes.length} apples`, `tour of ${stops.length} places`, `${street.lifts} cable cars and chair lifts`, `its ${street.metroStations} stations`, 'Seventeen landmarks'],
+    ['README.ru.md', `${hidden} пасхалок`, `всем ${hidden}`, `${wonders.length} сюрпризов`, `${notes.length} апортов`, `по ${stops.length} местам`, `${street.lifts} канаток`, `${street.metroStations} станций`, 'У семнадцати мест'],
+    ['README.kk.md', `${hidden} құпия`, `${hidden} құпияның бәріне`, `${wonders.length} тосынсый`, `${notes.length} апорт`, `${stops.length} орынды`, `${street.lifts} аспалы жол`, `${street.metroStations} станция`, 'Он жеті орынның'],
+    ['web/index.html', `${hidden} пасхалок`, `их ${hidden}.`],
   ]) for (const w of words) assert.ok(read(file).includes(w), `${file}: ${w}`);
 });
 

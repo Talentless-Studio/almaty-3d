@@ -182,3 +182,44 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 - Same Mac, 28 December, quiet, `scripts/measure.ts`: 0.5 to 1.4 ms at 780 x 1688, 0.9 to 2.0 ms at 1170 x 2532, 1.6 to 5.2 ms at 2880 x 1800, the most at the dam over Medeu (5.2 M triangles, 600 draw calls on a laptop, 2.8 M and 375 on a phone). First picture 1.08 MB, the map without the streets 7.4 MB, a walk in the centre 0.31 MB more, everything there is 11.5 MB.
 - The main thread needs 3 ms for a picture of the street and 4 ms from the air; with the processor slowed six times (`Emulation.setCPUThrottlingRate`) 6 and 10 ms, and no task over 50 ms while somebody runs or flies across blocks: they are built in the worker. What a weak phone lacks first is its graphics card, there the page lowers its own resolution.
+
+## 2026-12-28, the afternoon: what is hidden
+
+### Easter eggs
+
+- 114 things are hidden: 98 notes in apples (`content/notes.json`) and 16 surprises (`content/wonders.json`). `eggs.ts` holds one list of them for the map and for the streets. `found` stays in the browser. `shown` means that a guide has been there: it lasts until the page is closed and does not count as found.
+- There are people who want to search and people who only want to look, so the sheet (`ui/hunt.ts`) begins with two large buttons. The third way hangs all of them over the map. Before that nobody could know that there was something to look for: on the first picture a riddle now changes every 7 seconds.
+- A surprise is only there under its condition (`when`: a time of the day, a season). `show` is the best light to look at it. A guide sets that light and gives visitors their own back afterwards (`lit` in `main.ts`).
+- `wonders.ts` says for each of them where it is, how one looks at it (`sight`), how near one has to come (`reach`) and where it begins when somebody comes (`wake`): they have to meet it, not to search a street of a kilometre. They go along lines of real coordinates (`trail.ts`) and around walls and people. The file is loaded when somebody is in the street, not before.
+- `watch.ts` is the eye of the guide. It goes slowly around a thing and along with it, never through a wall, a tree or a roof, and farther away on a phone held upright (`wide`), or a tram does not fit.
+- `content/looks.json` says from where one looks at every apple. `builder/looks.ts` proposes a place (free ground, nothing in between, a landmark or the mountains behind), a person corrects it. All 98 were looked at on both screens: in nine of them a wall or a roof that the script did not know pressed the eye against the apple. After a change to trees, walls or landmarks look at all of them again.
+- The rink of Medeu counted as a building of 12 m, and the guide stood 12 m over the ice. `street.roof()` answers 0 on ice.
+- The apples over the map (`city/pins.ts`) are signs, not things: 17 to 34 pixels however far away, the same by day and by night. A mountain hides them from the eye and from a finger. Both levels use one shape (`city/apple.ts`).
+- "той" in the search calls the fireworks, and so does the last one that is found. Never more than two flashes a second, none for whoever has asked for less motion.
+- Links: `#eggs` opens the sheet, `#apples` hangs all of them over the map, and `apples` at the end of an ordinary link keeps them there.
+
+### The way down, quicker
+
+- From the button to the street it was 7 s, now it is 4.7 s, and 6.5 to 7.4 s for somebody who has never been here. The flight takes 0.68 of its usual time (`HASTE`). Shaders are drawn for the first time in its last 0.75 s (`SLOW`), where nothing moves fast enough to show it.
+- The code of the streets comes as soon as the map is complete (`ahead`), unless the visitor saves data.
+- Buttons answer long before the first picture is there, on a slow line for a second and more. Whoever pressed one of them then never arrived: the streets were built on ground that nobody knew. They wait for it now (`ready` in `outside.ts`), and a press before the program is there is kept and repeated (`eager` in `index.html`).
+- `Rig.set` ended a flight without telling whoever waited for it. Every way out of a flight has to call `done`.
+- A house, a park or the apples chosen on the map end a way down that has not arrived yet (`stay`). Before that a street that came late took somebody away from the house they had found in the meantime.
+
+### Data in the cache of the browser
+
+- The addresses of data end with their version, so they could be kept for a year. But a page that was left open from an older release asks for its own version and gets the files of the new one, and a year of that would be a broken map. So a build has a file named after its version (`data/<8 hex>`, `vite.config.ts`), the server looks for it and allows a year only if it is there, else ten minutes.
+
+### Less motion
+
+- Look at the page with `prefers-reduced-motion` too, `Emulation.setEmulatedMedia` switches it on in a test. There are no flights then, the guide cuts from place to place, the riddle on the first picture stays the same. It had been missing there, because it hung on the camera that drifts.
+
+### Safari in the iOS Simulator
+
+- `xcrun simctl boot "iPhone 17"`, then `xcrun simctl openurl booted http://127.0.0.1:…`: WebGL 2 is there, so one sees whether everything works and how it looks. `safaridriver` asks for a password. A small server that adds a script to the page and lets it fetch commands from there does the same without one; `xcrun simctl io booted screenshot` makes the pictures.
+- The simulator draws on the card of the Mac. It says nothing about the speed of a phone.
+
+### Measured
+
+- The same Mac in the afternoon, with heavy work of others on it: first picture 1.10 MB, the map with all of its code 7.56 MB, a walk in the centre 0.09 MB more (the code of the streets is there already), everything together 11.6 MB. Frame times as in the morning.
+- A visitor on a phone with 10 Mbit/s and 100 ms and a processor four times slower: words after 0.5 s, the picture after 1.7 to 2.1 s, in the street 6 s after a button that was pressed at the first possible moment.
