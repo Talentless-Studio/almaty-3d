@@ -30,6 +30,19 @@ test('every guest is whole: no hole in the numbers, no bone and no colour that n
   }
 });
 
+test('an arm or a leg is on the side its bone says, even where fur hangs over the middle', () => {
+  // the shader takes the side from the bone: of a pair the left one comes first
+  for (const { name, body: { place, bone } } of bodies) {
+    for (let i = 0; i < place.length / 3; i++) {
+      for (const b of [bone[4 * i], bone[4 * i + 1]]) {
+        if (b < BONE.arm || b >= BONE.skirt) continue;
+        const out = place[3 * i] * (b % 2 === 0 ? 1 : -1);
+        assert.ok(out > -0.08, `${name}: vertex ${i} is ${-out} m on the wrong side`);
+      }
+    }
+  }
+});
+
 test('guests cost no more than a car, and next to nothing from far away', () => {
   for (const { name, near, body } of bodies) {
     const triangles = body.index.length / 3;

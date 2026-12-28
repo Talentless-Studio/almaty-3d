@@ -147,6 +147,10 @@ vec3 tone(float ink) {
 
 /** Turns a point and a direction of one bone. */
 void move(int bone, float side, inout vec3 p, inout vec3 f) {
+#ifdef GUEST
+  // fur between the legs hangs over the middle and still goes with its own leg: of a pair the left one comes first
+  if (bone >= ${BONE.arm} && bone < ${BONE.skirt}) side = bone % 2 == 0 ? 1.0 : -1.0;
+#endif
   if (bone == ${BONE.hips}) {
     p = pelvis(p);
     f.xy = spin(f.xy, -0.75 * yaw);
