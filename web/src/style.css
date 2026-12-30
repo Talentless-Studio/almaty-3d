@@ -1020,3 +1020,15 @@ dialog[open] {
 #panorama :focus-visible { outline-color: var(--enamel); }
 #pano-close { min-height: 44px; }
 #found .row:not(.small) { column-gap: 12px; }
+@media (max-height: 390px) and (min-width: 500px) {
+  #panorama[open] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: min(530px, calc(100vw - 32px));
+    padding: 16px 18px 8px;
+  }
+  #panorama :is(h2, p, form) { grid-column: 1 / -1; }
+  #panorama :is(h2, p, a) { margin: 0; }
+  #panorama h2 { font-size: 24px; }
+}
