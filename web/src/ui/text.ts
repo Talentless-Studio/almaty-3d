@@ -300,7 +300,7 @@ export const TEXT: Record<Tongue, Text> = {
     streetCanvas: 'Улицы Алматы глазами прохожего. W, A, S, D ведут, стрелки поворачивают, пробел прыгает.',
     noWebgl: 'Этому браузеру карта не по силам, нужен WebGL 2. Открой страницу в свежем Chrome или Safari.',
     offline: 'Не получилось загрузить город. Проверь связь и обнови страницу.',
-    slow: 'Улицы ещё грузятся: связь слабая.',
+    slow: 'Готовим улицы для прогулки…',
     lost: 'Улицы не загрузились. Проверь связь и обнови страницу.',
   },
   kk: {
@@ -444,7 +444,7 @@ export const TEXT: Record<Tongue, Text> = {
     streetCanvas: 'Алматы көшелері жүргіншінің көзімен. W, A, S, D жүргізеді, көрсеткілер бұрады, бос орын секіртеді.',
     noWebgl: 'Бұл браузер картаны көрсете алмайды, оған WebGL 2 керек. Бетті жаңа Chrome немесе Safari арқылы аш.',
     offline: 'Қала жүктелмеді. Байланысты тексеріп, бетті жаңарт.',
-    slow: 'Көшелер әлі жүктеліп жатыр: байланыс баяу.',
+    slow: 'Көшелерді серуенге дайындап жатырмыз…',
     lost: 'Көшелер жүктелмеді. Байланысты тексеріп, бетті жаңарт.',
   },
   en: {
@@ -588,7 +588,7 @@ export const TEXT: Record<Tongue, Text> = {
     streetCanvas: 'The streets of Almaty as a passer-by sees them. W, A, S, D walk, the arrows turn, space jumps.',
     noWebgl: 'This browser has no WebGL 2. Open the page in a recent Chrome or Safari.',
     offline: 'The city did not load. Check the connection and reload the page.',
-    slow: 'The streets are still loading: the connection is slow.',
+    slow: 'Getting the streets ready for your walk…',
     lost: 'The streets did not load. Check the connection and reload the page.',
   },
 };

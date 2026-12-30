@@ -162,7 +162,13 @@ export class Down {
     if (yurt) swaths.push(...swathsOf([yurt.x, yurt.y, yurt.x + 16, yurt.y + 18]));
     // the woods of the map are cut along the same lines; every rope is straight but for a few metres
     lifts.slice(0, ROPES).forEach(({ points: p }, i) => city.uniforms.uRopes.value[i].set(p[0], p[1], p.at(-2)!, p.at(-1)!));
-    this.street = new Street(city, view.renderer, base, phone ? { texels: 256, cells: 25, stuff: 512, shadow: 1024, life: { cars: 44, cars_: 230, people: 34, people_: 90 }, sights, swaths } : { texels: 512, cells: 50, stuff: 1024, shadow: 2048, life: { cars: 100, cars_: 330, people: 80, people_: 150 }, sights, swaths });
+    // Keep the collision grid intact. Spend less on distant traffic and the two shadow maps.
+    const quality = view.lean
+      ? { texels: 256, cells: 25, stuff: 512, shadow: 512, life: { cars: 28, cars_: 175, people: 22, people_: 70 } }
+      : phone
+        ? { texels: 256, cells: 25, stuff: 512, shadow: 1024, life: { cars: 44, cars_: 230, people: 34, people_: 90 } }
+        : { texels: 512, cells: 50, stuff: 1024, shadow: 2048, life: { cars: 100, cars_: 330, people: 80, people_: 150 } };
+    this.street = new Street(city, view.renderer, base, { ...quality, sights, swaths });
     const { street } = this;
     const height = (x: number, y: number) => street.height(x, y);
     this.hands = new Hands(canvas);

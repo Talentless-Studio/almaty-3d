@@ -97,7 +97,7 @@ hunt.calm = calm.matches;
 let view: View;
 try {
   if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
-  view = new View(canvas, shot ? 4 : profile.samples);
+  view = new View(canvas, shot ? undefined : profile);
 } catch (error) {
   ui.message(ui.text.noWebgl);
   throw error;

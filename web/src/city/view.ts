@@ -141,7 +141,10 @@ export class View {
   private up: WebGLRenderTarget[] = [];
   private shaders: Record<'down' | 'up' | 'final', RawShaderMaterial>;
 
-  constructor(canvas: HTMLCanvasElement, samples = 4) {
+  readonly lean: boolean;
+
+  constructor(canvas: HTMLCanvasElement, { samples, lean } = { samples: 4, lean: false }) {
+    this.lean = lean;
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
