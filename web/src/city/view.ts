@@ -141,7 +141,7 @@ export class View {
   private up: WebGLRenderTarget[] = [];
   private shaders: Record<'down' | 'up' | 'final', RawShaderMaterial>;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, samples = 4) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
@@ -151,7 +151,7 @@ export class View {
     // light brighter than white needs these; without them the picture is plainer, but it is there
     const type = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? HalfFloatType : UnsignedByteType;
     // the stencil keeps the roads on the ground, see city.ts; nobody reads depth or stencil afterwards, so they are not copied out
-    this.target = new WebGLRenderTarget(4, 4, { samples: 4, type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false });
+    this.target = new WebGLRenderTarget(4, 4, { samples, type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false });
     for (let i = 0; i < LEVELS; i++) {
       const make = () => new WebGLRenderTarget(4, 4, { type, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
       this.down.push(make());

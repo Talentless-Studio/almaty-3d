@@ -10,7 +10,7 @@ import { View } from './city/view.ts';
 import { giveBack } from './keys.ts';
 import { type Link, readLink, writeLink } from './link.ts';
 import { Outside } from './outside.ts';
-import { Pace } from './pace.ts';
+import { graphics, Pace } from './pace.ts';
 import { give, picture } from './photo.ts';
 import { type Ground, type Hit, Search } from './search.ts';
 import { Slide } from './slide.ts';
@@ -29,6 +29,8 @@ const asked = new URLSearchParams(location.search);
 const shot = asked.get('shot');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+const profile = graphics(phone, navigator.hardwareConcurrency, (navigator as Navigator & { deviceMemory?: number }).deviceMemory);
+const compact = phone || profile.lean;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const eggs = new Eggs(data);
@@ -95,7 +97,7 @@ hunt.calm = calm.matches;
 let view: View;
 try {
   if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
-  view = new View(canvas);
+  view = new View(canvas, shot ? 4 : profile.samples);
 } catch (error) {
   ui.message(ui.text.noWebgl);
   throw error;
@@ -105,7 +107,7 @@ const link = readLink(location.hash);
 const season = link.season ?? (shot ? 'winter' : seasonOf(new Date().getMonth()));
 const climate = new Climate({ season, hour: link.hour ?? (link.day ? DAY_HOUR : nightHour(season)), weather: link.weather ?? 'clear' });
 const { light, growth } = climate;
-const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], drops: 16000, light, growth } : phone ? { detail: 1.5, plan: 1024, trees: [820, 9], drops: 5000, light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], drops: 14000, light, growth });
+const city = new City(view.renderer, data, shot ? { detail: 0.5, plan: 4096, trees: [2200, 7.5], drops: 16000, light, growth } : compact ? { detail: 1.5, plan: 1024, trees: [profile.lean ? 620 : 820, 9], drops: profile.lean ? 2400 : 5000, light, growth } : { detail: 1.1, plan: 2048, trees: [1100, 7.5], drops: 14000, light, growth });
 const rig = new Rig(canvas, (x, y) => city.height(x, y));
 if (calm.matches) city.rise = 0;
 /** The ground is known, the first picture can be drawn. */
@@ -123,7 +125,7 @@ const wind = new Slide(-20000);
 /** nobody has started yet */
 let fresh = true;
 /** nobody has touched anything yet: the camera drifts by itself */
-let drifting = !calm.matches && !link.pose;
+let drifting = !profile.lean && !calm.matches && !link.pose;
 
 const HOME: Pose = { x: 300, y: -1500, distance: 7000, heading: 176, tilt: 13 };
 rig.set({ ...HOME, ...link.pose });
@@ -518,13 +520,22 @@ addEventListener('hashchange', () => {
 // ------------------------------------------------------------ drawing
 
 // a phone with fewer pixels than its page has is a blur, a large screen without a graphics card has no choice
-const pace = new Pace(() => Math.min(devicePixelRatio, 2), () => (phone ? 0.8 : Math.min(Math.max(Math.sqrt(420e3 / (innerWidth * innerHeight)), 0.5), 0.8)));
+const pace = new Pace(() => profile.ratio(innerWidth, innerHeight, devicePixelRatio), () => (phone ? 0.8 : Math.min(Math.max(Math.sqrt(420e3 / (innerWidth * innerHeight)), 0.5), 0.8)));
 function resize(): void {
   view.resize(Math.round(innerWidth * pace.ratio), Math.round(innerHeight * pace.ratio));
   rig.resize(innerWidth / innerHeight);
   wake();
 }
 if (!shot) addEventListener('resize', resize);
+
+// The keyboard can cover the results without resizing the map or its GPU buffers.
+const viewport = window.visualViewport;
+if (!shot && viewport) {
+  const hits = document.getElementById('hits')!;
+  const fit = () => hits.style.setProperty('--results-height', Math.max(60, viewport.height - 120) + 'px');
+  viewport.addEventListener('resize', fit);
+  fit();
+}
 
 let awake = 0;
 /** Something changes: draw at full speed for a while. */
@@ -608,8 +619,8 @@ let resting = true;
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const busy = rig.moving || outside.moving || drifting || city.growing || climate.running || dim.running || smog.running || wind.running || pins?.moving || now - awake < 700;
-  // cars and windows go on living at 30 frames a second, or stand still for those who asked for calm
-  if (!busy && (calm.matches || now - last < 30)) return;
+  // cars and windows go on living at 15 or 30 frames a second, or stand still for those who asked for calm
+  if (!busy && (calm.matches || now - last < profile.idleMs)) return;
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   measure(now, busy);

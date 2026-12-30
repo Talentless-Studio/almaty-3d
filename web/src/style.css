@@ -208,7 +208,7 @@ button {
   list-style: none;
   margin: 8px -8px -5px;
   padding: 0;
-  max-height: calc(100dvh - 190px);
+  max-height: min(calc(100dvh - 190px), var(--results-height, 100dvh));
   overflow: auto;
 }
 #hits:empty {
@@ -793,7 +793,7 @@ dialog[open] {
     visibility: hidden;
   }
   #hits {
-    max-height: calc(100dvh - 118px);
+    max-height: min(calc(100dvh - 118px), var(--results-height, 100dvh));
   }
   h1 {
     font-size: 25px;
@@ -811,4 +811,191 @@ dialog[open] {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Keep the map visible between the address plate and the controls. */
+#starts {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  align-items: stretch;
+  margin: 8px 0 0;
+}
+#starts button {
+  padding: 9px 10px;
+  min-height: 44px;
+  text-align: center;
+  justify-content: center;
+}
+.bottom > .row:not(.small) {
+  width: fit-content;
+  margin: 10px 0 4px;
+  gap: 0;
+  border-radius: 12px;
+  background: rgb(var(--shade) / .87);
+  box-shadow: inset 0 0 0 1px rgb(128 153 193 / .42);
+}
+.bottom > .row:not(.small) button {
+  min-height: 44px;
+  padding: 8px 16px;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 10px;
+}
+.bottom > .row:not(.small) button:is(:hover, [aria-pressed='true']) {
+  background: #2254a4;
+  color: white;
+}
+.bottom .small {
+  column-gap: 16px;
+}
+#sky {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+@media (max-width: 600px) {
+  .top {
+    margin-inline: auto;
+  }
+  #search label {
+    font-size: clamp(21px, 6vw, 25px);
+  }
+  #starts {
+    font-size: clamp(14px, 4vw, 16px);
+    gap: 6px;
+  }
+  #eggs-now {
+    gap: 4px;
+  }
+  .bottom {
+    padding: 48px var(--edge) calc(8px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgb(var(--shade) / .73) 35%, rgb(var(--shade) / .96) 80%);
+  }
+  h1, [data-seen] h1 {
+    font-size: clamp(30px, 9vw, 44px);
+    padding-right: 72px;
+  }
+  h1 small, [data-seen] h1 small {
+    display: block;
+    font-size: clamp(13px, 3.6vw, 16px);
+    margin-top: 4px;
+  }
+  #ui:not([data-out]) #compass {
+    transform-origin: right bottom;
+    transform: scale(.8);
+    bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .bottom > .row:not(.small) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1.55fr .8fr 1fr;
+    font-size: clamp(14px, 4vw, 16px);
+  }
+  .bottom > .row:not(.small) button {
+    padding: 6px 3px;
+  }
+  .bottom .small {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 6px;
+    font-size: 13px;
+  }
+  .bottom .small > :is(#about, a:last-child) {
+    justify-self: end;
+  }
+  .bottom .small a {
+    padding: 4px 0;
+    width: fit-content;
+  }
+  .bottom .small a[href*='openstreetmap'] {
+    grid-area: 3 / 1 / 4 / -1;
+    font-size: 12px;
+  }
+  #tongues button {
+    min-width: 44px;
+    min-height: 42px;
+    text-align: center;
+    margin: 0;
+  }
+  #tongues button:first-child {
+    margin-left: -8px;
+  }
+  #ui[data-sky] #compass, [data-state='typing'] .bottom {
+    visibility: hidden;
+  }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  .top {
+    top: calc(8px + env(safe-area-inset-top));
+    max-width: min(46vw, 380px);
+    margin: 0;
+  }
+  #search label { font-size: 18px; }
+  #search { padding-block: 10px; }
+  #starts { font-size: 13px; }
+  h1, [data-seen] h1 {
+    font-size: 22px;
+    padding-right: 0;
+  }
+  h1 small, [data-seen] h1 small {
+    display: inline;
+    font-size: 13px;
+  }
+  #tease:not([data-stays]) { display: none; }
+  .bottom {
+    padding: 25px var(--edge) calc(4px + env(safe-area-inset-bottom));
+  }
+  .bottom .small {
+    display: flex;
+    gap: 0 12px;
+    font-size: 12px;
+  }
+  .bottom > .row:not(.small) {
+    margin: 4px 0;
+    width: fit-content;
+  }
+  #ui:not([data-out]) #compass {
+    bottom: auto;
+    top: calc(10px + env(safe-area-inset-top));
+  }
+}
+
+
+@media (max-width: 600px), (max-height: 520px) {
+  #address {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  #address span { font-size: 18px; }
+  #address strong { font-size: 40px; }
+  #address strong.long { font-size: 26px; }
+  #ui[data-sky] .top { visibility: hidden; }
+}
+
+/* A light roof or a dark street can be directly under the action links. */
+#found {
+  border-radius: 10px;
+  background: rgb(var(--shade) / .92);
+  box-shadow: 0 4px 20px rgb(4 9 22 / .2);
+  padding-bottom: 12px;
+  max-height: calc(100dvh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#found :is(#note, .row) {
+  margin: 9px 12px 0;
+}
+#found .row:not(.small) {
+  gap: 0 14px;
+  font-size: 15px;
+}
+#found .plate.white { padding-inline: 14px; }
+#found .small { margin-top: 2px; }
+[data-state='found'] .top::before { opacity: 0; }
+@media (max-height: 520px) {
+  #found {
+    max-height: calc(100dvh - 145px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  [data-state='found'] h1 { display: none; }
 }

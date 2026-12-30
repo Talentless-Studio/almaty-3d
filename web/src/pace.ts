@@ -148,3 +148,18 @@ export class Pace {
     return more;
   }
 }
+
+/** Decide before allocating the first render target. Missing hardware hints are not zeroes. */
+export function graphics(phone: boolean, cores: number, memory?: number) {
+  const lean = (cores > 0 && cores <= 4) || (memory !== undefined && memory > 0 && memory <= 4);
+  return {
+    lean,
+    samples: lean ? 0 : phone ? 2 : 4,
+    idleMs: lean ? 62 : 30,
+    ratio(width: number, height: number, density: number) {
+      if (!lean && !phone) return Math.min(density, 2);
+      const cap = lean ? 480000 : 950000;
+      return Math.min(density, lean ? 1.25 : 1.65, Math.sqrt(cap / Math.max(1, width * height)));
+    },
+  };
+}

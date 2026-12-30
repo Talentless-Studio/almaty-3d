@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Pace } from '../web/src/pace.ts';
+import { graphics, Pace } from '../web/src/pace.ts';
 
 const PAGE = (390 * 844) / 1e6;
 /** `fixed` = milliseconds of a picture without any pixels, `million` = for a million of them, `beat` = the screen shows no more than one in so many. */
@@ -144,4 +144,25 @@ test('a page that is enlarged has all of its pixels again', () => {
   assert.equal(pace.ratio, 1);
   dots = 2;
   assert.equal(pace.ratio, 2);
+});
+
+test('first frame on constrained devices avoids multisampling and bounds pixel cost in either orientation', () => {
+  for (const profile of [graphics(true, 8, 4), graphics(true, 4), graphics(false, 2)]) {
+    assert.equal(profile.samples, 0);
+    assert.equal(profile.idleMs, 62);
+    for (const [w, h] of [[390, 844], [844, 390], [1024, 1366]]) {
+      const ratio = profile.ratio(w, h, 3);
+      assert.ok(ratio <= 1.25 && ratio ** 2 * w * h <= 480001);
+      assert.ok(profile.ratio(w, h, 1) <= 1);
+    }
+  }
+});
+
+test('no hardware hints keep desktop quality, dense phones have a separate ceiling', () => {
+  const desktop = graphics(false, 0);
+  assert.equal(desktop.ratio(1440, 900, 3), 2);
+  assert.equal(desktop.samples, 4);
+  const phone = graphics(true, 8);
+  assert.equal(phone.ratio(390, 844, 3), 1.65);
+  assert.equal(phone.samples, 2);
 });
