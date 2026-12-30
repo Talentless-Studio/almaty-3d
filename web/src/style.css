@@ -999,3 +999,24 @@ dialog[open] {
   }
   [data-state='found'] h1 { display: none; }
 }
+
+#panorama {
+  width: min(390px, calc(100vw - 24px));
+  padding: 22px 20px 10px;
+}
+#pano-note { margin: 0 0 16px; }
+#panorama a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  margin-bottom: 8px;
+  text-decoration: none;
+}
+#panorama a::before {
+  content: '↗';
+  order: 1;
+}
+#panorama :focus-visible { outline-color: var(--enamel); }
+#pano-close { min-height: 44px; }
+#found .row:not(.small) { column-gap: 12px; }

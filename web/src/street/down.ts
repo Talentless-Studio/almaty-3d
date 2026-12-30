@@ -52,6 +52,7 @@ export interface Page {
   /** somebody wants to ski and there is no snow */
   winter: () => void;
   photo: () => void;
+  panorama: () => void;
   /** the words on new buttons */
   speak: () => void;
   /** something has to be drawn */
@@ -194,6 +195,7 @@ export class Down {
       wheel: () => (this.how === 'drive' ? this.leaveCar() : this.how === 'ski' ? this.skisOff() : this.takeCar()),
       weather: page.weather,
       photo: page.photo,
+      panorama: page.panorama,
       sound: () => {
         this.audible = !this.audible;
         this.sound ??= new Sound(new AudioContext({ latencyHint: 'interactive' }));

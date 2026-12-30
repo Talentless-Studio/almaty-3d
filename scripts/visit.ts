@@ -173,11 +173,17 @@ const PARTS: Record<string, [string, (v: Visitor) => Promise<void>]> = {
       await v.press('#hits li');
       await v.until(shown('#found'), 3800);
       await v.look('the house');
+      await v.press('#real-house');
+      await v.is("document.querySelector('#panorama').open && document.querySelector('#pano-google').href.includes('viewpoint=') && document.querySelector('#pano-yandex').href.includes('panorama')", 'missing panorama links');
+      await v.press('#pano-close');
       await v.press('#out-there', 800);
       await v.until(OUT, 4500);
       await v.look('its door');
       await v.ahead(2200, 1);
       await v.look('on foot');
+      await v.press('#real-street');
+      await v.is("document.querySelector('#panorama').open && document.querySelector('#pano-google').href.includes('heading=') && document.querySelector('#pano-yandex').href.includes('panorama')", 'missing panorama links');
+      await v.press('#pano-close');
       await v.press('#to-air', 4500);
       await v.look('an eagle');
       await v.moves('fly');

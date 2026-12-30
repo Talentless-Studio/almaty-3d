@@ -100,6 +100,9 @@ export interface Text {
   seasons: Record<Season, string>;
   weathers: Record<Weather, string>;
   photo: string;
+  real: string;
+  panoNote: string;
+  panoYandex: string;
   soundOn: string;
   soundOff: string;
   /** for those who hear the page: how much has been found */
@@ -257,6 +260,9 @@ export const TEXT: Record<Tongue, Text> = {
     seasons: { winter: 'Зима', spring: 'Весна', summer: 'Лето', autumn: 'Осень' },
     weathers: { clear: 'Ясно', cloudy: 'Облачно', rain: 'Дождь', snow: 'Снег', storm: 'Гроза', fog: 'Туман' },
     photo: 'Фото',
+    real: 'Как в жизни',
+    panoNote: 'Открой ближайшую панораму в новой вкладке. Если улицу не снимали, попробуй другой сервис.',
+    panoYandex: 'Яндекс Карты',
     soundOn: 'Звук',
     soundOff: 'Тишина',
     apples: (n, all) => `Пасхалки: найдено ${n} из ${all}`,
@@ -401,6 +407,9 @@ export const TEXT: Record<Tongue, Text> = {
     seasons: { winter: 'Қыс', spring: 'Көктем', summer: 'Жаз', autumn: 'Күз' },
     weathers: { clear: 'Ашық', cloudy: 'Бұлтты', rain: 'Жаңбыр', snow: 'Қар', storm: 'Найзағай', fog: 'Тұман' },
     photo: 'Фото',
+    real: 'Шынайы көрініс',
+    panoNote: 'Ең жақын панораманы жаңа қойындыда аш. Көше түсірілмесе, басқа сервисті қолданып көр.',
+    panoYandex: 'Яндекс Карталар',
     soundOn: 'Дыбыс',
     soundOff: 'Үнсіз',
     apples: (n, all) => `Құпиялар: табылғаны ${n} / ${all}`,
@@ -545,6 +554,9 @@ export const TEXT: Record<Tongue, Text> = {
     seasons: { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' },
     weathers: { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow', storm: 'Storm', fog: 'Fog' },
     photo: 'Photo',
+    real: 'Real street view',
+    panoNote: 'Open the nearest panorama in a new tab. If the street is missing, try the other service.',
+    panoYandex: 'Yandex Maps',
     soundOn: 'Sound',
     soundOff: 'Silence',
     apples: (n, all) => `Easter eggs: ${n} of ${all} found`,

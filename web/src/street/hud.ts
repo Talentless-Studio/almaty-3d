@@ -21,7 +21,7 @@ const PAGE = `
   <p id="hint" role="status"></p>
   <button class="plate white" id="offer" type="button" hidden></button>
   <p class="row"><button class="word" id="to-place" type="button" data-t="where"></button><button class="word" id="to-air" type="button"></button><button class="word" id="to-wheel" type="button"></button></p>
-  <p class="row small"><button class="word" id="to-weather" type="button" data-t="weather"></button><button class="word" id="to-photo" type="button" data-t="photo"></button><button class="word" id="to-sound" type="button" aria-pressed="false"></button><button class="word" id="to-map" type="button" data-t="toMap"></button>
+  <p class="row small"><button class="word" id="to-weather" type="button" data-t="weather"></button><button class="word" id="real-street" type="button" data-t="real" aria-haspopup="dialog"></button><button class="word" id="to-photo" type="button" data-t="photo"></button><button class="word" id="to-sound" type="button" aria-pressed="false"></button><button class="word" id="to-map" type="button" data-t="toMap"></button>
   <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
 </div>
 <p id="pace" hidden><b></b> <span></span></p>
@@ -52,6 +52,7 @@ export interface Deeds {
   wheel: () => void;
   weather: () => void;
   photo: () => void;
+  panorama: () => void;
   sound: () => void;
   map: () => void;
   /** turn towards the nearest apple */
@@ -117,6 +118,7 @@ export class Hud {
     click('to-wheel', deeds.wheel);
     click('to-weather', deeds.weather);
     click('to-photo', deeds.photo);
+    click('real-street', deeds.panorama);
     click('to-sound', deeds.sound);
     click('to-map', deeds.map);
     click('hunt-all', deeds.eggs);

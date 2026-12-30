@@ -55,6 +55,7 @@
       <p id="note"></p>
       <p class="row">
         <button class="plate white" id="out-there" type="button"></button>
+        <button class="word" id="real-house" type="button" data-t="real" aria-haspopup="dialog">Как в жизни</button>
         <button class="word" id="share" type="button" data-t="share">Отправить</button>
         <button class="word" id="again" type="button" data-t="clear">Искать другой дом</button>
       </p>
@@ -90,6 +91,14 @@
 
   <button id="compass" type="button" data-label="compass"><span class="disc"><b></b><i></i><b></b></span></button>
 </main>
+
+<dialog id="panorama" aria-labelledby="pano-title" aria-describedby="pano-note">
+  <h2 id="pano-title" data-t="real"></h2>
+  <p id="pano-note" data-t="panoNote"></p>
+  <a id="pano-google" class="plate" target="_blank" rel="noopener noreferrer">Google Street View</a>
+  <a id="pano-yandex" class="plate" target="_blank" rel="noopener noreferrer" data-t="panoYandex"></a>
+  <form method="dialog"><button class="word" id="pano-close" data-t="close"></button></form>
+</dialog>
 
 <dialog id="card" aria-labelledby="card-title">
   <h2 id="card-title"></h2>

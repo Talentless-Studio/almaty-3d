@@ -7,6 +7,7 @@ import { load } from './city/load.ts';
 import type { Pins } from './city/pins.ts';
 import { type Pose, Rig } from './city/rig.ts';
 import { View } from './city/view.ts';
+import { panoramas } from './panorama.ts';
 import { giveBack } from './keys.ts';
 import { type Link, readLink, writeLink } from './link.ts';
 import { Outside } from './outside.ts';
@@ -118,7 +119,7 @@ const started = city.start();
 let smogOn = link.smog;
 /** what the plate is about: a house, or an area without a house */
 let house: House | null = null;
-let ground: Ground | null = null;
+let ground: (Ground & { x: number; y: number }) | null = null;
 const dim = new Slide(1);
 const smog = new Slide(smogOn ? 1 : 0);
 const wind = new Slide(-20000);
@@ -261,7 +262,7 @@ function visit(hit: Hit, area: Ground, pose: Partial<Pose> = {}): void {
   release();
   drifting = false;
   ui.seen();
-  ground = area;
+  ground = { ...area, x: hit.x, y: hit.y };
   ui.show(() => {
     const t = ui.text;
     return { names: hit.names, number: null, wide: true, notes: [...(hit.former ? [t.former(hit.former)] : []), ...(hit.also ? [t.also(hit.also)] : []), t.hectares(decimal(area.hectares, ui.tongue))], link: page(area.id) };
@@ -581,6 +582,7 @@ const outside = new Outside({
     setClimate({ season: 'winter', weather: climate.when.weather === 'snow' ? 'snow' : 'clear' });
   },
   photo: () => void photo(),
+  panorama: () => showPanorama(outside.down?.mover.at),
   speak: () => {
     ui.speak(ui.tongue);
     outside.down?.speak();
@@ -605,6 +607,17 @@ function goOut(): void {
     void outside.go({ x, y, heading: 180, pitch: 8 }, { door: [tile, slot], anywhere: true });
   } else if (ground || distance < 4500) void outside.go({ x, y, heading, pitch: 3 }, { anywhere: true });
   else void outside.go(DOOR);
+}
+
+const panorama = document.querySelector<HTMLDialogElement>('#panorama')!;
+document.getElementById('real-house')!.onclick = () => showPanorama(house ?? ground);
+
+function showPanorama(point: Parameters<typeof panoramas>[0] | null | undefined): void {
+  if (!point) return;
+  const { google, yandex } = panoramas(point);
+  panorama.querySelector<HTMLAnchorElement>('#pano-google')!.href = google.href;
+  panorama.querySelector<HTMLAnchorElement>('#pano-yandex')!.href = yandex.href;
+  panorama.showModal();
 }
 
 async function photo(): Promise<void> {
