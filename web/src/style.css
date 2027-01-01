@@ -992,6 +992,24 @@ dialog[open] {
 }
 #found .plate.white { padding-inline: 14px; }
 #found .small { margin-top: 2px; }
+#found #support {
+  gap: 0 8px;
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  margin-bottom: -10px;
+}
+#star {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: calc(100% - 52px);
+}
+#hide-star {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  text-align: center;
+  font-size: 22px;
+}
 [data-state='found'] .top::before { opacity: 0; }
 @media (max-height: 520px) {
   #found {

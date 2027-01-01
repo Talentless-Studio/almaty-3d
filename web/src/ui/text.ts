@@ -79,6 +79,7 @@ export interface Text {
   code: string;
   /** the same link in the corner of the map, where there is little room */
   codeShort: string;
+  star: string;
   canvas: string;
   // ---- in the streets
   goOut: string;
@@ -241,6 +242,7 @@ export const TEXT: Record<Tongue, Text> = {
     sources: 'Рельеф',
     code: 'Код и данные на GitHub',
     codeShort: 'Код на GitHub',
+    star: 'Поставить звезду на GitHub',
     canvas: 'Трёхмерная карта Алматы. Стрелки двигают, Q и E поворачивают, R и F наклоняют, плюс и минус приближают.',
     goOut: 'Выйти на улицу',
     goThere: 'Выйти к дому',
@@ -388,6 +390,7 @@ export const TEXT: Record<Tongue, Text> = {
     sources: 'Жер бедері',
     code: 'Код пен деректер GitHub-та',
     codeShort: 'Коды GitHub-та',
+    star: 'GitHub-та жұлдызша қою',
     canvas: 'Алматының үш өлшемді картасы. Көрсеткі пернелер жылжытады, Q мен E бұрады, R мен F еңкейтеді, плюс пен минус жақындатады.',
     goOut: 'Көшеге шығу',
     goThere: 'Үйдің қасына бару',
@@ -535,6 +538,7 @@ export const TEXT: Record<Tongue, Text> = {
     sources: 'Terrain',
     code: 'Code and data on GitHub',
     codeShort: 'Code on GitHub',
+    star: 'Star the map on GitHub',
     canvas: 'A three-dimensional map of Almaty. Arrows move, Q and E turn, R and F tilt, plus and minus zoom.',
     goOut: 'Step outside',
     goThere: 'Go to the house',

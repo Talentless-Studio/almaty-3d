@@ -235,3 +235,8 @@ Working log: decisions, findings, traps. Newest at the bottom.
 
 - The same Mac in the afternoon, with heavy work of others on it: first picture 1.10 MB, the map with all of its code 7.56 MB, a walk in the centre 0.09 MB more (the code of the streets is there already), everything together 11.6 MB. Frame times as in the morning.
 - A visitor on a phone with 10 Mbit/s and 100 ms and a processor four times slower: words after 0.5 s, the picture after 1.7 to 2.1 s, in the street 6 s after a button that was pressed at the first possible moment.
+
+## 2027-01-01
+
+- Only a house resolved from a search result gets the optional GitHub link in its address plate. Opening a shared view, tapping the map or typing a street does not count. Remember the first display in local storage, skip it if storage is denied. No timer or overlay.
+- Count successful GETs for the exact request target `/icon.svg?event=github_after_search` in the map access log. The ordinary icon, footer and release checks do not carry this query. No address, language, identifier, credentials or referrer in the event. This measures link activations, not GitHub stars or confirmed arrivals. Network failures can undercount.

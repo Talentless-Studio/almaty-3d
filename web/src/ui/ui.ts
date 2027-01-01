@@ -169,6 +169,7 @@ export class Ui {
 
   /** Shows an address on the plate; the function is called again when the language changes. */
   show(found: () => Found): void {
+    if (this.found !== found) $('support').hidden = true;
     this.found = found;
     const { names, title, number: no, notes, link, wide } = found();
     $('out-there').textContent = wide ? this.text.goInto : this.text.goThere;
@@ -187,7 +188,33 @@ export class Ui {
     $('found').hidden = false;
   }
 
+  /** Only a resolved address search qualifies. Skip the invitation if we cannot remember it. */
+  offerStar(): void {
+    const key = 'almaty-star-shown';
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    const row = $('support');
+    row.hidden = false;
+    const dismiss = () => { row.hidden = true; };
+    $('hide-star').onclick = dismiss;
+    const record = () => {
+      if (row.hidden) return;
+      dismiss();
+      // A fixed request in the map's own access log. Navigation never waits for it.
+      void fetch('/icon.svg?event=github_after_search', {
+        credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', keepalive: true,
+      }).catch(() => {});
+    };
+    $('star').onclick = record;
+    $('star').onauxclick = (e) => { if (e.button === 1) record(); };
+  }
+
   hide(): void {
+    $('support').hidden = true;
     if (!this.found) return;
     this.found = null;
     $('found').hidden = true;

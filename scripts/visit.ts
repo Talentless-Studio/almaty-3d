@@ -151,6 +151,10 @@ class Visitor {
     await this.until(then, more);
   }
 
+  visibleStar(): Promise<boolean> {
+    return this.tab.run<boolean>(shown('#star'));
+  }
+
   async leave(): Promise<void> {
     for (const line of await this.tab.run<string[]>('bad')) this.complain(line);
     await this.is('app.view.renderer.getContext().getError() === 0', 'an error of the graphics card');
@@ -173,6 +177,10 @@ const PARTS: Record<string, [string, (v: Visitor) => Promise<void>]> = {
       await v.press('#hits li');
       await v.until(shown('#found'), 3800);
       await v.look('the house');
+      if (await v.visibleStar()) {
+        await v.press('#hide-star');
+        await v.is("document.querySelector('#support').hidden", 'the GitHub invitation stayed open');
+      }
       await v.press('#real-house');
       await v.is("document.querySelector('#panorama').open && document.querySelector('#pano-google').href.includes('viewpoint=') && document.querySelector('#pano-yandex').href.includes('panorama')", 'missing panorama links');
       await v.press('#pano-close');

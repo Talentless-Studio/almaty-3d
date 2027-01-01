@@ -71,3 +71,13 @@ test('a page that has changed its shape stops the build', () => {
     assert.throws(() => translate(index.replaceAll(piece, ' '), 'en'), /nothing to replace/, piece);
   assert.throws(() => translate(index.replace('</head>', '<link rel="manifest" href="./app.json"></head>'), 'kk'), /its own folder/);
 });
+
+test('the optional star link starts hidden in every language and only opens the repository', () => {
+  for (const lang of ['ru', ...ABROAD] as const) {
+    const html = lang === 'ru' ? index : page(lang + '/index.html');
+    const row = one(html, /<p [^>]*id="support" hidden>([\s\S]*?)<\/p>/g);
+    assert.equal(one(row, /<a id="star" href="([^"]+)" target="_blank" rel="noopener noreferrer"/g), 'https://github.com/Talentless-Studio/almaty-3d');
+    assert.ok(row.includes(TEXT[lang].star));
+    assert.match(row, /id="hide-star" type="button" data-label="close"/);
+  }
+});

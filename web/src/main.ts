@@ -243,7 +243,9 @@ function choose(hit: Hit): void {
   const { tile, slot } = hit.spot;
   void city.fetchTile(tile).then(() => {
     const h = city.house(tile, slot);
-    if (h) select(h, { names: hit.names, number: hit.number, former: hit.former, also: hit.also, instead: hit.instead });
+    if (!h) return;
+    select(h, { names: hit.names, number: hit.number, former: hit.former, also: hit.also, instead: hit.instead });
+    ui.offerStar();
   });
 }
 
